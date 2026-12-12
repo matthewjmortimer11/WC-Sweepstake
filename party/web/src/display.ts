@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import './fonts';
 import './display.css';
+import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
 import { photos } from './photos';
 import { createSnow } from './snow';
@@ -27,7 +28,10 @@ const saved = useStorage<Pick<DisplayData, 'settings' | 'menu'>>('localStorage',
 const snow = createSnow(element(stage, '#snow'));
 
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
-let drinks = saved?.menu ?? [];
+type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available'>;
+let drinks: DisplayDrink[] = previewMode
+  ? starterMenu.drinks.map(drink => ({ description: '', available: true, ...drink }))
+  : saved?.menu ?? [];
 let menuVersion = 0;
 let photoIndex = 0;
 let photoTimer = 0;
