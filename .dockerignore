@@ -1,0 +1,13 @@
+.git
+.venv
+node_modules
+**/__pycache__
+.pytest_cache
+.env
+.env.*
+*.db
+*.db-*
+static/app/bundle.*.js
+static/app/build-manifest.json
+static/app/vendor
+static/party
