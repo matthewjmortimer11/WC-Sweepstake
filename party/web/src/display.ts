@@ -324,7 +324,7 @@ cursorActivity();
 element(stage, '#photos').innerHTML = photos.map(photo => `<div class="slide"><img alt="${escape(photo.alt)}" src="${photo.src}"
   style="object-position:${photo.position};transform-origin:${photo.origin}"></div>`).join('');
 element(stage, '#bars').innerHTML = photos.map(() => '<span class="bar"><i></i></span>').join('');
-element(stage, '#caption').innerHTML = photos.map(photo => '<span>' + escape(photo.caption + ' · ' + photo.credit) + '</span>').join('');
+element(stage, '#caption').innerHTML = photos.map(photo => '<span>' + escape(photo.caption) + '</span>').join('');
 
 apply(settings);
 startPhotos();
