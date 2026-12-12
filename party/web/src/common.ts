@@ -1,7 +1,7 @@
 import type { State } from './types';
 
 export const labels: Record<State, string> = {
-  new: 'Received', accepted: 'Accepted', making: 'Making', ready: 'Ready to collect',
+  new: 'Received', accepted: 'Accepted', making: 'Making', ready: 'On its way',
   served: 'Served', rejected: 'Declined', cancelled: 'Cancelled', needs_change: 'Change requested',
 };
 

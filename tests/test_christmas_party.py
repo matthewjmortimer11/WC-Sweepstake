@@ -21,7 +21,7 @@ async def provision(monkeypatch, *, cap=10):
     monkeypatch.setenv("PARTY_HOST_SECRET", SECRET)
     _auth_attempts.clear()
     async with AsyncSessionLocal.begin() as db:
-        starter = Drink(id="toddy", name="Hot Toddy", category="Warm", groups=[
+        starter = Drink(id="toddy", name="Hot Toddy", category="Warm", alcohols=["Whisky"], groups=[
             Group(id="spice", label="Spice", choices=[Choice(id="cinnamon", label="Cinnamon")])
         ])
         db.add(PartyEvent(id="christmas", public_id="guest-link", name="Christmas in Edinburgh",
@@ -116,6 +116,22 @@ async def test_guest_host_tv_and_reconnect(client, monkeypatch):
         assert (await tv.post(f"{tv_path}/notices/{ready_notice}/dismiss")).status_code == 200
         assert (await tv.get(tv_path)).json()["notices"] == []
         assert (await host.get(host_path)).json()["notices"] == []
+        assert (await guest.get(host_path + "/stats")).status_code == 401
+        second = await other.post(path + "/orders", json=draft(label="Second guest"))
+        assert second.status_code == 201, second.text
+        rejected = second.json()
+        flagged = await host.post(f"{host_path}/orders/{rejected['id']}/actions", json={
+            "revision": 1, "action": "rejected", "reason": "The bar elves have called a tactical timeout.",
+        })
+        assert flagged.status_code == 200
+        assert (await other.get(path)).json()["orders"][0]["reason"] == "The bar elves have called a tactical timeout."
+        stats = (await host.get(host_path + "/stats")).json()
+        assert (stats["orders"], stats["drinks"], stats["served"], stats["declined"]) == (2, 1, 1, 1)
+        assert stats["byDrink"] == [{"label": "Hot Toddy", "count": 1}]
+        assert stats["byAlcohol"] == [{"label": "Whisky", "count": 1}]
+        assert [guest["label"] for guest in stats["guests"]] == ["Test guest", "Second guest"]
+        assert sum(point["orders"] for point in stats["timeline"]["points"]) == 2
+        assert sum(point["drinks"] for point in stats["timeline"]["points"]) == 1
         assert (await host.post(host_path + "/open-menu")).json()["openUntil"]
         await host.post(host_path + "/unpair")
         assert (await tv.get(tv_path)).status_code == 401

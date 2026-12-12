@@ -1,8 +1,10 @@
 export type Choice = { id: string; label: string; available: boolean };
 export type Group = { id: string; label: string; required: boolean; choices: Choice[] };
+export const alcoholTypes = ["Prosecco", "Gin", "Rum", "Whisky", "Vodka", "Red wine", "Irish cream", "Other"] as const;
+export type Alcohol = typeof alcoholTypes[number];
 export type Drink = {
   id: string; name: string; category: string; description: string;
-  serve: string; available: boolean; groups: Group[];
+  serve: string; available: boolean; groups: Group[]; alcohols?: Alcohol[];
 };
 export type State = 'new' | 'accepted' | 'making' | 'ready' | 'served' | 'rejected' | 'cancelled' | 'needs_change';
 export type EventState = 'open' | 'paused' | 'closed';

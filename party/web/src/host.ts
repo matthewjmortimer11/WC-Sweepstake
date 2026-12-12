@@ -2,14 +2,15 @@ import QRCode from 'qrcode';
 import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { MenuEditor } from './menu-editor';
+import { HostStats } from './host-stats';
 import { createSettingsForm, defaults } from './settings';
 import type { HostData, Order, State } from './types';
 
 const next: Partial<Record<State, [State, string]>> = {
   new: ['accepted', 'Accept order'], accepted: ['making', 'Start making'],
-  making: ['ready', 'Mark ready'], ready: ['served', 'Mark served'],
+  making: ['ready', 'Send to guest'], ready: ['served', 'Mark served'],
 };
-const tabs = [['orders', 'Orders'], ['menu', 'Drinks'], ['screen', 'TV'], ['event', 'Party']] as const;
+const tabs = [['orders', 'Orders'], ['menu', 'Drinks'], ['screen', 'TV'], ['stats', 'Stats'], ['event', 'Party']] as const;
 type Tab = typeof tabs[number][0];
 
 export async function host(app: HTMLElement, id: string) {
@@ -29,6 +30,7 @@ export async function host(app: HTMLElement, id: string) {
   let qrUrl = '';
   let qrRevision = 0;
   let menuEditor: MenuEditor | undefined;
+  let stats: HostStats | undefined;
   let refreshCount = 0;
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
@@ -72,6 +74,7 @@ export async function host(app: HTMLElement, id: string) {
       else if (tab === 'menu') menuEditor?.sync(data);
       else if (tab === 'screen') updateDisplayStatus();
       else if (tab === 'event') refreshEvent();
+      else if (tab === 'stats') void stats?.refresh();
     } catch (error) {
       if (version !== refreshCount) return;
       if (error instanceof ApiError && error.status === 401) { location.reload(); return; }
@@ -119,7 +122,7 @@ export async function host(app: HTMLElement, id: string) {
       noticeKey = key2;
       element(body, '#host-alerts').innerHTML = notes.map(notice => `
         <div class="panel stack">
-          <div class="split"><p>Order ${notice.number} · ${notice.kind === 'ready' ? 'Ready' : notice.kind === 'changed' ? 'Updated' : 'New'}</p>
+          <div class="split"><p>Order ${notice.number} · ${notice.kind === 'ready' ? 'On its way' : notice.kind === 'changed' ? 'Updated' : 'New'}</p>
           <span class="small">${notice.delivered ? 'Shown on TV' : 'Waiting for TV'}</span></div>
           <div class="flow"><button class="btn" data-notice="${notice.id}" data-action="acknowledge">Acknowledge</button>
           <button class="btn quiet" data-notice="${notice.id}" data-action="repeat">Repeat on TV</button></div>
@@ -141,6 +144,7 @@ export async function host(app: HTMLElement, id: string) {
 
   function renderTab() {
     menuEditor = undefined;
+    stats = undefined;
     if (tab === 'orders') {
       renderedKey = '';
       noticeKey = '';
@@ -179,6 +183,10 @@ export async function host(app: HTMLElement, id: string) {
           return result.settingsVersion;
         },
         defaults);
+    } else if (tab === 'stats') {
+      body.innerHTML = '<div class="stack" id="host-stats"></div>';
+      stats = new HostStats(element(body, '#host-stats'), endpoint);
+      void stats.refresh();
     } else {
       body.innerHTML = `
         <h2>Party controls</h2>
@@ -240,14 +248,27 @@ export async function host(app: HTMLElement, id: string) {
     dialog.showModal();
   }
 
-  function orderAction(order: Order, action: State, control: HTMLButtonElement) {
+  function orderAction(order: Order, action: State, control: HTMLButtonElement, funny = false) {
     if (['needs_change', 'rejected', 'cancelled'].includes(action)) {
       const verb = { needs_change: 'Request a change', rejected: 'Decline order', cancelled: 'Cancel order' }[action as 'needs_change' | 'rejected' | 'cancelled'];
+      const reasons = [
+        'The bar elves have called a tactical timeout.',
+        'This round has been vetoed by the Festive Drinks Committee.',
+        'The cocktail has gone into witness protection. Try another?',
+      ];
       dialog.innerHTML = `<form class="stack"><div class="split"><p class="eyebrow">Order ${order.number}</p>
         <button type="button" data-dismiss class="btn icon" aria-label="Close">×</button></div>
-        <h2 id="host-dialog-title">${verb}</h2><label>Reason for the guest <textarea name="reason" required maxlength="200"></textarea></label>
+        <h2 id="host-dialog-title">${verb}</h2>
+        ${funny ? `<label>Pick a line <select name="funny-line">
+          ${reasons.map((reason, index) => `<option value="${index}">${escape(reason)}</option>`).join('')}
+        </select></label>` : ''}
+        <label>Reason for the guest <textarea name="reason" required maxlength="200">${funny ? escape(reasons[0]) : ''}</textarea></label>
         <p class="feedback" role="status"></p><button class="btn primary" type="submit">${verb}</button></form>`;
       element(dialog, '[data-dismiss]').addEventListener('click', () => dialog.close());
+      dialog.querySelector<HTMLSelectElement>('[name=funny-line]')?.addEventListener('change', event => {
+        const select = event.target as HTMLSelectElement;
+        element<HTMLTextAreaElement>(dialog, '[name=reason]').value = reasons[Number(select.value)];
+      });
       element<HTMLFormElement>(dialog, 'form').addEventListener('submit', async event => {
         event.preventDefault();
         const form = event.currentTarget as HTMLFormElement;
@@ -305,7 +326,7 @@ export async function host(app: HTMLElement, id: string) {
     const card = button.closest<HTMLElement>('[data-order]');
     if (card && button.dataset.action) {
       const order = data.orders.find(entry => entry.id === card.dataset.order);
-      if (order) orderAction(order, button.dataset.action as State, button);
+      if (order) orderAction(order, button.dataset.action as State, button, 'funny' in button.dataset);
       return;
     }
     const action = button.dataset.host;
@@ -365,6 +386,7 @@ function makeCard(order: Order): HTMLElement {
       ${nextAction ? `<button class="btn primary" data-action="${nextAction[0]}">${nextAction[1]}</button>` : ''}
       ${order.state === 'new' || order.state === 'accepted' ? '<button class="btn" data-action="needs_change">Request a change</button>' : ''}
       <button class="btn quiet danger" data-action="${order.state === 'new' ? 'rejected' : 'cancelled'}">${order.state === 'new' ? 'Decline' : 'Cancel'}</button>
+      ${order.state === 'new' ? '<button class="btn quiet" data-action="rejected" data-funny>Funny decline</button>' : ''}
     </div>` : ''}`;
   return card;
 }

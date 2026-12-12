@@ -1,4 +1,5 @@
 import { api, element, escape, message, setBusy, setFeedback } from './common';
+import { alcoholTypes } from './types';
 import type { Choice, Drink, HostData } from './types';
 
 const key = () => crypto.randomUUID().slice(0, 16);
@@ -59,6 +60,16 @@ export class MenuEditor {
         case 'description': drink.description = field.value; break;
         case 'serve': drink.serve = field.value; break;
         case 'available': drink.available = checked; break;
+        case 'alcohol': {
+          const alcohol = alcoholTypes.find(type => type === field.value);
+          if (alcohol) {
+            const current = new Set(drink.alcohols ?? []);
+            if (checked) current.add(alcohol);
+            else current.delete(alcohol);
+            drink.alcohols = [...current];
+          }
+          break;
+        }
         case 'group-label': if (group) group.label = field.value; break;
         case 'required': if (group) group.required = checked; break;
         case 'choice-label': if (choice) choice.label = field.value; break;
@@ -156,6 +167,12 @@ export class MenuEditor {
           <label>Served <input data-field="serve" value="${escape(drink.serve)}" maxlength="24"></label>
           <label class="check"><input data-field="available" type="checkbox" ${drink.available ? 'checked' : ''}>Available to order</label>
         </div>
+        <fieldset><legend>Alcohol in this drink</legend>
+          <div class="form-grid">
+            ${alcoholTypes.map(alcohol => `<label class="check"><input data-field="alcohol" type="checkbox" value="${escape(alcohol)}"
+              ${drink.alcohols?.includes(alcohol) ? 'checked' : ''}>${escape(alcohol)}</label>`).join('')}
+          </div>
+        </fieldset>
         ${drink.groups.map(group => `<fieldset class="stack" data-group="${group.id}">
           <legend>Option group</legend>
           <label>Label <input data-field="group-label" value="${escape(group.label)}" maxlength="80" required></label>

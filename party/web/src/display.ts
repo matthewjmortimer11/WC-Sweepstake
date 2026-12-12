@@ -195,7 +195,7 @@ function showAlerts(notices: DisplayNotice[]) {
   const key = JSON.stringify([notice.id, notice.label, notice.items]);
   if (key !== noticeViewKey && !dismissing) {
     noticeViewKey = key;
-    const title = notice.kind === 'ready' ? 'Ready to collect' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order';
+    const title = notice.kind === 'ready' ? 'On its way' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order';
     announcement.innerHTML = `<header class="alert-head">
       <div><p class="kicker">${title} · Order ${notice.number}</p>
       <strong>${escape(notice.label)}</strong></div>

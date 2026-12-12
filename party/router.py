@@ -17,6 +17,7 @@ from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, 
 from party.orders import (
     ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view,
 )
+from party.stats import menu_with_alcohols, order_stats
 from party.schema import (
     DisplaySettings, EventState, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
     OrderRequest, PairCode, SettingsUpdate,
@@ -218,12 +219,23 @@ async def host_view(event_id: str, request: Request):
         notices = await active_notices(db, event_id)
         return {
             "name": event.name, "state": event.state, "guestUrl": guest_url(request, event),
-            "menu": event.menu, "menuVersion": event.menu_version, "settings": event.settings,
+            "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
             "notices": [notice_view(notice) for notice in notices],
             "displayOnline": any(d.last_seen and utc(d.last_seen) > utcnow() - timedelta(seconds=45) for d in displays),
         }
+
+
+@api.get("/host/{event_id}/stats")
+async def host_stats(event_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        orders = await db.scalars(select(PartyOrder).where(
+            PartyOrder.event_id == event_id
+        ).order_by(PartyOrder.number))
+        return order_stats(orders)
 
 
 @api.get("/host/{event_id}/orders/{order_id}/actions")

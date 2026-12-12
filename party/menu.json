@@ -22,6 +22,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Prosecco"
       ]
     },
     {
@@ -45,6 +48,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Gin"
       ]
     },
     {
@@ -68,6 +74,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Rum"
       ]
     },
     {
@@ -91,6 +100,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Whisky"
       ]
     },
     {
@@ -114,6 +126,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Vodka"
       ]
     },
     {
@@ -137,6 +152,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Gin"
       ]
     },
     {
@@ -160,6 +178,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Whisky"
       ]
     },
     {
@@ -168,7 +189,10 @@
       "category": "Cocktails & long drinks",
       "description": "Honey Jack, hot water, lemon & cinnamon",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Whisky"
+      ]
     },
     {
       "id": "elderflower-spritz",
@@ -191,6 +215,10 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Prosecco",
+        "Gin"
       ]
     },
     {
@@ -214,6 +242,10 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Prosecco",
+        "Gin"
       ]
     },
     {
@@ -237,6 +269,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Prosecco"
       ]
     },
     {
@@ -260,6 +295,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Prosecco"
       ]
     },
     {
@@ -283,6 +321,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Vodka"
       ]
     },
     {
@@ -306,6 +347,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Gin"
       ]
     },
     {
@@ -329,6 +373,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Red wine"
       ]
     },
     {
@@ -337,7 +384,10 @@
       "category": "Cocktails & long drinks",
       "description": "Warm red wine, orange & Christmas spices",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
     },
     {
       "id": "vodka-cranberry",
@@ -360,6 +410,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Vodka"
       ]
     },
     {
@@ -383,6 +436,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Vodka"
       ]
     },
     {
@@ -406,6 +462,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Vodka"
       ]
     },
     {
@@ -429,6 +488,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Rum"
       ]
     },
     {
@@ -452,6 +514,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Gin"
       ]
     },
     {
@@ -475,6 +540,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Gin"
       ]
     },
     {
@@ -513,6 +581,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Gin"
       ]
     },
     {
@@ -536,6 +607,9 @@
             }
           ]
         }
+      ],
+      "alcohols": [
+        "Whisky"
       ]
     },
     {
@@ -544,7 +618,10 @@
       "category": "Coffee & chocolate",
       "description": "Hot chocolate, Baileys & squirty cream",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Irish cream"
+      ]
     },
     {
       "id": "baileys-mocha",
@@ -552,7 +629,10 @@
       "category": "Coffee & chocolate",
       "description": "Coffee, chocolate, milk & Baileys",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Irish cream"
+      ]
     },
     {
       "id": "baileys-coffee",
@@ -560,7 +640,10 @@
       "category": "Coffee & chocolate",
       "description": "Hot coffee & Baileys with cream if you fancy",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Irish cream"
+      ]
     },
     {
       "id": "baileys-espresso-martini",
@@ -568,7 +651,11 @@
       "category": "Coffee & chocolate",
       "description": "Baileys, vodka & coffee",
       "serve": "Chilled",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Vodka",
+        "Irish cream"
+      ]
     },
     {
       "id": "spiced-rum-hot-chocolate",
@@ -576,7 +663,10 @@
       "category": "Coffee & chocolate",
       "description": "Hot chocolate, spiced rum & squirty cream",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Rum"
+      ]
     },
     {
       "id": "honey-jack-hot-chocolate",
@@ -584,7 +674,10 @@
       "category": "Coffee & chocolate",
       "description": "Hot chocolate, Honey Jack & squirty cream",
       "serve": "Hot",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Whisky"
+      ]
     },
     {
       "id": "baileys-iced-coffee",
@@ -592,7 +685,10 @@
       "category": "Coffee & chocolate",
       "description": "Baileys, cooled coffee, milk & ice",
       "serve": "Chilled",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Irish cream"
+      ]
     },
     {
       "id": "baileys-iced-chocolate",
@@ -600,19 +696,28 @@
       "category": "Coffee & chocolate",
       "description": "Baileys, cooled hot chocolate & ice",
       "serve": "Chilled",
-      "groups": []
+      "groups": [],
+      "alcohols": [
+        "Irish cream"
+      ]
     },
     {
       "id": "prosecco",
       "name": "Prosecco",
       "category": "Wine & fizz",
-      "serve": "Chilled"
+      "serve": "Chilled",
+      "alcohols": [
+        "Prosecco"
+      ]
     },
     {
       "id": "red-wine",
       "name": "Red wine",
       "category": "Wine & fizz",
-      "serve": "Room temperature"
+      "serve": "Room temperature",
+      "alcohols": [
+        "Red wine"
+      ]
     }
   ]
 }

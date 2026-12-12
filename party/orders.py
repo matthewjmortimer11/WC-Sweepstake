@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction
 from party.schema import DisplaySettings, OrderAction, OrderDraft, OrderEdit, OrderRequest
+from party.stats import drink_alcohols
 
 ACTIVE = ("new", "accepted", "making", "ready", "needs_change")
 HOST_TRANSITIONS = {
@@ -63,6 +64,7 @@ def current_items(event: PartyEvent, draft: OrderDraft) -> list[dict]:
             "name": drink["name"],
             "description": drink["description"],
             "selected": chosen,
+            "alcohols": drink_alcohols(drink, id_field="id"),
         })
     return items
 

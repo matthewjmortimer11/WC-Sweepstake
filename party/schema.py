@@ -9,6 +9,7 @@ Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,47}$")]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+Alcohol = Literal["Prosecco", "Gin", "Rum", "Whisky", "Vodka", "Red wine", "Irish cream", "Other"]
 
 
 class Payload(BaseModel):
@@ -42,11 +43,13 @@ class Drink(Payload):
     serve: Annotated[str, StringConstraints(strip_whitespace=True, max_length=24)] = ""
     available: bool = True
     groups: list[Group] = Field(default_factory=list, max_length=8)
+    alcohols: list[Alcohol] = Field(default_factory=list, max_length=8)
 
     @model_validator(mode="after")
     def unique_groups(self):
         if len({item.id for item in self.groups}) != len(self.groups):
             raise ValueError("Option group IDs must be unique")
+        self.alcohols = list(dict.fromkeys(self.alcohols))
         return self
 
 
