@@ -33,7 +33,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       <section class="section" aria-labelledby="drinks-title">
         <div class="split"><h2 id="drinks-title">Drinks list</h2><span class="pill" id="guest-state"></span></div>
         <p class="subtle" id="guest-availability" hidden></p>
-        <div class="tabs" id="drink-tabs" role="group" aria-label="Drink categories"></div>
+        <div class="tabs guest-tabs" id="drink-tabs" role="group" aria-label="Drink categories"></div>
         <div class="drink-grid" id="guest-menu"></div>
       </section>
     </div>
@@ -117,7 +117,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     element(app, '#guest-state').textContent =
       { open: 'Taking orders', paused: 'Orders paused', closed: 'Bar closed' }[data.state];
     availability.hidden = data.state === 'open';
-    availability.textContent = data.state === 'closed' ? 'That’s all for tonight.' : 'Browse the drinks while the bar catches up.';
+    availability.textContent = data.state === 'closed' ? 'That’s all for tonight.' : 'You can browse the menu while orders are paused.';
     menu.innerHTML = visible.map(drink => card(drink, data.state)).join('') || '<p>The menu is being prepared.</p>';
   }
 

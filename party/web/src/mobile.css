@@ -137,3 +137,50 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .stat-column small { font-size: .64rem; }
 .stat-table { width: 100%; text-align: left; border-collapse: collapse; margin-top: .5rem; }
 .stat-table th, .stat-table td { padding: .3rem; border-bottom: 1px solid var(--line); }
+
+
+/* Party entry */
+.entry-cover {
+  min-height: 100svh;
+  display: grid;
+  align-items: end;
+  background:
+    linear-gradient(90deg, #050816d9 0%, #05081666 50%, #0508160d 100%),
+    linear-gradient(0deg, #050816 0%, #05081655 45%, transparent 85%),
+    url('/photos/guest-cover.jpg') 49% 40% / cover no-repeat;
+}
+.entry-content {
+  width: min(calc(100% - 3rem), 82rem);
+  margin-inline: auto;
+  padding: 3.5rem 0 clamp(3rem, 10vh, 7rem);
+  display: grid;
+  gap: 1.2rem;
+}
+.entry-content h1 { font-size: clamp(3.25rem, 10vw, 9rem); }
+.entry-content h1 em { display: block; font-weight: 400; }
+.entry-content h1 em span { color: var(--accent); }
+.entry-content .muted { max-width: 26rem; }
+.entry-actions .btn:not(.primary) { background: #070912b5; }
+@media (min-width: 880px) {
+  .entry-cover {
+    background-image: linear-gradient(90deg, #050816ca 0%, #05081655 51%, #0508160d 100%),
+      linear-gradient(0deg, #050816 0%, #05081655 43%, transparent 85%), url('/photos/castle-night.jpg');
+  }
+}
+
+/* Keep the name and ingredients in one column with or without order buttons. */
+.drink-card h3, .drink-card .muted, .drink-card .eyebrow { grid-column: 1; }
+.drink-card:not(:has(.btn, .pill)) { grid-template-columns: minmax(0, 1fr); }
+.guest-tabs { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 600px) {
+  .guest-hero { min-height: 12.5rem; }
+  .guest-hero .cover-content { padding: 2.9rem 0 1rem; }
+  .entry-content { padding-bottom: 2.75rem; }
+  .entry-cover {
+    background-image: linear-gradient(0deg, #050816 0%, #050816b0 37%, #05081616 90%), url('/photos/guest-cover.jpg');
+  }
+}
+
+@media (max-width: 600px) {
+  .host-header .tabs { flex-wrap: wrap; overflow: visible; }
+}
