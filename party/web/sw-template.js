@@ -22,7 +22,15 @@ self.addEventListener('fetch', event => {
   const tvPage = url.pathname === '/christmas' || url.pathname === '/christmas/' ||
     url.pathname.startsWith('/christmas/display/');
   if (request.mode === 'navigate' && tvPage) {
-    event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.status < 500) return response;
+        return (await caches.match(OFFLINE)) || response;
+      } catch {
+        return (await caches.match(OFFLINE)) || Response.error();
+      }
+    })());
   } else if (ASSETS.includes(url.pathname)) {
     event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(request)) || fetch(request)));
   }

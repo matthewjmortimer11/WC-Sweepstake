@@ -68,6 +68,14 @@ async def party_display():
     return shell("display.html")
 
 
+@router.get("/manifest.webmanifest")
+async def display_manifest():
+    return FileResponse(
+        ROOT / "manifest.webmanifest", media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
+
 @router.get("/offline-display")
 async def offline_display():
     return FileResponse(ROOT / "display.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
@@ -77,7 +85,7 @@ async def offline_display():
 async def party_asset(asset: str):
     base = ROOT.resolve()
     file = (base / asset).resolve()
-    if not file.is_relative_to(base) or not asset.startswith(("bundles/", "photos/", "config.json")) or not file.is_file():
+    if not file.is_relative_to(base) or not asset.startswith(("bundles/", "photos/", "icons/", "config.json")) or not file.is_file():
         raise HTTPException(404, "Asset not found.")
     cache = "public, max-age=31536000, immutable" if asset.startswith("bundles/") else "public, max-age=3600"
     return FileResponse(file, headers={"Cache-Control": cache})
