@@ -4,12 +4,27 @@
   "private": true,
   "description": "Frontend build for Wheesht. Transpiles JSX ahead of time so the browser never loads Babel.",
   "scripts": {
-    "build": "node scripts/build_frontend.mjs",
-    "build:watch": "node scripts/build_frontend.mjs --watch"
+    "build": "node scripts/build_frontend.mjs && npm run build:party",
+    "build:watch": "node scripts/build_frontend.mjs --watch",
+    "build:party": "vite build --config party/vite.config.ts && node party/build-sw.mjs",
+    "test:party": "vitest run party/web/src/settings.test.ts",
+    "typecheck:party": "tsc -p party/tsconfig.json"
   },
   "devDependencies": {
+    "@types/qrcode": "1.5.6",
     "esbuild": "^0.25.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "3.2.7"
+  },
+  "dependencies": {
+    "@fontsource/instrument-serif": "5.3.1",
+    "@fontsource/inter": "5.3.2",
+    "qrcode": "1.5.4"
+  },
+  "engines": {
+    "node": ">=20.19.0"
   }
 }

@@ -34,3 +34,6 @@ static/app/vendor/
 
 # Local cache-test scratch database
 .cachetest.db*
+
+# Built Christmas party frontend
+/static/party/

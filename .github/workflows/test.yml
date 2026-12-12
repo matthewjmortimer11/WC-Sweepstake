@@ -22,7 +22,7 @@ jobs:
       # Builds the JS bundle, which also type-checks nothing but *does* catch
       # JSX syntax errors and cross-file redeclaration clashes before deploy.
       - name: Build frontend
-        run: npm ci && npm run build
+        run: npm ci && npm run build && npm run typecheck:party && npm run test:party
       # Fails if models.py changed without a matching migration, so the schema
       # and the models can never silently drift apart.
       - name: Check for un-migrated model changes

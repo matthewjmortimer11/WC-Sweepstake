@@ -1,0 +1,396 @@
+from __future__ import annotations
+
+import os
+import secrets
+from datetime import timedelta
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from sqlalchemy import delete, select, update
+
+from db import AsyncSessionLocal
+from party.access import (
+    COOKIE, check_browser_write, digest, get_session, issue_session, limit, public_origin, utc, verify_host,
+)
+from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartySession, utcnow
+from party.orders import (
+    ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view,
+)
+from party.schema import (
+    DisplaySettings, EventState, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
+    OrderRequest, PairCode, SettingsUpdate,
+)
+
+ROOT = Path(__file__).resolve().parents[1] / "static" / "party"
+
+
+def require_enabled() -> None:
+    if os.environ.get("PARTY_ENABLED") != "1":
+        raise HTTPException(404, "Party not found.")
+
+
+router = APIRouter(prefix="/party", dependencies=[Depends(require_enabled)])
+api = APIRouter(prefix="/api")
+
+
+def shell(name):
+    page = ROOT / name
+    if not page.is_file():
+        raise HTTPException(503, "The party display is being prepared.")
+    return FileResponse(page, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
+@router.get("/")
+@router.get("/e/{public_id}")
+@router.get("/host/{event_id}")
+async def party_page():
+    return shell("index.html")
+
+
+@router.get("/display/sw.js")
+async def display_worker():
+    return FileResponse(ROOT / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/display/{event_id}")
+async def party_display():
+    return shell("display.html")
+
+
+@router.get("/offline-display")
+async def offline_display():
+    return FileResponse(ROOT / "display.html", media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/assets/{asset:path}")
+async def party_asset(asset: str):
+    base = ROOT.resolve()
+    file = (base / asset).resolve()
+    if not file.is_relative_to(base) or not asset.startswith(("bundles/", "photos/", "config.json")) or not file.is_file():
+        raise HTTPException(404, "Asset not found.")
+    cache = "public, max-age=31536000, immutable" if asset.startswith("bundles/") else "public, max-age=3600"
+    return FileResponse(file, headers={"Cache-Control": cache})
+
+
+async def get_event(db, key: str, *, public: bool = False) -> PartyEvent:
+    if len(key) > 48:
+        raise HTTPException(404, "Party not found.")
+    if public:
+        event = await db.scalar(select(PartyEvent).where(PartyEvent.public_id == key))
+    else:
+        event = await db.get(PartyEvent, key)
+    if event is None:
+        raise HTTPException(404, "Party not found.")
+    return event
+
+
+def guest_url(request: Request, event: PartyEvent) -> str:
+    return f"{public_origin(request)}/party/e/{event.public_id}"
+
+
+def notice_view(notice: PartyNotice) -> dict:
+    return {
+        "id": notice.id, "number": notice.order_number, "kind": notice.kind, "created": notice.created,
+        "delivered": notice.delivered_at is not None, "acknowledged": notice.acknowledged,
+    }
+
+
+async def active_notices(db, event_id):
+    return list(await db.scalars(select(PartyNotice).where(
+        PartyNotice.event_id == event_id, PartyNotice.acknowledged.is_(False)
+    ).order_by(PartyNotice.id.desc()).limit(100)))
+
+
+@api.post("/guest/{public_id}/join")
+async def guest_join(public_id: str, request: Request, response: Response):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, public_id, public=True)
+        if not await get_session(db, request, event, "guest", required=False):
+            if event.state == "closed":
+                return {"joined": False}
+            limit(request, "join", 80)
+            issue_session(db, request, response, event, "guest")
+    return {"joined": True}
+
+
+@api.get("/guest/{public_id}")
+async def guest_view(public_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, public_id, public=True)
+        guest = await get_session(db, request, event, "guest", required=False)
+        orders = list(await db.scalars(select(PartyOrder).where(
+            PartyOrder.event_id == event.id, PartyOrder.guest == guest.digest
+        ).order_by(PartyOrder.number.desc()).limit(30))) if guest else []
+        settings = DisplaySettings.model_validate(event.settings)
+        return {
+            "name": event.name, "state": event.state, "menuVersion": event.menu_version,
+            "menu": event.menu, "orders": [order_view(order) for order in orders],
+            "maxPerOrder": settings.maxPerOrder, "joined": guest is not None,
+        }
+
+
+@api.post("/guest/{public_id}/orders", status_code=201)
+async def guest_order(public_id: str, draft: OrderRequest, request: Request):
+    check_browser_write(request)
+    limit(request, "order", 150)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, public_id, public=True)
+        guest = await get_session(db, request, event, "guest")
+        order = await create_order(db, event.id, guest.digest, draft)
+        return order_view(order)
+
+
+@api.patch("/guest/{public_id}/orders/{order_id}")
+async def guest_edit(public_id: str, order_id: str, draft: OrderEdit, request: Request):
+    check_browser_write(request)
+    limit(request, "order", 150)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, public_id, public=True)
+        guest = await get_session(db, request, event, "guest")
+        event = await lock_event(db, event.id)
+        order = await edit_order(db, event, order_id, guest.digest, draft)
+        return order_view(order)
+
+
+@api.post("/guest/{public_id}/orders/{order_id}/cancel")
+async def guest_cancel(public_id: str, order_id: str, change: OrderAction, request: Request):
+    check_browser_write(request)
+    limit(request, "order", 150)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, public_id, public=True)
+        guest = await get_session(db, request, event, "guest")
+        event = await lock_event(db, event.id)
+        order = await change_order(db, event, order_id, change, guest.digest)
+        return order_view(order)
+
+
+@api.post("/host/{event_id}/login")
+async def host_login(event_id: str, credentials: Login, request: Request, response: Response):
+    check_browser_write(request)
+    verify_host(request, credentials.secret)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        prior = await get_session(db, request, event, "host", required=False)
+        if prior:
+            await db.delete(prior)
+        issue_session(db, request, response, event, "host")
+    return {"signedIn": True}
+
+
+@api.post("/host/{event_id}/logout")
+async def host_logout(event_id: str, request: Request, response: Response):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        host = await get_session(db, request, event, "host", required=False)
+        if host:
+            await db.delete(host)
+    response.delete_cookie(COOKIE["host"], path="/party/")
+    return {"signedIn": False}
+
+
+@api.get("/host/{event_id}")
+async def host_view(event_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        active = list(await db.scalars(select(PartyOrder).where(
+            PartyOrder.event_id == event_id, PartyOrder.state.in_(ACTIVE)
+        ).order_by(PartyOrder.number)))
+        history = list(await db.scalars(select(PartyOrder).where(
+            PartyOrder.event_id == event_id, PartyOrder.state.not_in(ACTIVE)
+        ).order_by(PartyOrder.number.desc()).limit(24)))
+        displays = list(await db.scalars(select(PartySession).where(
+            PartySession.event_id == event_id, PartySession.role == "display", PartySession.expires > utcnow()
+        )))
+        notices = await active_notices(db, event_id)
+        return {
+            "name": event.name, "state": event.state, "guestUrl": guest_url(request, event),
+            "menu": event.menu, "menuVersion": event.menu_version, "settings": event.settings,
+            "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
+            "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
+            "notices": [notice_view(notice) for notice in notices],
+            "displayOnline": any(d.last_seen and utc(d.last_seen) > utcnow() - timedelta(seconds=45) for d in displays),
+        }
+
+
+@api.get("/host/{event_id}/orders/{order_id}/actions")
+async def action_history(event_id: str, order_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        order = await db.get(PartyOrder, order_id)
+        if not order or order.event_id != event_id:
+            raise HTTPException(404, "Order not found.")
+        actions = await db.scalars(select(PartyOrderAction).where(
+            PartyOrderAction.order_id == order_id
+        ).order_by(PartyOrderAction.id))
+        return [{"actor": a.actor, "state": a.state, "reason": a.reason, "created": a.created} for a in actions]
+
+
+@api.post("/host/{event_id}/orders", status_code=201)
+async def host_order(event_id: str, draft: OrderRequest, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        order = await create_order(db, event_id, "host", draft, actor="host")
+        return order_view(order)
+
+
+@api.post("/host/{event_id}/orders/{order_id}/actions")
+async def host_action(event_id: str, order_id: str, change: OrderAction, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event_id)
+        order = await change_order(db, event, order_id, change)
+        return order_view(order)
+
+
+@api.put("/host/{event_id}/menu")
+async def host_menu(event_id: str, change: MenuUpdate, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event_id)
+        if event.menu_version != change.revision:
+            raise HTTPException(409, "The menu changed in another tab. Refresh your draft before saving.")
+        event.menu = [drink.model_dump() for drink in change.drinks]
+        event.menu_version += 1
+        return {"menuVersion": event.menu_version}
+
+
+@api.put("/host/{event_id}/settings")
+async def host_settings(event_id: str, change: SettingsUpdate, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event_id)
+        if event.settings_version != change.revision:
+            raise HTTPException(409, "The TV settings changed in another tab. Refresh before saving.")
+        event.settings = change.settings.model_dump()
+        event.settings_version += 1
+        return {"settingsVersion": event.settings_version}
+
+
+@api.put("/host/{event_id}/state")
+async def host_state(event_id: str, change: EventState, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event_id)
+        if event.state == "closed" and change.state != "closed":
+            raise HTTPException(409, "This party has ended.")
+        event.state = change.state
+        if event.state == "closed":
+            event.open_until = None
+        return {"state": event.state}
+
+
+@api.post("/host/{event_id}/open-menu")
+async def host_open_menu(event_id: str, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event_id)
+        event.open_until = utcnow() + timedelta(minutes=2.5)
+        return {"openUntil": event.open_until}
+
+
+@api.post("/host/{event_id}/pair-code")
+async def host_pair(event_id: str, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        await lock_event(db, event_id)
+        await db.execute(delete(PartyPairing).where(PartyPairing.event_id == event_id))
+        code = "".join(secrets.choice("23456789ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(10))
+        db.add(PartyPairing(event_id=event_id, digest=digest(code), expires=utcnow() + timedelta(minutes=5)))
+        return {"code": f"{code[:5]} {code[5:]}"}
+
+
+@api.post("/host/{event_id}/unpair")
+async def host_unpair(event_id: str, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        await lock_event(db, event_id)
+        await db.execute(delete(PartyPairing).where(PartyPairing.event_id == event_id))
+        await db.execute(delete(PartySession).where(PartySession.event_id == event_id, PartySession.role == "display"))
+    return {"paired": False}
+
+
+@api.post("/host/{event_id}/notices/{notice_id}/{action}")
+async def host_notice(event_id: str, notice_id: int, action: str, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        await lock_event(db, event_id)
+        notice = await db.get(PartyNotice, notice_id)
+        if notice is None or notice.event_id != event_id or action not in ("acknowledge", "repeat"):
+            raise HTTPException(404, "Alert not found.")
+        notice.acknowledged = True
+        if action == "repeat":
+            order = await db.get(PartyOrder, notice.order_id)
+            if order and order.state in ACTIVE:
+                add_notice(db, order, notice.kind)
+    return {"saved": True}
+
+
+@api.post("/display/{event_id}/pair")
+async def display_pair(event_id: str, pair: PairCode, request: Request, response: Response):
+    check_browser_write(request)
+    limit(request, "pair", 18)
+    async with AsyncSessionLocal.begin() as db:
+        event = await lock_event(db, event_id)
+        code_hash = digest("".join(pair.code.split()).upper())
+        removed = await db.execute(delete(PartyPairing).where(
+            PartyPairing.digest == code_hash, PartyPairing.event_id == event_id, PartyPairing.expires > utcnow()
+        ))
+        if not removed.rowcount:
+            raise HTTPException(401, "That pairing code is invalid or expired.")
+        issue_session(db, request, response, event, "display")
+    return {"paired": True}
+
+
+@api.post("/display/{event_id}/heartbeat")
+async def display_heartbeat(event_id: str, delivery: NoticeDelivery, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        display = await get_session(db, request, event, "display")
+        display.last_seen = utcnow()
+        if delivery.ids:
+            await db.execute(update(PartyNotice).where(
+                PartyNotice.event_id == event_id, PartyNotice.id.in_(delivery.ids), PartyNotice.delivered_at.is_(None)
+            ).values(delivered_at=utcnow()))
+    return {"connected": True}
+
+
+@api.get("/display/{event_id}")
+async def display_view(event_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "display")
+        notices = await active_notices(db, event_id)
+        return {
+            "state": event.state, "settings": event.settings,
+            "openUntil": utc(event.open_until) if event.open_until else None,
+            "guestUrl": guest_url(request, event),
+            "menu": event.menu, "menuVersion": event.menu_version,
+            "notices": [notice_view(notice) for notice in reversed(notices)],
+        }
+
+
+router.include_router(api)

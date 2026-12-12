@@ -21,6 +21,7 @@ from alembic import context
 # every table on Base.metadata so autogenerate can see them.
 from db import DATABASE_URL, Base
 import models  # noqa: F401  (import for side effect: table registration)
+import party.models  # noqa: F401  (register the party tables)
 
 config = context.config
 config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))

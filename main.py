@@ -1400,6 +1400,10 @@ app.include_router(coverstory_router)
 app.include_router(dethrone_router)
 app.include_router(qualification_router)
 
+from party.router import router as party_router  # noqa: E402
+
+app.include_router(party_router)
+
 _GAMES_TEMPLATE = Path("templates/games.html")
 
 from game_registry import render_cards as _render_game_cards  # noqa: E402
@@ -1438,7 +1442,19 @@ async def _security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    response.headers.setdefault("Content-Security-Policy", _CSP)
+    party_route = request.url.path == "/party" or request.url.path.startswith("/party/")
+    if party_route:
+        response.headers.setdefault("Cache-Control", "no-store")
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data: blob:; "
+            "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+            "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+        )
+    else:
+        response.headers.setdefault("Content-Security-Policy", _CSP)
     return response
 
 

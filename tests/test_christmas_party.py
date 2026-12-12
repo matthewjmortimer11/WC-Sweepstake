@@ -1,0 +1,155 @@
+"""The persisted guest → host → TV workflow and its event boundaries."""
+
+import asyncio
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from db import AsyncSessionLocal
+from main import app
+from party.access import _auth_attempts
+from party.models import PartyEvent
+from party.schema import DisplaySettings, Drink, Group, Choice
+
+WRITE = {"X-Party-Request": "1"}
+SECRET = "local-test-only-example-passphrase"
+
+
+async def provision(monkeypatch, *, cap=10):
+    monkeypatch.setenv("PARTY_ENABLED", "1")
+    monkeypatch.setenv("PARTY_HOST_SECRET", SECRET)
+    _auth_attempts.clear()
+    async with AsyncSessionLocal.begin() as db:
+        starter = Drink(id="toddy", name="Hot Toddy", category="Warm", groups=[
+            Group(id="spice", label="Spice", choices=[Choice(id="cinnamon", label="Cinnamon")])
+        ])
+        db.add(PartyEvent(id="christmas", public_id="guest-link", name="Christmas in Edinburgh",
+                          state="paused", menu=[starter.model_dump()],
+                          settings=DisplaySettings(maxActiveOrders=cap).model_dump()))
+
+
+def browser():
+    return AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver", headers=WRITE)
+
+
+def draft(**kwargs):
+    return dict({
+        "menuVersion": 1, "label": "Test guest", "note": "Private prep note",
+        "items": [{"drink": "toddy", "quantity": 1, "choices": {"spice": "cinnamon"}}],
+        "key": str(uuid4()),
+    }, **kwargs)
+
+
+async def sign_in(host):
+    result = await host.post("/party/api/host/christmas/login", json={"secret": SECRET})
+    assert result.status_code == 200, result.text
+    result = await host.put("/party/api/host/christmas/state", json={"state": "open"})
+    assert result.status_code == 200, result.text
+
+
+async def join(guest):
+    result = await guest.post("/party/api/guest/guest-link/join")
+    assert result.status_code == 200, result.text
+
+
+async def pair(host, tv):
+    result = await host.post("/party/api/host/christmas/pair-code")
+    assert result.status_code == 200, result.text
+    code = result.json()["code"]
+    result = await tv.post("/party/api/display/christmas/pair", json={"code": code})
+    assert result.status_code == 200, result.text
+    result = await tv.post("/party/api/display/christmas/pair", json={"code": code})
+    assert result.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_guest_host_tv_and_reconnect(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest, browser() as other, browser() as tv:
+        path = "/party/api/guest/guest-link"
+        host_path = "/party/api/host/christmas"
+        tv_path = "/party/api/display/christmas"
+        assert (await guest.get(host_path)).status_code == 401
+        assert (await tv.get(tv_path)).status_code == 401
+        await sign_in(host)
+        await pair(host, tv)
+        await join(guest)
+        await join(other)
+        payload = draft()
+        first = await guest.post(path + "/orders", json=payload)
+        assert first.status_code == 201, first.text
+        order = first.json()
+        retry = await guest.post(path + "/orders", json=payload)
+        assert retry.status_code == 201
+        assert retry.json()["id"] == order["id"]
+        assert (await guest.post(path + "/orders", json={**payload, "label": "Different"})).status_code == 409
+        assert (await other.get(path)).json()["orders"] == []
+        assert (await other.post(f"{path}/orders/{order['id']}/cancel", json={"revision": 1, "action": "cancelled"})).status_code == 404
+        assert (await guest.post(path + "/orders", json=draft())).status_code == 409
+        queue = (await host.get(host_path)).json()
+        assert queue["orders"][0]["items"][0]["selected"] == ["Cinnamon"]
+        first_display = await tv.get(tv_path)
+        assert first_display.headers["cache-control"] == "no-store"
+        notices = first_display.json()["notices"]
+        assert [(item["number"], item["kind"]) for item in notices] == [(order["number"], "new")]
+        assert "Private prep note" not in first_display.text
+        await tv.post(tv_path + "/heartbeat", json={"ids": [notices[0]["id"]]})
+        queue = (await host.get(host_path)).json()
+        assert queue["displayOnline"] and queue["notices"][0]["delivered"]
+        await host.post(f"{host_path}/notices/{notices[0]['id']}/acknowledge")
+        assert (await tv.get(tv_path)).json()["notices"] == []
+        action_path = f"{host_path}/orders/{order['id']}/actions"
+        assert (await host.post(action_path, json={"revision": 1, "action": "ready"})).status_code == 409
+        for revision, action in enumerate(["accepted", "making", "ready", "served"], start=1):
+            response = await host.post(action_path, json={"revision": revision, "action": action})
+            assert response.status_code == 200, response.text
+            assert (await guest.get(path)).json()["orders"][0]["state"] == action
+        assert (await host.post(action_path, json={"revision": 1, "action": "accepted"})).status_code == 409
+        recovered = (await tv.get(tv_path)).json()
+        assert recovered["notices"][0]["kind"] == "ready"
+        assert (await host.post(host_path + "/open-menu")).json()["openUntil"]
+        await host.post(host_path + "/unpair")
+        assert (await tv.get(tv_path)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_order_caps_and_stock_race(client, monkeypatch):
+    await provision(monkeypatch, cap=1)
+    async with browser() as host, browser() as alice, browser() as bill:
+        await sign_in(host)
+        await join(alice)
+        await join(bill)
+        path = "/party/api/guest/guest-link"
+        host_path = "/party/api/host/christmas"
+        responses = await asyncio.gather(*(guest.post(path + "/orders", json=draft()) for guest in (alice, bill)))
+        assert sorted(r.status_code for r in responses) == [201, 409]
+        current = (await host.get(host_path)).json()
+        menu = current["menu"]
+        menu[0]["name"] = "Edited Toddy"
+        menu[0]["available"] = False
+        assert (await host.put(host_path + "/menu", json={"revision": 1, "drinks": menu})).status_code == 200
+        assert (await bill.post(path + "/orders", json=draft())).status_code == 409
+        assert (await bill.post(path + "/orders", json=draft(menuVersion=2))).status_code == 409
+        queue = (await host.get(host_path)).json()
+        assert queue["orders"][0]["items"][0]["name"] == "Hot Toddy"
+        assert queue["orders"][0]["affected"] == ["Hot Toddy"]
+        assert (await host.put(host_path + "/menu", json={"revision": 1, "drinks": menu})).status_code == 409
+        assert (await host.put(host_path + "/state", json={"state": "closed"})).status_code == 200
+        assert (await host.put(host_path + "/state", json={"state": "open"})).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_writes_reject_foreign_origin_and_party_is_opt_in(client, monkeypatch):
+    monkeypatch.delenv("PARTY_ENABLED", raising=False)
+    async with browser() as host:
+        assert (await host.get("/party/")).status_code == 404
+        await provision(monkeypatch)
+        login = "/party/api/host/christmas/login"
+        assert (await host.post(login, headers={"Origin": "https://example.org"},
+                                json={"secret": SECRET})).status_code == 403
+        assert (await host.post(login, json={"secret": "invalid"})).status_code == 401
+        result = await host.post(login, headers={"Origin": "https://testserver"}, json={"secret": SECRET})
+        assert result.status_code == 200
+        cookie = result.headers["set-cookie"]
+        assert "Secure" in cookie and "HttpOnly" in cookie

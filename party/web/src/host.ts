@@ -1,0 +1,390 @@
+import QRCode from 'qrcode';
+import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback } from './common';
+import { Composer, isActive, receiptItems, statePill } from './composer';
+import { MenuEditor } from './menu-editor';
+import { createSettingsForm, defaults } from './settings';
+import type { HostData, Order, State } from './types';
+
+const next: Partial<Record<State, [State, string]>> = {
+  new: ['accepted', 'Accept order'], accepted: ['making', 'Start making'],
+  making: ['ready', 'Mark ready'], ready: ['served', 'Mark served'],
+};
+const tabs = [['orders', 'Orders'], ['menu', 'Drinks'], ['screen', 'TV'], ['event', 'Party']] as const;
+type Tab = typeof tabs[number][0];
+
+export async function host(app: HTMLElement, id: string) {
+  const endpoint = '/host/' + id;
+  let data: HostData;
+  try { data = await api<HostData>(endpoint); }
+  catch (error) {
+    if (error instanceof ApiError && error.status === 401) return login(app, id, endpoint);
+    app.innerHTML = `<div class="initial"><h1>Host controls unavailable</h1><p>${escape(message(error))}</p><a href="" class="btn">Try again</a></div>`;
+    return;
+  }
+
+  let tab: Tab = 'orders';
+  let desynced = false;
+  let renderedKey = '';
+  let noticeKey = '';
+  let qrUrl = '';
+  let qrRevision = 0;
+  let menuEditor: MenuEditor | undefined;
+  let refreshCount = 0;
+  app.innerHTML = `
+    <header class="host-header"><div class="shell stack">
+      <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill"></span></div>
+      <h1>Behind the bar</h1>
+      <nav class="tabs" id="host-tabs" aria-label="Host controls">${tabs.map(([key, text]) =>
+        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${text}</button>`).join('')}</nav>
+    </div></header>
+    <section class="shell section host-panel">
+      <p id="host-feedback" role="status" class="feedback"></p>
+      <div id="host-content" class="stack"></div>
+    </section>
+    <dialog id="host-dialog" aria-labelledby="host-dialog-title"></dialog>
+    <dialog id="manual-dialog" aria-labelledby="dialog-title"></dialog>`;
+
+  const body = element<HTMLElement>(app, '#host-content');
+  const feedback = element<HTMLElement>(app, '#host-feedback');
+  const dialog = element<HTMLDialogElement>(app, '#host-dialog');
+  const manual = new Composer(
+    element(app, '#manual-dialog'), endpoint + '/orders',
+    (_draft, pending) => api<Order>(pending.path, 'POST', { ...pending.draft, key: pending.key }),
+    updateManual,
+    order => { setFeedback(feedback, `Order ${order.number} received.`); void refresh(); },
+  );
+
+  function announce() {
+    const header = { open: 'Taking orders', paused: 'Orders paused', closed: 'Party ended' }[data.state];
+    element(app, '#host-state').textContent = header;
+  }
+
+  async function refresh() {
+    const version = ++refreshCount;
+    try {
+      const update = await api<HostData>(endpoint);
+      if (version !== refreshCount) return;
+      if (desynced) { desynced = false; setFeedback(feedback, ''); }
+      data = update;
+      manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
+      announce();
+      if (tab === 'orders') renderQueue();
+      else if (tab === 'menu') menuEditor?.sync(data);
+      else if (tab === 'screen') updateDisplayStatus();
+      else if (tab === 'event') refreshEvent();
+    } catch (error) {
+      if (version !== refreshCount) return;
+      if (error instanceof ApiError && error.status === 401) { location.reload(); return; }
+      desynced = true;
+      setFeedback(feedback, 'Connection lost. Orders will refresh when you’re back online.', true);
+    }
+  }
+
+  function updateManual() {
+    const review = body.querySelector<HTMLButtonElement>('[data-review-manual]');
+    if (!review) return;
+    review.hidden = manual.total === 0 && !manual.checking;
+    review.textContent = manual.checking ? 'Check manual order' : `Review order · ${manual.total}`;
+  }
+
+  function renderQueue() {
+    const activeOrders = data.orders.filter(isActive);
+    const unacknowledged = data.notices.filter(n => n.kind !== 'ready');
+    const noticeText = element(body, '#alert-count');
+    noticeText.textContent = unacknowledged.length
+      ? `${unacknowledged.length} unseen ${unacknowledged.length === 1 ? 'alert' : 'alerts'}` : 'No unseen alerts';
+    element(body, '#current-count').textContent = `${activeOrders.length} / ${data.settings.maxActiveOrders} active`;
+
+    const current = element(body, '#active-orders');
+    const pending = new Map(activeOrders.map(order => [order.id, order]));
+    for (const card of current.querySelectorAll<HTMLElement>('[data-order]')) {
+      const order = pending.get(card.dataset.order ?? '');
+      if (!order) { card.remove(); continue; }
+      if (card.dataset.version !== cardRevision(order)) card.replaceWith(makeCard(order));
+      pending.delete(order.id);
+    }
+    for (const order of pending.values()) current.append(makeCard(order));
+    element<HTMLElement>(body, '#no-orders').hidden = activeOrders.length > 0;
+
+    const history = data.orders.filter(order => !isActive(order));
+    const key = JSON.stringify(history);
+    if (key !== renderedKey) {
+      renderedKey = key;
+      element(body, '#history').replaceChildren(...history.map(makeCard));
+      element<HTMLElement>(body, '#history-area').hidden = history.length === 0;
+    }
+    const notes = data.notices.slice(0, 14);
+    const key2 = JSON.stringify(notes);
+    if (key2 !== noticeKey) {
+      noticeKey = key2;
+      element(body, '#host-alerts').innerHTML = notes.map(notice => `
+        <div class="panel stack">
+          <div class="split"><p>Order ${notice.number} · ${notice.kind === 'ready' ? 'Ready' : notice.kind === 'changed' ? 'Updated' : 'New'}</p>
+          <span class="small">${notice.delivered ? 'Shown on TV' : 'Waiting for TV'}</span></div>
+          <div class="flow"><button class="btn" data-notice="${notice.id}" data-action="acknowledge">Acknowledge</button>
+          <button class="btn quiet" data-notice="${notice.id}" data-action="repeat">Repeat on TV</button></div>
+        </div>`).join('');
+      element<HTMLElement>(body, '#alert-area').hidden = notes.length === 0;
+    }
+    const menu = element<HTMLSelectElement>(body, '#manual-drink');
+    const menuRevision = `${data.menuVersion}:${data.state}`;
+    if (menu.dataset.version !== menuRevision) {
+      const previous = menu.value;
+      menu.innerHTML = '<option value="">Choose a drink</option>' + data.menu.filter(d => d.available).map(drink =>
+        `<option value="${escape(drink.id)}">${escape(drink.name)}</option>`).join('');
+      if ([...menu.options].some(option => option.value === previous)) menu.value = previous;
+      menu.dataset.version = menuRevision;
+    }
+    menu.disabled = data.state === 'closed';
+    updateManual();
+  }
+
+  function renderTab() {
+    menuEditor = undefined;
+    if (tab === 'orders') {
+      renderedKey = '';
+      noticeKey = '';
+      body.innerHTML = `
+        <div class="split"><h2>Order queue</h2><span class="pill" id="current-count"></span></div>
+        <p class="small" id="alert-count" aria-live="polite"></p>
+        <div id="active-orders" class="host-grid"></div><p id="no-orders" class="subtle">Waiting for the first order.</p>
+        <details class="panel"><summary>Add a manual order</summary>
+          <div class="stack section"><label>Drink <select id="manual-drink"></select></label>
+          <div class="flow"><button class="btn" data-add-manual>Add drink</button>
+          <button class="btn primary" data-review-manual hidden>Review order</button></div></div>
+        </details>
+        <details class="panel" id="alert-area" hidden><summary>TV alerts</summary><div id="host-alerts" class="stack section"></div></details>
+        <details class="panel" id="history-area" hidden><summary>Order history</summary><div id="history" class="host-grid section"></div></details>`;
+      renderQueue();
+    } else if (tab === 'menu') {
+      menuEditor = new MenuEditor(body, endpoint, data, refresh);
+    } else if (tab === 'screen') {
+      body.innerHTML = `
+        <div class="split"><h2>Edinburgh display</h2><span id="display-status" class="pill"></span></div>
+        <section class="panel stack">
+          <div class="flow"><a class="btn" href="/party/display/${id}" target="_blank" rel="noopener">Open TV screen</a>
+          <button class="btn" data-host="pair-code">Get pairing code</button>
+          <button class="btn quiet" data-host="unpair">Unpair displays</button></div>
+          <p id="pair-code" class="pair-code" role="status"></p>
+          <p class="small">Open the TV screen on the device connected to the TV, then enter the code.</p>
+        </section>
+        <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
+        <p class="small" id="menu-override" role="status"></p></div>
+        <div id="tv-settings"></div>`;
+      updateDisplayStatus();
+      createSettingsForm(element(body, '#tv-settings'), data.settings, data.settingsVersion,
+        async (settings, revision) => {
+          const result = await api<{ settingsVersion: number }>(endpoint + '/settings', 'PUT', { settings, revision });
+          await refresh();
+          return result.settingsVersion;
+        },
+        defaults);
+    } else {
+      body.innerHTML = `
+        <h2>Party controls</h2>
+        <section class="panel stack"><div class="split"><h3>Drink orders</h3><span class="pill" id="order-state"></span></div>
+          <div class="flow"><button class="btn primary" data-state="open">Open orders</button>
+          <button class="btn" data-state="paused">Pause orders</button>
+          <button class="btn danger" data-state="closed">End party</button></div>
+        </section>
+        <section class="panel stack qr"><h3>Guest QR</h3><div id="guest-qr"></div></section>
+        <button class="btn quiet" data-host="logout">Sign out</button>`;
+      qrUrl = '';
+      refreshEvent();
+    }
+  }
+
+  function updateDisplayStatus() {
+    element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
+    element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
+      ? 'Menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      : '';
+  }
+
+  function refreshEvent() {
+    element(body, '#order-state').textContent = { open: 'Open', paused: 'Paused', closed: 'Ended' }[data.state];
+    for (const control of body.querySelectorAll<HTMLButtonElement>('[data-state]')) {
+      control.disabled = data.state === 'closed' || data.state === control.dataset.state;
+    }
+    if (qrUrl === data.guestUrl) return;
+    qrUrl = data.guestUrl;
+    const revision = ++qrRevision;
+    void Promise.all([QRCode.toDataURL(qrUrl, { width: 360, margin: 4 }), QRCode.toString(qrUrl, { type: 'svg', margin: 4 })])
+      .then(([png, svg]) => {
+        if (tab !== 'event' || revision !== qrRevision) return;
+        element(body, '#guest-qr').innerHTML = `
+          <div class="stack">
+            <img src="${png}" alt="QR code for the guest drinks menu" width="360" height="360">
+            <a href="${escape(qrUrl)}" target="_blank" rel="noopener">${escape(qrUrl)}</a>
+            <div class="flow"><a class="btn" download="christmas-drinks-qr.png" href="${png}">Download PNG</a>
+            <a class="btn" download="christmas-drinks-qr.svg" href="data:image/svg+xml,${encodeURIComponent(svg)}">Download SVG</a></div>
+          </div>`;
+      }).catch(error => {
+        if (tab === 'event') setFeedback(feedback, message(error), true);
+      });
+  }
+
+  function confirmAction(title: string, description: string, run: () => Promise<void>) {
+    dialog.innerHTML = `<form class="stack"><div class="split"><p class="eyebrow">Host controls</p>
+      <button type="button" class="btn icon" data-dismiss aria-label="Close">×</button></div><h2 id="host-dialog-title">${title}</h2>
+      <p class="muted">${description}</p><p class="feedback" role="status"></p><button class="btn primary">Confirm</button></form>`;
+    element(dialog, '[data-dismiss]').addEventListener('click', () => dialog.close());
+    element(dialog, 'form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = element<HTMLButtonElement>(dialog, 'button[type=submit], .primary');
+      setBusy(button, true);
+      try { await run(); dialog.close(); }
+      catch (error) { setFeedback(element(dialog, '.feedback'), message(error), true); }
+      finally { setBusy(button, false); }
+    });
+    dialog.showModal();
+  }
+
+  function orderAction(order: Order, action: State, control: HTMLButtonElement) {
+    if (['needs_change', 'rejected', 'cancelled'].includes(action)) {
+      const verb = { needs_change: 'Request a change', rejected: 'Decline order', cancelled: 'Cancel order' }[action as 'needs_change' | 'rejected' | 'cancelled'];
+      dialog.innerHTML = `<form class="stack"><div class="split"><p class="eyebrow">Order ${order.number}</p>
+        <button type="button" data-dismiss class="btn icon" aria-label="Close">×</button></div>
+        <h2 id="host-dialog-title">${verb}</h2><label>Reason for the guest <textarea name="reason" required maxlength="200"></textarea></label>
+        <p class="feedback" role="status"></p><button class="btn primary" type="submit">${verb}</button></form>`;
+      element(dialog, '[data-dismiss]').addEventListener('click', () => dialog.close());
+      element<HTMLFormElement>(dialog, 'form').addEventListener('submit', async event => {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const button = element<HTMLButtonElement>(form, 'button[type=submit]');
+        setBusy(button, true);
+        try {
+          await applyAction(order, action, String(new FormData(form).get('reason') || ''));
+          dialog.close();
+        } catch (error) { setFeedback(element(dialog, '.feedback'), message(error), true); }
+        finally { setBusy(button, false); }
+      });
+      dialog.showModal();
+      return;
+    }
+    setBusy(control, true);
+    void applyAction(order, action).catch(error => {
+      setFeedback(feedback, message(error), true);
+      if (error instanceof ApiError && error.status === 409) void refresh();
+    }).finally(() => setBusy(control, false));
+  }
+
+  async function applyAction(order: Order, action: State, reason = '') {
+    const returned = await api<Order>(endpoint + '/orders/' + order.id + '/actions', 'POST', {
+      revision: order.revision, action, reason,
+    });
+    data.orders = data.orders.map(entry => entry.id === order.id ? { ...entry, ...returned } : entry);
+    if (tab === 'orders') renderQueue();
+    setFeedback(feedback, `Order ${order.number} · ${labels[returned.state]}`);
+    await refresh();
+  }
+
+  async function setState(state: HostData['state']) {
+    await api(endpoint + '/state', 'PUT', { state });
+    await refresh();
+  }
+
+  app.addEventListener('click', async event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled) return;
+    if (button.dataset.tab) {
+      tab = button.dataset.tab as Tab;
+      for (const control of app.querySelectorAll<HTMLElement>('[data-tab]')) {
+        control.setAttribute('aria-pressed', String(control.dataset.tab === tab));
+      }
+      setFeedback(feedback, '');
+      renderTab();
+      return;
+    }
+    if ('addManual' in button.dataset) {
+      const drink = data.menu.find(d => d.id === element<HTMLSelectElement>(body, '#manual-drink').value);
+      if (drink) manual.choose(drink);
+      return;
+    }
+    if ('reviewManual' in button.dataset) { manual.cart(); return; }
+    const card = button.closest<HTMLElement>('[data-order]');
+    if (card && button.dataset.action) {
+      const order = data.orders.find(entry => entry.id === card.dataset.order);
+      if (order) orderAction(order, button.dataset.action as State, button);
+      return;
+    }
+    const action = button.dataset.host;
+    const state = button.dataset.state as HostData['state'] | undefined;
+    if (!action && !state && !button.dataset.notice) return;
+    try {
+      setBusy(button, true);
+      if (state === 'closed') {
+        confirmAction('End the party?', 'Guest ordering will close. You can still finish orders in the queue.', () => setState(state));
+      } else if (state) await setState(state);
+      else if (button.dataset.notice) {
+        await api(endpoint + '/notices/' + button.dataset.notice + '/' + button.dataset.action, 'POST');
+        await refresh();
+      } else if (action === 'pair-code') {
+        const { code } = await api<{ code: string }>(endpoint + '/pair-code', 'POST');
+        if (tab === 'screen') element(body, '#pair-code').textContent = code;
+      } else if (action === 'unpair') {
+        confirmAction('Unpair the TV?', 'Paired screens will need a new code to reconnect.', async () => {
+          await api(endpoint + '/unpair', 'POST'); await refresh();
+        });
+      } else if (action === 'open-menu') {
+        const result = await api<{ openUntil: string }>(endpoint + '/open-menu', 'POST');
+        data.openUntil = result.openUntil;
+        if (tab === 'screen') updateDisplayStatus();
+      } else if (action === 'logout') {
+        await api(endpoint + '/logout', 'POST');
+        location.reload();
+      }
+    } catch (error) { setFeedback(feedback, message(error), true); }
+    finally { setBusy(button, false); }
+  });
+
+  manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
+  announce();
+  renderTab();
+  poll(refresh);
+}
+
+function cardRevision(order: Order) {
+  return order.revision + ':' + JSON.stringify(order.affected ?? []);
+}
+
+function makeCard(order: Order): HTMLElement {
+  const card = document.createElement('article');
+  card.className = 'host-card panel receipt';
+  card.dataset.order = order.id;
+  card.dataset.version = cardRevision(order);
+  const nextAction = next[order.state];
+  card.innerHTML = `
+    <div class="split"><span class="eyebrow">Order ${order.number}</span>${statePill(order)}</div>
+    <h3>${escape(order.label)}</h3>
+    ${receiptItems(order)}
+    ${order.note ? `<p class="small">Note · ${escape(order.note)}</p>` : ''}
+    ${order.reason ? `<p class="reason">${escape(order.reason)}</p>` : ''}
+    ${order.affected?.length ? `<p class="feedback error">Stock changed · ${escape(order.affected.join(', '))}</p>` : ''}
+    ${isActive(order) ? `<div class="flow">
+      ${nextAction ? `<button class="btn primary" data-action="${nextAction[0]}">${nextAction[1]}</button>` : ''}
+      ${order.state === 'new' || order.state === 'accepted' ? '<button class="btn" data-action="needs_change">Request a change</button>' : ''}
+      <button class="btn quiet danger" data-action="${order.state === 'new' ? 'rejected' : 'cancelled'}">${order.state === 'new' ? 'Decline' : 'Cancel'}</button>
+    </div>` : ''}`;
+  return card;
+}
+
+function login(app: HTMLElement, id: string, endpoint: string) {
+  app.innerHTML = `<div class="host-login panel stack">
+    <p class="eyebrow">Christmas in Edinburgh</p><h1>Host sign in</h1>
+    <form class="stack"><label>Host passphrase <input name="secret" type="password" autocomplete="current-password" required maxlength="256"></label>
+    <p class="feedback" role="status"></p><button class="btn primary" type="submit">Open host controls</button></form>
+  </div>`;
+  const form = element<HTMLFormElement>(app, 'form');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = element<HTMLButtonElement>(form, 'button');
+    setBusy(button, true);
+    try {
+      await api(endpoint + '/login', 'POST', { secret: new FormData(form).get('secret') });
+      form.reset();
+      await host(app, id);
+    } catch (error) { setFeedback(element(form, '.feedback'), message(error), true); }
+    finally { setBusy(button, false); }
+  });
+}

@@ -1,0 +1,351 @@
+import QRCode from 'qrcode';
+import './fonts';
+import './display.css';
+import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
+import { photos } from './photos';
+import { createSnow } from './snow';
+import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
+import type { DisplayData, Drink, Notice, Settings } from './types';
+
+const id = location.pathname.split('/')[3] || 'christmas';
+const endpoint = '/display/' + id;
+const stage = element<HTMLElement>(document, '#stage');
+const menu = element<HTMLElement>(stage, '#menu');
+const backdrop = element<HTMLElement>(stage, '#backdrop');
+const list = element<HTMLElement>(stage, '#list');
+const tabs = element<HTMLElement>(stage, '#tabs');
+const pair = element<HTMLElement>(stage, '#display-pair');
+const qr = element<HTMLElement>(stage, '#display-qr');
+const announcement = element<HTMLElement>(stage, '#announcement');
+const connection = element<HTMLElement>(stage, '#display-connection');
+const pending = element<HTMLElement>(stage, '#pending-alerts');
+const storageKey = 'wheesht-party-display:' + id;
+const query = new URLSearchParams(location.search);
+const previewMode = query.get('preview') === '1';
+const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const saved = useStorage<Pick<DisplayData, 'settings' | 'menu'>>('localStorage', storageKey);
+const snow = createSnow(element(stage, '#snow'));
+
+let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
+let drinks = saved?.menu ?? [];
+let menuVersion = 0;
+let photoIndex = 0;
+let photoTimer = 0;
+let manual: boolean | undefined;
+let scheduled: boolean | undefined;
+let menuOpen = false;
+let category = '';
+let openUntil = 0;
+let qrUrl = '';
+let qrGeneration = 0;
+let scrollPosition = 0;
+let scrollHold = 90;
+let scrollReturn = false;
+let scrollPaused = false;
+let resize = 0;
+let clockTime = '';
+let previousFocus: HTMLElement | null = null;
+let nextHeartbeat = 0;
+let alertTimer = 0;
+let live = false;
+let lastNotice = 0;
+let visibleNotices = new Set<number>();
+let wake: WakeLockSentinel | null = null;
+const queue: Notice[] = [];
+
+const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
+const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function showClock(now: Date) {
+  const currentClock = clock.format(now);
+  if (currentClock === clockTime) return;
+  clockTime = currentClock;
+  element(stage, '#time').textContent = currentClock;
+  element(stage, '#date').textContent = date.format(now);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((Date.UTC(now.getFullYear(), 11, 25) - today) / 86400000);
+  element(stage, '#countdown').textContent =
+    days > 1 ? days + ' days to Christmas' : days === 1 ? 'Christmas Eve' : days === 0 ? 'Christmas Day' : 'Season’s greetings';
+}
+
+function showPhoto(index: number) {
+  photoIndex = index;
+  for (const [selector, force] of [['.slide', false], ['#caption span', false], ['.bar', true]] as const) {
+    [...stage.querySelectorAll<HTMLElement>(selector)].forEach((item, i) => {
+      if (force && i === index) { item.classList.remove('is-active'); void item.offsetWidth; }
+      item.classList.toggle('is-active', i === index);
+      if (selector !== '.bar') item.setAttribute('aria-hidden', String(i !== index));
+    });
+  }
+}
+
+function startPhotos() {
+  const ms = settings.photos.everyMinutes * 60_000;
+  document.documentElement.style.setProperty('--photo-ms', ms + 'ms');
+  showPhoto(photoIndex);
+  clearInterval(photoTimer);
+  photoTimer = window.setInterval(() => showPhoto((photoIndex + 1) % photos.length), ms);
+}
+
+function resetScroll(freshOpen = false) {
+  scrollPosition = 0;
+  scrollHold = 90;
+  scrollReturn = false;
+  if (freshOpen) scrollPaused = false;
+  list.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function stepScroll() {
+  if (!menuOpen || scrollPaused || noMotion.matches) return;
+  if (scrollHold > 0) { scrollHold--; return; }
+  if (scrollReturn) {
+    scrollReturn = false;
+    scrollPosition = 0;
+    list.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollHold = 110;
+    return;
+  }
+  const bottom = list.scrollHeight - list.clientHeight;
+  if (bottom <= 2) return;
+  // Scale the prototype's 0.65px step so the list completes in the same
+  // amount of time at 4K as it does at 1080p.
+  scrollPosition += 0.65 * (stage.clientWidth / 1920);
+  if (scrollPosition >= bottom) {
+    list.scrollTop = bottom;
+    scrollHold = 130;
+    scrollReturn = true;
+  } else list.scrollTop = scrollPosition;
+}
+
+function renderMenu() {
+  const groups = [...new Set(drinks.map(drink => drink.category))];
+  if (!groups.includes(category)) category = '';
+  tabs.innerHTML = ['', ...groups].map((name, index) =>
+    `<button class="tab" role="tab" type="button" data-category="${index}" aria-selected="${name === category}" tabindex="${name === category ? 0 : -1}">${escape(name || 'All')}</button>`).join('');
+  const shown = groups.filter(group => !category || category === group);
+  list.innerHTML = shown.map(group => {
+    const items = drinks.filter(drink => drink.category === group);
+    return `<section class="group"><div class="group-head"><span>${escape(group)}</span><span class="count">${String(items.length).padStart(2, '0')}</span></div>${
+      items.map(drink => `<article class="drink"><div class="drink-row"><h3>${escape(drink.name)}</h3>
+      <span class="serve">${escape(drink.available ? drink.serve : 'Sold out')}</span></div>
+      <p>${escape(drink.description)}</p></article>`).join('')
+    }</section>`;
+  }).join('') || '<p>Scan the QR for drinks.</p>';
+  resetScroll();
+}
+
+function setMenu(open: boolean, focus = false) {
+  if (menuOpen === open) return;
+  menuOpen = open;
+  menu.hidden = backdrop.hidden = !open;
+  stage.classList.toggle('menu-open', open);
+  element(stage, '#openMenu').setAttribute('aria-expanded', String(open));
+  if (open) {
+    resetScroll(true);
+    if (focus) {
+      previousFocus = document.activeElement as HTMLElement;
+      element<HTMLElement>(menu, '#closeMenu').focus();
+    }
+  } else if (previousFocus) {
+    previousFocus.focus();
+    previousFocus = null;
+  }
+}
+
+function tickMenu(now: Date) {
+  const next = isMenuOpen(now, settings.menu);
+  if (next !== scheduled) {
+    manual = undefined;
+    scheduled = next;
+  }
+  setMenu(manual ?? (now.getTime() < openUntil || next));
+}
+
+function apply(next: Settings) {
+  const restartSnow = JSON.stringify(settings.snow) !== JSON.stringify(next.snow);
+  const restartPhotos = settings.photos.everyMinutes !== next.photos.everyMinutes;
+  if (JSON.stringify(settings.menu) !== JSON.stringify(next.menu)) { scheduled = undefined; manual = undefined; }
+  settings = next;
+  document.documentElement.style.setProperty('--accent', settings.accent);
+  stage.classList.toggle('no-button', !settings.showDrinksButton);
+  stage.classList.toggle('no-snow', !settings.snow.enabled);
+  if (restartSnow) snow.start(settings.snow);
+  if (restartPhotos) startPhotos();
+  tickMenu(new Date());
+}
+
+function showAlerts(notices: Notice[]) {
+  const unseen = notices.filter(notice => notice.kind !== 'ready').length;
+  pending.hidden = unseen === 0;
+  pending.textContent = unseen ? `${unseen} unseen ${unseen === 1 ? 'order' : 'orders'}` : '';
+  for (const notice of notices) {
+    if (notice.id <= lastNotice || visibleNotices.has(notice.id)) continue;
+    visibleNotices.add(notice.id);
+    queue.push(notice);
+  }
+  if (!alertTimer) nextAlert();
+}
+
+function nextAlert() {
+  const notice = queue.shift();
+  if (!notice) { announcement.hidden = true; alertTimer = 0; return; }
+  announcement.innerHTML = `<span class="kicker">${notice.kind === 'ready' ? 'Ready to collect' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order'}</span>
+    <strong>Order ${notice.number}</strong>`;
+  announcement.hidden = false;
+  lastNotice = Math.max(lastNotice, notice.id);
+  visibleNotices.delete(notice.id);
+  void api(endpoint + '/heartbeat', 'POST', { ids: [notice.id] }).catch(() => {
+    needsDelivery.add(notice.id);
+  });
+  alertTimer = window.setTimeout(nextAlert, 6200);
+}
+const needsDelivery = new Set<number>();
+
+async function refresh() {
+  try {
+    const data = await api<DisplayData>(endpoint);
+    live = true;
+    pair.hidden = true;
+    connection.hidden = true;
+    const newUntil = data.openUntil ? Date.parse(data.openUntil) : 0;
+    if (newUntil > Date.now() && newUntil !== openUntil) manual = undefined;
+    openUntil = newUntil;
+    apply(withQuery(validateSettings(data.settings), query));
+    if (menuVersion !== data.menuVersion) {
+      menuVersion = data.menuVersion;
+      drinks = data.menu;
+      renderMenu();
+    }
+    if (qrUrl !== data.guestUrl) {
+      qrUrl = data.guestUrl;
+      const generation = ++qrGeneration;
+      void QRCode.toDataURL(qrUrl, { width: 300, margin: 4 }).then(name => {
+        if (generation === qrGeneration) element<HTMLImageElement>(qr, 'img').src = name;
+      }).catch(() => { qr.hidden = true; qrUrl = ''; });
+    }
+    qr.hidden = !settings.showQr || data.state !== 'open';
+    useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
+    showAlerts(data.notices);
+    if (Date.now() > nextHeartbeat || needsDelivery.size) {
+      const ids = Array.from(needsDelivery);
+      nextHeartbeat = Date.now() + 15_000;
+      void api(endpoint + '/heartbeat', 'POST', { ids }).then(() => {
+        for (const id of ids) needsDelivery.delete(id);
+      }).catch(() => {});
+    }
+  } catch (error) {
+    live = false;
+    connection.hidden = error instanceof ApiError && error.status === 401;
+    qr.hidden = true;
+    if (error instanceof ApiError && error.status === 401) {
+      pair.hidden = false;
+      pending.hidden = true;
+      announcement.hidden = true;
+      clearTimeout(alertTimer);
+      alertTimer = 0;
+      queue.length = 0;
+      visibleNotices = new Set();
+    }
+  }
+}
+
+const openButton = element<HTMLButtonElement>(stage, '#openMenu');
+openButton.setAttribute('aria-controls', 'menu');
+openButton.addEventListener('click', () => { manual = true; setMenu(true, true); });
+const closeMenu = () => { manual = false; setMenu(false); };
+element(menu, '#closeMenu').addEventListener('click', closeMenu);
+backdrop.addEventListener('click', closeMenu);
+function selectTab(index: number) {
+  category = ['', ...new Set(drinks.map(drink => drink.category))][index] || '';
+  renderMenu();
+  element<HTMLElement>(tabs, '[aria-selected=true]').focus();
+}
+tabs.addEventListener('click', event => {
+  const item = (event.target as Element).closest<HTMLButtonElement>('[data-category]');
+  if (item) selectTab(Number(item.dataset.category));
+});
+tabs.addEventListener('keydown', event => {
+  const target = event.target as HTMLButtonElement;
+  const direction = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+  if (!direction || !target.dataset.category) return;
+  event.preventDefault();
+  selectTab((Number(target.dataset.category) + direction + tabs.children.length) % tabs.children.length);
+});
+for (const gesture of ['wheel', 'touchstart', 'pointerdown']) {
+  list.addEventListener(gesture, () => { scrollPaused = true; }, { passive: true });
+}
+window.addEventListener('resize', () => {
+  clearTimeout(resize);
+  resize = window.setTimeout(() => snow.start(settings.snow), 200);
+});
+
+const form = element<HTMLFormElement>(pair, 'form');
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = element<HTMLButtonElement>(form, '[type=submit]');
+  setBusy(button, true);
+  try {
+    await api(endpoint + '/pair', 'POST', { code: new FormData(form).get('code') });
+    form.reset();
+    await refresh();
+    stage.focus();
+  } catch (error) { element(pair, '#pair-feedback').textContent = message(error); }
+  finally { setBusy(button, false); }
+});
+
+async function fullscreen() {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await stage.requestFullscreen();
+}
+element(pair, '.screen-fullscreen').addEventListener('click', () => void fullscreen().catch(() => {}));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menuOpen) closeMenu();
+  if (event.key.toLowerCase() === 'f' && !(event.target instanceof HTMLInputElement) && !event.metaKey && !event.ctrlKey) {
+    void fullscreen().catch(() => {});
+  }
+});
+
+async function keepAwake() {
+  if (!('wakeLock' in navigator) || document.hidden || (wake && !wake.released)) return;
+  try { wake = await navigator.wakeLock.request('screen'); } catch { /* Some TV browsers disable wake locks. */ }
+}
+document.addEventListener('visibilitychange', () => void keepAwake());
+void keepAwake();
+let cursorTimer = 0;
+function cursorActivity() {
+  stage.classList.remove('kiosk-idle');
+  clearTimeout(cursorTimer);
+  cursorTimer = window.setTimeout(() => stage.classList.add('kiosk-idle'), 3000);
+}
+window.addEventListener('pointermove', cursorActivity);
+window.addEventListener('keydown', cursorActivity);
+cursorActivity();
+
+element(stage, '#photos').innerHTML = photos.map(photo => `<div class="slide"><img alt="${escape(photo.alt)}" src="${photo.src}"
+  style="object-position:${photo.position};transform-origin:${photo.origin}"></div>`).join('');
+element(stage, '#bars').innerHTML = photos.map(() => '<span class="bar"><i></i></span>').join('');
+element(stage, '#caption').innerHTML = photos.map(photo => '<span>' + escape(photo.caption + ' · ' + photo.credit) + '</span>').join('');
+
+apply(settings);
+startPhotos();
+renderMenu();
+snow.start(settings.snow);
+showClock(new Date());
+if (!previewMode) {
+  void refresh();
+  poll(refresh);
+  if ('serviceWorker' in navigator) {
+    void navigator.serviceWorker.register('/party/display/sw.js', { scope: '/party/display/' }).catch(() => {});
+  }
+}
+window.setInterval(stepScroll, 30);
+window.setInterval(() => {
+  const now = new Date();
+  showClock(now);
+  tickMenu(now);
+  const day = now.toDateString();
+  const reloadKey = 'wheesht-party-reload:' + id;
+  if (live && now.getHours() === 4 && now.getMinutes() === 0 &&
+      useStorage<string>('sessionStorage', reloadKey) !== day &&
+      useStorage('sessionStorage', reloadKey, day) === day) location.reload();
+}, 1000);

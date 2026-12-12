@@ -1,0 +1,42 @@
+export type Choice = { id: string; label: string; available: boolean };
+export type Group = { id: string; label: string; required: boolean; choices: Choice[] };
+export type Drink = {
+  id: string; name: string; category: string; description: string;
+  serve: string; available: boolean; groups: Group[];
+};
+export type State = 'new' | 'accepted' | 'making' | 'ready' | 'served' | 'rejected' | 'cancelled' | 'needs_change';
+export type EventState = 'open' | 'paused' | 'closed';
+export type Line = { drink: string; quantity: number; choices: Record<string, string> };
+export type LineSnapshot = Line & { name: string; description: string; selected: string[] };
+export type Draft = { menuVersion: number; label: string; note: string; items: Line[] };
+export type Order = {
+  id: string; number: number; label: string; note: string; items: LineSnapshot[];
+  state: State; revision: number; reason: string; created: string; affected?: string[];
+};
+export type Notice = {
+  id: number; number: number; kind: 'ready' | 'new' | 'changed';
+  created: string; delivered: boolean; acknowledged: boolean;
+};
+export type Settings = {
+  menu: { mode: 'schedule' | 'always' | 'off'; everyMinutes: number; openForMinutes: number };
+  snow: { enabled: boolean; style: 'gentle' | 'flurry' | 'bokeh' | 'crystal'; density: number };
+  photos: { everyMinutes: number };
+  accent: string;
+  showDrinksButton: boolean;
+  showQr: boolean;
+  maxPerOrder: number;
+  maxPerGuest: number;
+  maxActiveOrders: number;
+};
+export type GuestData = {
+  name: string; state: EventState; menuVersion: number; menu: Drink[];
+  orders: Order[]; maxPerOrder: number; joined: boolean;
+};
+export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined'> & {
+  guestUrl: string; settings: Settings; settingsVersion: number;
+  openUntil: string | null; notices: Notice[]; displayOnline: boolean;
+};
+export type DisplayData = {
+  state: EventState; guestUrl: string; menu: Drink[]; menuVersion: number;
+  settings: Settings; openUntil: string | null; notices: Notice[];
+};

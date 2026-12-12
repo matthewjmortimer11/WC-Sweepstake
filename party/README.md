@@ -1,0 +1,54 @@
+# Christmas in Edinburgh
+
+The party app runs inside Wheesht at /party/. The guest QR opens the private event link. The host phone edits the menu and manages orders. The paired TV shows the Edinburgh display, QR, and order announcements.
+
+## Local rehearsal
+
+Use Python 3.11, Node 20.19 or newer, and a dedicated local PostgreSQL database. Set `DATABASE_URL` to that database before running the migration and event setup. SQLite works for the default automated tests.
+
+```sh
+pip install -r requirements-dev.txt
+npm ci
+npm run build
+python scripts/db_upgrade.py
+python -m party.seed
+```
+
+Set `PARTY_ENABLED=1` and set `PARTY_HOST_SECRET` to a generated passphrase of at least 24 characters. Keep the passphrase in your local environment or the deployment secret manager.
+
+```sh
+uvicorn main:app --host 127.0.0.1 --port 8765
+```
+
+Open `http://127.0.0.1:8765/party/host/christmas` and sign in. The **Party** tab opens ordering and displays the guest link. The **TV** tab generates a five-minute, single-use code for `/party/display/christmas`. Pairing grants access to display data only. Press F on the display to enter or leave fullscreen. The signal for a connected TV appears in the phone controls.
+
+The starting menu is `party/menu.json`, based on the current Christmas drinks list. After setup, make edits in the **Drinks** tab and publish. It is safe to change the menu when guests already have orders. Their receipts keep the original items and choices. To check ambient layout without pairing, use the TV URL with `?preview=1&menu=off`.
+
+## Railway preview and live checks
+
+1. Confirm the Wheesht service and custom domain in Railway. Verify the existing root, `/healthz`, and `/readyz`. Use a staging environment with its own database for rehearsal.
+2. Set `PARTY_ENABLED=1`, `PARTY_HOST_SECRET` and `PARTY_PUBLIC_ORIGIN` on that service. The public origin is the environment's HTTPS hostname with no path. The existing `DATABASE_URL` configures storage. The deployment startup command runs the additive migrations.
+3. Run `python -m party.seed` once on the intended database. Events start paused. Sign in on the host phone, pair the display, check the menu and scan the QR from a second device. For the live event, the QR link must begin with `https://wheesht.xyz/party/e/`.
+4. Test a custom drink request, a duplicate tap, a stock toggle, a ready announcement, a TV reconnect and a host queue refresh. The host can **Pause orders** at any time while continuing the queue. **End party** closes submissions permanently for that event.
+5. If a code regression needs a rollback, pause orders first and preserve the database. Disable `PARTY_ENABLED` to hide the whole module when needed. The additive tables can stay in place during an application rollback.
+
+## Verification
+
+```sh
+npm run build
+npm run typecheck:party
+npm run test:party
+python -m pytest tests/ -q
+```
+
+For the concurrent order checks on PostgreSQL, set `TEST_DATABASE_URL` to a disposable database, then run:
+
+```sh
+python -m pytest tests/test_christmas_party.py -q \
+  -o asyncio_default_test_loop_scope=session \
+  -o asyncio_default_fixture_loop_scope=session
+```
+
+The test fixture creates and drops tables in its test database. Never point it at the staging or production event database.
+
+The first release uses three-second snapshot polling while the page is visible. Spotify requests and any live queue integration remain a separate release. The TV should be rehearsed on the actual HDMI setup, including fullscreen, QR scan distance, Wi-Fi reconnection and the handover's 12-hour stability run. Photo credits are in PHOTO-CREDITS.md.

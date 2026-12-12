@@ -1,0 +1,181 @@
+import { element, escape, message, setBusy, setFeedback } from './common';
+import type { Settings } from './types';
+
+import config from '../public/config.json';
+
+export const defaults: Settings = config as Settings;
+const styles = ['gentle', 'flurry', 'bokeh', 'crystal'] as const;
+const modes = ['schedule', 'always', 'off'] as const;
+
+function enumValue<T extends string>(candidate: unknown, values: readonly T[], baseline: T) {
+  return values.includes(candidate as T) ? candidate as T : baseline;
+}
+function integer(candidate: unknown, min: number, max: number, step: number, baseline: number) {
+  return typeof candidate === 'number' && candidate >= min && candidate <= max && candidate % step === 0
+    ? candidate : baseline;
+}
+function boolean(candidate: unknown, baseline: boolean) {
+  return typeof candidate === 'boolean' ? candidate : baseline;
+}
+function record(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
+}
+
+export function validateSettings(candidate: unknown): Settings {
+  const source = record(candidate);
+  const menu = record(source.menu), snow = record(source.snow), photos = record(source.photos);
+  const everyMinutes = integer(menu.everyMinutes, 5, 120, 5, defaults.menu.everyMinutes);
+  return {
+    menu: {
+      mode: enumValue(menu.mode, modes, defaults.menu.mode),
+      everyMinutes,
+      openForMinutes: integer(menu.openForMinutes, .5, Math.min(10, everyMinutes - .5), .5, defaults.menu.openForMinutes),
+    },
+    snow: {
+      enabled: boolean(snow.enabled, defaults.snow.enabled),
+      style: enumValue(snow.style, styles, defaults.snow.style),
+      density: integer(snow.density, 20, 200, 10, defaults.snow.density),
+    },
+    photos: { everyMinutes: integer(photos.everyMinutes, 1, 30, 1, defaults.photos.everyMinutes) },
+    accent: typeof source.accent === 'string' && /^#[0-9a-f]{6}$/i.test(source.accent) ? source.accent : defaults.accent,
+    showDrinksButton: boolean(source.showDrinksButton, defaults.showDrinksButton),
+    showQr: boolean(source.showQr, defaults.showQr),
+    maxPerOrder: integer(source.maxPerOrder, 1, 8, 1, defaults.maxPerOrder),
+    maxPerGuest: integer(source.maxPerGuest, 1, 4, 1, defaults.maxPerGuest),
+    maxActiveOrders: integer(source.maxActiveOrders, 1, 60, 1, defaults.maxActiveOrders),
+  };
+}
+
+export function withQuery(settings: Settings, query: URLSearchParams) {
+  const next = structuredClone(settings);
+  if (query.has('menu')) next.menu.mode = enumValue(query.get('menu'), modes, next.menu.mode);
+  if (query.has('menuEvery')) next.menu.everyMinutes = integer(Number(query.get('menuEvery')), 5, 120, 5, next.menu.everyMinutes);
+  if (query.has('menuFor')) next.menu.openForMinutes = integer(Number(query.get('menuFor')), .5, Math.min(10, next.menu.everyMinutes - .5), .5, next.menu.openForMinutes);
+  if (query.has('snowStyle')) next.snow.style = enumValue(query.get('snowStyle'), styles, next.snow.style);
+  if (query.has('snowDensity')) next.snow.density = integer(Number(query.get('snowDensity')), 20, 200, 10, next.snow.density);
+  if (query.has('photoMinutes')) next.photos.everyMinutes = integer(Number(query.get('photoMinutes')), 1, 30, 1, next.photos.everyMinutes);
+  if (query.get('snow') === 'on' || query.get('snow') === 'off') next.snow.enabled = query.get('snow') === 'on';
+  if (query.get('button') === 'on' || query.get('button') === 'off') next.showDrinksButton = query.get('button') === 'on';
+  const accent = query.get('accent');
+  if (accent && /^#[0-9a-f]{6}$/i.test(accent)) next.accent = accent;
+  return validateSettings(next);
+}
+
+export function isMenuOpen(now: Date, settings: Settings['menu']) {
+  if (settings.mode !== 'schedule') return settings.mode === 'always';
+  const seconds = (now.getHours() * 60 + now.getMinutes()) * 60 + now.getSeconds();
+  return seconds % (settings.everyMinutes * 60) < settings.openForMinutes * 60;
+}
+
+export function nextOpening(now: Date, settings: Settings['menu']): Date | undefined {
+  if (settings.mode !== 'schedule') return;
+  const elapsedMinutes = now.getHours() * 60 + now.getMinutes();
+  const next = (Math.floor(elapsedMinutes / settings.everyMinutes) + 1) * settings.everyMinutes;
+  const boundary = new Date(now);
+  boundary.setHours(0, Math.min(next, 1440), 0, 0);
+  return boundary;
+}
+
+export function createSettingsForm(
+  root: HTMLElement, initial: Settings, revision: number,
+  save: (value: Settings, revision: number) => Promise<number>, baseline = defaults,
+) {
+  const checked = (value: boolean) => value ? 'checked' : '';
+  const select = (name: string, items: readonly string[], current: string) => `<select name="${name}">${items.map(item =>
+    `<option ${current === item ? 'selected' : ''} value="${item}">${item[0].toUpperCase() + item.slice(1)}</option>`).join('')}</select>`;
+  const number = (name: string, value: number, min: number, max: number, step = 1) =>
+    `<input name="${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required>`;
+  const render = (settings: Settings) => {
+    root.innerHTML = `
+      <form class="stack">
+        <fieldset class="stack"><legend>Drinks menu</legend>
+          <div class="form-grid"><label>Mode ${select('mode', modes, settings.menu.mode)}</label>
+          <label>Every · minutes ${number('every', settings.menu.everyMinutes, 5, 120, 5)}</label>
+          <label>Open for · minutes ${number('duration', settings.menu.openForMinutes, .5, 10, .5)}</label></div>
+          <p class="small" id="next-menu"></p>
+        </fieldset>
+        <fieldset class="stack"><legend>Snow and photos</legend>
+          <label class="check"><input type="checkbox" name="snow" ${checked(settings.snow.enabled)}>Show snow</label>
+          <div class="form-grid">
+            <label>Style ${select('style', styles, settings.snow.style)}</label>
+            <label>Density · % ${number('density', settings.snow.density, 20, 200, 10)}</label>
+            <label>Photo change · minutes ${number('photos', settings.photos.everyMinutes, 1, 30)}</label>
+          </div>
+          <div class="snow-previews" aria-label="Snow style previews">${styles.map(style =>
+            `<button type="button" class="snow-choice" data-style="${style}" aria-pressed="${style === settings.snow.style}">
+            <canvas data-snow-preview="${style}" width="160" height="76" aria-hidden="true"></canvas><span>${style}</span></button>`).join('')}</div>
+        </fieldset>
+        <fieldset class="stack"><legend>Look</legend>
+          <label>Accent colour <input type="color" name="accent" value="${escape(settings.accent)}"></label>
+          <div class="flow">${['#e7c27d', '#e8a0a0', '#a9d3c4', '#c9b6f2'].map(color =>
+            `<button type="button" class="swatch" data-colour="${color}" style="--swatch:${color}" aria-label="Accent ${color}"></button>`).join('')}</div>
+          <label class="check"><input type="checkbox" name="button" ${checked(settings.showDrinksButton)}>Show Drinks button</label>
+          <label class="check"><input type="checkbox" name="qr" ${checked(settings.showQr)}>Show guest QR</label>
+        </fieldset>
+        <fieldset><legend>Order limits</legend><div class="form-grid">
+          <label>Drinks per order ${number('per-order', settings.maxPerOrder, 1, 8)}</label>
+          <label>Active orders per guest ${number('per-guest', settings.maxPerGuest, 1, 4)}</label>
+          <label>Total active orders ${number('total', settings.maxActiveOrders, 1, 60)}</label>
+        </div></fieldset>
+        <p class="feedback" role="status"></p>
+        <div class="flow"><button class="btn primary" type="submit">Save settings</button><button class="btn quiet" type="button" data-reset>Reset to defaults</button></div>
+      </form>`;
+    const form = element<HTMLFormElement>(root, 'form');
+    void import('./snow').then(({ previewSnow }) => {
+      if (form.isConnected) for (const canvas of form.querySelectorAll<HTMLCanvasElement>('canvas')) previewSnow(canvas);
+    });
+    const feedback = element<HTMLElement>(form, '.feedback');
+    const fields = () => new FormData(form);
+    function showNext() {
+      const fieldsNow = fields();
+      for (const button of form.querySelectorAll<HTMLElement>('[data-style]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.style === fieldsNow.get('style')));
+      }
+      const menu = {
+        mode: enumValue(fieldsNow.get('mode'), modes, defaults.menu.mode),
+        everyMinutes: Number(fieldsNow.get('every')), openForMinutes: Number(fieldsNow.get('duration')),
+      };
+      const value = nextOpening(new Date(), validateSettings({ menu }).menu);
+      element(form, '#next-menu').textContent = value ? 'Next drinks menu at ' +
+        value.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+    }
+    form.addEventListener('input', showNext);
+    showNext();
+    form.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button[type=button]');
+      if (!button) return;
+      if (button.dataset.style) {
+        element<HTMLSelectElement>(form, 'select[name=style]').value = button.dataset.style;
+        showNext();
+      } else if (button.dataset.colour) {
+        element<HTMLInputElement>(form, 'input[name=accent]').value = button.dataset.colour;
+      } else if ('reset' in button.dataset) {
+        render(baseline);
+        setFeedback(element(root, '.feedback'), 'Defaults selected. Save to apply them.');
+      }
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const values = fields();
+      const n = (name: string) => Number(values.get(name));
+      if (n('duration') >= n('every')) {
+        setFeedback(feedback, 'Close the menu before its next opening.', true);
+        return;
+      }
+      const value: Settings = {
+        menu: { mode: enumValue(values.get('mode'), modes, defaults.menu.mode),
+          everyMinutes: n('every'), openForMinutes: n('duration') },
+        snow: { enabled: values.has('snow'), style: enumValue(values.get('style'), styles, defaults.snow.style), density: n('density') },
+        photos: { everyMinutes: n('photos') }, accent: String(values.get('accent')),
+        showQr: values.has('qr'), showDrinksButton: values.has('button'),
+        maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),
+      };
+      const button = element<HTMLButtonElement>(form, 'button[type=submit]');
+      setBusy(button, true);
+      try { revision = await save(value, revision); setFeedback(feedback, 'Settings saved.'); }
+      catch (error) { setFeedback(feedback, message(error), true); }
+      finally { setBusy(button, false); }
+    });
+  };
+  render(validateSettings(initial));
+}
