@@ -36,7 +36,9 @@ export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined'> & {
   guestUrl: string; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean;
 };
+export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 'name' | 'quantity' | 'selected'>[] };
+
 export type DisplayData = {
   state: EventState; guestUrl: string; menu: Drink[]; menuVersion: number;
-  settings: Settings; openUntil: string | null; notices: Notice[];
+  settings: Settings; openUntil: string | null; notices: DisplayNotice[];
 };

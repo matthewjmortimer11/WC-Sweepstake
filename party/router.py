@@ -102,6 +102,16 @@ async def active_notices(db, event_id):
     ).order_by(PartyNotice.id.desc()).limit(100)))
 
 
+async def dismiss_notice(db, notice: PartyNotice) -> None:
+    # Clear what was displayed, without hiding a newer change that arrived
+    # between the last TV snapshot and the dismissal.
+    await db.execute(update(PartyNotice).where(
+        PartyNotice.event_id == notice.event_id,
+        PartyNotice.order_id == notice.order_id,
+        PartyNotice.id <= notice.id,
+    ).values(acknowledged=True))
+
+
 @api.post("/guest/{public_id}/join")
 async def guest_join(public_id: str, request: Request, response: Response):
     check_browser_write(request)
@@ -340,7 +350,7 @@ async def host_notice(event_id: str, notice_id: int, action: str, request: Reque
         notice = await db.get(PartyNotice, notice_id)
         if notice is None or notice.event_id != event_id or action not in ("acknowledge", "repeat"):
             raise HTTPException(404, "Alert not found.")
-        notice.acknowledged = True
+        await dismiss_notice(db, notice)
         if action == "repeat":
             order = await db.get(PartyOrder, notice.order_id)
             if order and order.state in ACTIVE:
@@ -378,18 +388,46 @@ async def display_heartbeat(event_id: str, delivery: NoticeDelivery, request: Re
     return {"connected": True}
 
 
+@api.post("/display/{event_id}/notices/{notice_id}/dismiss")
+async def display_dismiss(event_id: str, notice_id: int, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "display")
+        notice = await db.get(PartyNotice, notice_id)
+        if notice is None or notice.event_id != event_id:
+            raise HTTPException(404, "Alert not found.")
+        await dismiss_notice(db, notice)
+    return {"saved": True}
+
+
 @api.get("/display/{event_id}")
 async def display_view(event_id: str, request: Request):
     async with AsyncSessionLocal() as db:
         event = await get_event(db, event_id)
         await get_session(db, request, event, "display")
         notices = await active_notices(db, event_id)
+        orders = {}
+        if notices:
+            results = await db.scalars(select(PartyOrder).where(
+                PartyOrder.event_id == event_id, PartyOrder.id.in_({notice.order_id for notice in notices})
+            ))
+            orders = {order.id: order for order in results}
+        display_notices = []
+        for notice in reversed(notices):
+            order = orders.get(notice.order_id)
+            if order is None:
+                continue
+            display_notices.append({
+                **notice_view(notice), "label": order.label,
+                "items": [{key: item[key] for key in ("name", "quantity", "selected")} for item in order.items],
+            })
         return {
             "state": event.state, "settings": event.settings,
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
             "menu": event.menu, "menuVersion": event.menu_version,
-            "notices": [notice_view(notice) for notice in reversed(notices)],
+            "notices": display_notices,
         }
 
 

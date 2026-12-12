@@ -93,7 +93,10 @@ async def test_guest_host_tv_and_reconnect(client, monkeypatch):
         assert first_display.headers["cache-control"] == "no-store"
         notices = first_display.json()["notices"]
         assert [(item["number"], item["kind"]) for item in notices] == [(order["number"], "new")]
+        assert notices[0]["label"] == "Test guest"
+        assert notices[0]["items"] == [{"name": "Hot Toddy", "quantity": 1, "selected": ["Cinnamon"]}]
         assert "Private prep note" not in first_display.text
+        assert (await tv.get(tv_path)).json()["notices"] == notices
         await tv.post(tv_path + "/heartbeat", json={"ids": [notices[0]["id"]]})
         queue = (await host.get(host_path)).json()
         assert queue["displayOnline"] and queue["notices"][0]["delivered"]
@@ -108,6 +111,11 @@ async def test_guest_host_tv_and_reconnect(client, monkeypatch):
         assert (await host.post(action_path, json={"revision": 1, "action": "accepted"})).status_code == 409
         recovered = (await tv.get(tv_path)).json()
         assert recovered["notices"][0]["kind"] == "ready"
+        ready_notice = recovered["notices"][0]["id"]
+        assert (await guest.post(f"{tv_path}/notices/{ready_notice}/dismiss")).status_code == 401
+        assert (await tv.post(f"{tv_path}/notices/{ready_notice}/dismiss")).status_code == 200
+        assert (await tv.get(tv_path)).json()["notices"] == []
+        assert (await host.get(host_path)).json()["notices"] == []
         assert (await host.post(host_path + "/open-menu")).json()["openUntil"]
         await host.post(host_path + "/unpair")
         assert (await tv.get(tv_path)).status_code == 401

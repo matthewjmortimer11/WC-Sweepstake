@@ -6,7 +6,7 @@ import { api, ApiError, element, escape, message, poll, setBusy, useStorage } fr
 import { photos } from './photos';
 import { createSnow } from './snow';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
-import type { DisplayData, Drink, Notice, Settings } from './types';
+import type { DisplayData, DisplayNotice, Drink, Settings } from './types';
 
 const id = location.pathname.split('/')[3] || 'christmas';
 const endpoint = '/display/' + id;
@@ -50,12 +50,12 @@ let resize = 0;
 let clockTime = '';
 let previousFocus: HTMLElement | null = null;
 let nextHeartbeat = 0;
-let alertTimer = 0;
 let live = false;
-let lastNotice = 0;
-let visibleNotices = new Set<number>();
+let noticeViewKey = '';
+let dismissing = false;
+let refreshGeneration = 0;
+let latestNotices: DisplayNotice[] = [];
 let wake: WakeLockSentinel | null = null;
-const queue: Notice[] = [];
 
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -178,36 +178,67 @@ function apply(next: Settings) {
   tickMenu(new Date());
 }
 
-function showAlerts(notices: Notice[]) {
-  const unseen = notices.filter(notice => notice.kind !== 'ready').length;
-  pending.hidden = unseen === 0;
-  pending.textContent = unseen ? `${unseen} unseen ${unseen === 1 ? 'order' : 'orders'}` : '';
-  for (const notice of notices) {
-    if (notice.id <= lastNotice || visibleNotices.has(notice.id)) continue;
-    visibleNotices.add(notice.id);
-    queue.push(notice);
-  }
-  if (!alertTimer) nextAlert();
-}
-
-function nextAlert() {
-  const notice = queue.shift();
-  if (!notice) { announcement.hidden = true; alertTimer = 0; return; }
-  announcement.innerHTML = `<span class="kicker">${notice.kind === 'ready' ? 'Ready to collect' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order'}</span>
-    <strong>Order ${notice.number}</strong>`;
-  announcement.hidden = false;
-  lastNotice = Math.max(lastNotice, notice.id);
-  visibleNotices.delete(notice.id);
-  void api(endpoint + '/heartbeat', 'POST', { ids: [notice.id] }).catch(() => {
-    needsDelivery.add(notice.id);
-  });
-  alertTimer = window.setTimeout(nextAlert, 6200);
-}
 const needsDelivery = new Set<number>();
 
+function showAlerts(notices: DisplayNotice[]) {
+  latestNotices = notices;
+  const byOrder = new Map<number, DisplayNotice>();
+  for (const notice of notices) byOrder.set(notice.number, notice);
+  const notice = byOrder.values().next().value;
+  pending.textContent = byOrder.size > 1 ? `${byOrder.size - 1} more ${byOrder.size === 2 ? 'order' : 'orders'} waiting` : '';
+  pending.hidden = byOrder.size <= 1;
+  announcement.hidden = !notice;
+  if (!notice) {
+    noticeViewKey = '';
+    return;
+  }
+  const key = JSON.stringify([notice.id, notice.label, notice.items]);
+  if (key !== noticeViewKey && !dismissing) {
+    noticeViewKey = key;
+    const title = notice.kind === 'ready' ? 'Ready to collect' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order';
+    announcement.innerHTML = `<header class="alert-head">
+      <div><p class="kicker">${title} · Order ${notice.number}</p>
+      <strong>${escape(notice.label)}</strong></div>
+      <button class="btn alert-dismiss" type="button">Dismiss</button>
+      </header>
+      <ul class="alert-items">${notice.items.map(item => `<li>
+        <span>${item.quantity} × ${escape(item.name)}</span>
+        ${item.selected.length ? `<small>${escape(item.selected.join(' · '))}</small>` : ''}
+      </li>`).join('')}</ul>
+      <p class="alert-error" role="status" hidden></p>`;
+
+    const button = element<HTMLButtonElement>(announcement, '.alert-dismiss');
+    button.addEventListener('click', async () => {
+      if (dismissing) return;
+      dismissing = true;
+      setBusy(button, true);
+      try {
+        await api(`${endpoint}/notices/${notice.id}/dismiss`, 'POST');
+        latestNotices = latestNotices.filter(item => item.number !== notice.number || item.id > notice.id);
+        dismissing = false;
+        noticeViewKey = '';
+        showAlerts(latestNotices);
+        if (announcement.hidden) stage.focus();
+        else element<HTMLButtonElement>(announcement, '.alert-dismiss').focus();
+        await refresh();
+      } catch (error) {
+        const feedback = element<HTMLElement>(announcement, '.alert-error');
+        feedback.textContent = message(error);
+        feedback.hidden = false;
+      } finally {
+        dismissing = false;
+        setBusy(button, false);
+      }
+    });
+  }
+  if (!notice.delivered) needsDelivery.add(notice.id);
+}
+
 async function refresh() {
+  const generation = ++refreshGeneration;
   try {
     const data = await api<DisplayData>(endpoint);
+    if (generation !== refreshGeneration) return;
     live = true;
     pair.hidden = true;
     connection.hidden = true;
@@ -238,6 +269,7 @@ async function refresh() {
       }).catch(() => {});
     }
   } catch (error) {
+    if (generation !== refreshGeneration) return;
     live = false;
     connection.hidden = error instanceof ApiError && error.status === 401;
     qr.hidden = true;
@@ -245,10 +277,9 @@ async function refresh() {
       pair.hidden = false;
       pending.hidden = true;
       announcement.hidden = true;
-      clearTimeout(alertTimer);
-      alertTimer = 0;
-      queue.length = 0;
-      visibleNotices = new Set();
+      latestNotices = [];
+      noticeViewKey = '';
+      needsDelivery.clear();
     }
   }
 }
