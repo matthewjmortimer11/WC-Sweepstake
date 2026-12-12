@@ -45,13 +45,19 @@ def shell(name):
     return FileResponse(page, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
+@router.get("")
 @router.get("/")
+async def christmas_home():
+    return shell("display.html")
+
+
 @router.get("/e/{public_id}")
 @router.get("/host/{event_id}")
 async def party_page():
     return shell("index.html")
 
 
+@router.get("/sw.js")
 @router.get("/display/sw.js")
 async def display_worker():
     return FileResponse(ROOT / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})

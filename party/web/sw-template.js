@@ -19,7 +19,9 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === 'navigate' && url.pathname.startsWith('/christmas/display/')) {
+  const tvPage = url.pathname === '/christmas' || url.pathname === '/christmas/' ||
+    url.pathname.startsWith('/christmas/display/');
+  if (request.mode === 'navigate' && tvPage) {
     event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
   } else if (ASSETS.includes(url.pathname)) {
     event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(request)) || fetch(request)));
