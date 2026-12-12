@@ -19,6 +19,12 @@ SESSION_HOURS = {"host": 12, "guest": 24, "display": 36}
 _auth_attempts: dict[tuple[str, str], deque[float]] = defaultdict(deque)
 
 
+def cookie_path(request: Request) -> str:
+    if request.url.path.startswith("/party/"):
+        return "/party/"
+    return "/christmas/"
+
+
 def digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -88,7 +94,7 @@ def issue_session(db: AsyncSession, request: Request, response: Response,
     session = PartySession(digest=digest(token), event_id=event.id, role=role, expires=utcnow() + ttl)
     db.add(session)
     response.set_cookie(
-        COOKIE[role], token, path="/party/", httponly=True, samesite="strict",
+        COOKIE[role], token, path=cookie_path(request), httponly=True, samesite="strict",
         secure=urlsplit(public_origin(request)).scheme == "https", max_age=int(ttl.total_seconds()),
     )
     return session

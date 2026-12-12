@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'wheesht-pwa-20261212-party-1';
+const CACHE_VERSION = 'wheesht-pwa-20261212-christmas-2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 
@@ -145,7 +145,8 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  if (url.origin === self.location.origin && (url.pathname === '/party' || url.pathname.startsWith('/party/'))) {
+  if (url.origin === self.location.origin && ['/party', '/christmas'].some(prefix =>
+    url.pathname === prefix || url.pathname.startsWith(prefix + '/'))) {
     return;
   }
 

@@ -22,7 +22,7 @@ async def create(event_id: str, name: str, *, if_missing: bool = False) -> None:
             menu=[drink.model_dump() for drink in menu.drinks],
             settings=DisplaySettings().model_dump(),
         ))
-    print(f"Event created in paused mode. Host controls: /party/host/{event_id}")
+    print(f"Event created in paused mode. Host controls: /christmas/host/{event_id}")
 
 
 if __name__ == "__main__":

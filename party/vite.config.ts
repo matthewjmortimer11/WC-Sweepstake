@@ -6,7 +6,7 @@ const output = fileURLToPath(new URL('../static/party', import.meta.url));
 
 export default defineConfig({
   root,
-  base: '/party/assets/',
+  base: '/christmas/assets/',
   build: {
     target: 'es2020',
     outDir: output,

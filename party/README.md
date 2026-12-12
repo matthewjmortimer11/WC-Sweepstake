@@ -1,6 +1,6 @@
 # Christmas in Edinburgh
 
-The party app runs inside Wheesht at /party/. The guest QR opens the private event link. The host phone edits the menu and manages orders. The paired TV shows the Edinburgh display, QR, and order announcements.
+The party app runs inside Wheesht at /christmas/. The guest QR opens the private event link. The host phone edits the menu and manages orders. The paired TV shows the Edinburgh display, QR, and order announcements.
 
 ## Local rehearsal
 
@@ -20,7 +20,7 @@ Set `PARTY_ENABLED=1` and set `PARTY_HOST_SECRET` to a generated passphrase of a
 uvicorn main:app --host 127.0.0.1 --port 8765
 ```
 
-Open `http://127.0.0.1:8765/party/host/christmas` and sign in. The **Party** tab opens ordering and displays the guest link. The **TV** tab generates a five-minute, single-use code for `/party/display/christmas`. Pairing grants access to display data only. Press F on the display to enter or leave fullscreen. The signal for a connected TV appears in the phone controls.
+Open `http://127.0.0.1:8765/christmas/host/christmas` and sign in. The **Party** tab opens ordering and displays the guest link. The **TV** tab generates a five-minute, single-use code for `/christmas/display/christmas`. Pairing grants access to display data only. Press F on the display to enter or leave fullscreen. The signal for a connected TV appears in the phone controls.
 
 The starting menu is `party/menu.json`, based on the current Christmas drinks list. After setup, make edits in the **Drinks** tab and publish. It is safe to change the menu when guests already have orders. Their receipts keep the original items and choices. To check ambient layout without pairing, use the TV URL with `?preview=1&menu=off`.
 
@@ -28,7 +28,7 @@ The starting menu is `party/menu.json`, based on the current Christmas drinks li
 
 1. Confirm the Wheesht service and custom domain in Railway. Verify the existing root, `/healthz`, and `/readyz`. Use a staging environment with its own database for rehearsal.
 2. Set `PARTY_ENABLED=1`, `PARTY_HOST_SECRET` and `PARTY_PUBLIC_ORIGIN` on that service. The public origin is the environment's HTTPS hostname with no path. The existing `DATABASE_URL` configures storage. The deployment startup command runs the additive migrations.
-3. Run `python -m party.seed` once on the intended database. Events start paused. Sign in on the host phone, pair the display, check the menu and scan the QR from a second device. For the live event, the QR link must begin with `https://wheesht.xyz/party/e/`.
+3. Run `python -m party.seed` once on the intended database. Events start paused. Sign in on the host phone, pair the display, check the menu and scan the QR from a second device. For the live event, the QR link must begin with `https://wheesht.xyz/christmas/e/`.
 4. Test a custom drink request, a duplicate tap, a stock toggle, a ready announcement, a TV reconnect and a host queue refresh. The host can **Pause orders** at any time while continuing the queue. **End party** closes submissions permanently for that event.
 5. If a code regression needs a rollback, pause orders first and preserve the database. Disable `PARTY_ENABLED` to hide the whole module when needed. The additive tables can stay in place during an application rollback.
 

@@ -1400,9 +1400,11 @@ app.include_router(coverstory_router)
 app.include_router(dethrone_router)
 app.include_router(qualification_router)
 
+from party.router import legacy_router as legacy_party_router  # noqa: E402
 from party.router import router as party_router  # noqa: E402
 
 app.include_router(party_router)
+app.include_router(legacy_party_router)
 
 _GAMES_TEMPLATE = Path("templates/games.html")
 
@@ -1442,7 +1444,7 @@ async def _security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-    party_route = request.url.path == "/party" or request.url.path.startswith("/party/")
+    party_route = request.url.path in ("/party", "/christmas") or request.url.path.startswith(("/party/", "/christmas/"))
     if party_route:
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers["Referrer-Policy"] = "no-referrer"

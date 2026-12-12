@@ -1,8 +1,8 @@
 const VERSION = '__VERSION__';
 const ASSETS = '__ASSETS__';
-const PREFIX = 'wheesht-party-display-';
+const PREFIX = 'wheesht-christmas-display-';
 const CACHE = PREFIX + VERSION;
-const OFFLINE = '/party/offline-display';
+const OFFLINE = '/christmas/offline-display';
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([OFFLINE, ...ASSETS])).then(() => self.skipWaiting()));
@@ -19,7 +19,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (request.mode === 'navigate' && url.pathname.startsWith('/party/display/')) {
+  if (request.mode === 'navigate' && url.pathname.startsWith('/christmas/display/')) {
     event.respondWith(fetch(request).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
   } else if (ASSETS.includes(url.pathname)) {
     event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(request)) || fetch(request)));

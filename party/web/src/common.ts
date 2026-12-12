@@ -12,7 +12,7 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, method = 'GET', payload?: unknown): Promise<T> {
-  const response = await fetch('/party/api' + path, {
+  const response = await fetch('/christmas/api' + path, {
     method, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(9000),
     headers: method === 'GET' ? undefined : {
       'Content-Type': 'application/json', 'X-Party-Request': '1',

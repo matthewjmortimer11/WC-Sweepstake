@@ -4,14 +4,16 @@ import os
 import secrets
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy import delete, select, update
 
 from db import AsyncSessionLocal
 from party.access import (
-    COOKIE, check_browser_write, digest, get_session, issue_session, limit, public_origin, utc, verify_host,
+    COOKIE, check_browser_write, cookie_path, digest, get_session, issue_session, limit, public_origin, utc,
+    verify_host,
 )
 from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartySession, utcnow
 from party.orders import (
@@ -31,7 +33,8 @@ def require_enabled() -> None:
         raise HTTPException(404, "Party not found.")
 
 
-router = APIRouter(prefix="/party", dependencies=[Depends(require_enabled)])
+router = APIRouter(prefix="/christmas", dependencies=[Depends(require_enabled)])
+legacy_router = APIRouter(prefix="/party", dependencies=[Depends(require_enabled)], include_in_schema=False)
 api = APIRouter(prefix="/api")
 
 
@@ -87,7 +90,7 @@ async def get_event(db, key: str, *, public: bool = False) -> PartyEvent:
 
 
 def guest_url(request: Request, event: PartyEvent) -> str:
-    return f"{public_origin(request)}/party/e/{event.public_id}"
+    return f"{public_origin(request)}/christmas/e/{event.public_id}"
 
 
 def notice_view(notice: PartyNotice) -> dict:
@@ -198,7 +201,7 @@ async def host_logout(event_id: str, request: Request, response: Response):
         host = await get_session(db, request, event, "host", required=False)
         if host:
             await db.delete(host)
-    response.delete_cookie(COOKIE["host"], path="/party/")
+    response.delete_cookie(COOKIE["host"], path=cookie_path(request))
     return {"signedIn": False}
 
 
@@ -444,3 +447,26 @@ async def display_view(event_id: str, request: Request):
 
 
 router.include_router(api)
+legacy_router.include_router(api)
+legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
+legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])
+legacy_router.add_api_route("/offline-display", offline_display, methods=["GET"])
+
+
+@legacy_router.get("")
+@legacy_router.get("/{path:path}")
+async def legacy_page(request: Request, path: str = ""):
+    target = f"/christmas/{path}"
+    if request.url.query:
+        target += "?" + request.url.query
+    response = RedirectResponse(target)
+    # These cookies are already bound to this origin. Copy them to the
+    # new path so bookmarked receipts and paired TVs still work.
+    for name in COOKIE.values():
+        token = request.cookies.get(name, "")
+        if 20 < len(token) < 100:
+            response.set_cookie(
+                name, token, path="/christmas/", httponly=True, samesite="strict",
+                secure=urlsplit(public_origin(request)).scheme == "https",
+            )
+    return response

@@ -370,7 +370,7 @@ if (!previewMode) {
   void refresh();
   poll(refresh);
   if ('serviceWorker' in navigator) {
-    void navigator.serviceWorker.register('/party/display/sw.js', { scope: '/party/display/' }).catch(() => {});
+    void navigator.serviceWorker.register('/christmas/display/sw.js', { scope: '/christmas/display/' }).catch(() => {});
   }
 }
 window.setInterval(stepScroll, 30);

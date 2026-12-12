@@ -42,24 +42,24 @@ def draft(**kwargs):
 
 
 async def sign_in(host):
-    result = await host.post("/party/api/host/christmas/login", json={"secret": SECRET})
+    result = await host.post("/christmas/api/host/christmas/login", json={"secret": SECRET})
     assert result.status_code == 200, result.text
-    result = await host.put("/party/api/host/christmas/state", json={"state": "open"})
+    result = await host.put("/christmas/api/host/christmas/state", json={"state": "open"})
     assert result.status_code == 200, result.text
 
 
 async def join(guest):
-    result = await guest.post("/party/api/guest/guest-link/join")
+    result = await guest.post("/christmas/api/guest/guest-link/join")
     assert result.status_code == 200, result.text
 
 
 async def pair(host, tv):
-    result = await host.post("/party/api/host/christmas/pair-code")
+    result = await host.post("/christmas/api/host/christmas/pair-code")
     assert result.status_code == 200, result.text
     code = result.json()["code"]
-    result = await tv.post("/party/api/display/christmas/pair", json={"code": code})
+    result = await tv.post("/christmas/api/display/christmas/pair", json={"code": code})
     assert result.status_code == 200, result.text
-    result = await tv.post("/party/api/display/christmas/pair", json={"code": code})
+    result = await tv.post("/christmas/api/display/christmas/pair", json={"code": code})
     assert result.status_code == 401
 
 
@@ -67,9 +67,9 @@ async def pair(host, tv):
 async def test_guest_host_tv_and_reconnect(client, monkeypatch):
     await provision(monkeypatch)
     async with browser() as host, browser() as guest, browser() as other, browser() as tv:
-        path = "/party/api/guest/guest-link"
-        host_path = "/party/api/host/christmas"
-        tv_path = "/party/api/display/christmas"
+        path = "/christmas/api/guest/guest-link"
+        host_path = "/christmas/api/host/christmas"
+        tv_path = "/christmas/api/display/christmas"
         assert (await guest.get(host_path)).status_code == 401
         assert (await tv.get(tv_path)).status_code == 401
         await sign_in(host)
@@ -144,8 +144,8 @@ async def test_order_caps_and_stock_race(client, monkeypatch):
         await sign_in(host)
         await join(alice)
         await join(bill)
-        path = "/party/api/guest/guest-link"
-        host_path = "/party/api/host/christmas"
+        path = "/christmas/api/guest/guest-link"
+        host_path = "/christmas/api/host/christmas"
         responses = await asyncio.gather(*(guest.post(path + "/orders", json=draft()) for guest in (alice, bill)))
         assert sorted(r.status_code for r in responses) == [201, 409]
         current = (await host.get(host_path)).json()
@@ -167,9 +167,9 @@ async def test_order_caps_and_stock_race(client, monkeypatch):
 async def test_writes_reject_foreign_origin_and_party_is_opt_in(client, monkeypatch):
     monkeypatch.delenv("PARTY_ENABLED", raising=False)
     async with browser() as host:
-        assert (await host.get("/party/")).status_code == 404
+        assert (await host.get("/christmas/")).status_code == 404
         await provision(monkeypatch)
-        login = "/party/api/host/christmas/login"
+        login = "/christmas/api/host/christmas/login"
         assert (await host.post(login, headers={"Origin": "https://example.org"},
                                 json={"secret": SECRET})).status_code == 403
         assert (await host.post(login, json={"secret": "invalid"})).status_code == 401
@@ -177,3 +177,22 @@ async def test_writes_reject_foreign_origin_and_party_is_opt_in(client, monkeypa
         assert result.status_code == 200
         cookie = result.headers["set-cookie"]
         assert "Secure" in cookie and "HttpOnly" in cookie
+
+
+@pytest.mark.asyncio
+async def test_old_guest_link_keeps_session_and_redirects(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest:
+        await sign_in(host)
+        old_path = "/party/api/guest/guest-link"
+        await guest.post(old_path + "/join")
+        receipt = await guest.post(old_path + "/orders", json=draft())
+        assert receipt.status_code == 201, receipt.text
+        old_page = await guest.get("/party/e/guest-link?source=qr")
+        assert old_page.status_code == 307
+        assert old_page.headers["location"] == "/christmas/e/guest-link?source=qr"
+        assert "Path=/christmas/" in old_page.headers["set-cookie"]
+        new_view = (await guest.get("/christmas/api/guest/guest-link")).json()
+        assert new_view["orders"][0]["id"] == receipt.json()["id"]
+        public_link = (await host.get("/christmas/api/host/christmas")).json()["guestUrl"]
+        assert public_link.endswith("/christmas/e/guest-link")

@@ -166,7 +166,7 @@ export async function host(app: HTMLElement, id: string) {
       body.innerHTML = `
         <div class="split"><h2>Edinburgh display</h2><span id="display-status" class="pill"></span></div>
         <section class="panel stack">
-          <div class="flow"><a class="btn" href="/party/display/${id}" target="_blank" rel="noopener">Open TV screen</a>
+          <div class="flow"><a class="btn" href="/christmas/display/${id}" target="_blank" rel="noopener">Open TV screen</a>
           <button class="btn" data-host="pair-code">Get pairing code</button>
           <button class="btn quiet" data-host="unpair">Unpair displays</button></div>
           <p id="pair-code" class="pair-code" role="status"></p>
