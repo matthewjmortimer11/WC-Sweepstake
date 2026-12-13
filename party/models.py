@@ -113,5 +113,6 @@ class PartySong(Base):
     title: Mapped[str] = mapped_column(String(160))
     track_id: Mapped[str | None] = mapped_column(String(22))
     state: Mapped[str] = mapped_column(String(16), default="pending")
+    queue_departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -286,3 +286,53 @@ async def test_spotify_approval_and_uncertain_queue_are_host_only(client, monkey
             assert (await guest.get(guest_path)).json()["songs"][0]["state"] == state
             assert (await host.post(action, json=change)).status_code == 409
         assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_tv_music_attributes_only_unambiguous_active_requests(client, monkeypatch):
+    from datetime import timedelta
+    from time import time
+
+    from party import music, spotify
+    from party.models import PartyMusic, PartySong, utcnow
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_MUSIC_ENABLED", "1")
+    monkeypatch.setenv("PARTY_SPOTIFY_CLIENT_ID", "test-client")
+    monkeypatch.setenv("PARTY_SPOTIFY_CLIENT_SECRET", "test-secret")
+    posted = "0HeqygXM6Ge1ZnV1JOGwVg"
+    ambiguous = "4iV5W9uYEdYUVa79Axb7Rh"
+    gone = "1234567890123456789012"
+    def track(identifier):
+        return {"id": identifier, "type": "track", "name": "Test song", "artists": [{"name": "Test artist"}]}
+
+    snapshot = {"currently_playing": track(posted), "queue": [track(ambiguous), track(ambiguous)]}
+
+    async def queue_snapshot(token):
+        assert token == "test-access"
+        return snapshot
+
+    monkeypatch.setattr(spotify, "queue_snapshot", queue_snapshot)
+    monkeypatch.setattr(music, "_display_cache", {})
+    monkeypatch.setattr(music, "_display_locks", {})
+    token = {"access": "test-access", "refresh": "test-refresh", "event": "christmas", "expires": time() + 300}
+    async with AsyncSessionLocal.begin() as db:
+        db.add(PartyMusic(event_id="christmas", accepting=True, credentials=spotify.seal("tokens", token)))
+        for identifier, label in [(posted, "Holly"), (ambiguous, "Ivy"), (gone, "Expired")]:
+            db.add(PartySong(id=str(uuid4()), event_id="christmas", guest="demo", key=str(uuid4()),
+                             label=label, title="Test", track_id=identifier, state="queued",
+                             updated=utcnow() - timedelta(minutes=1)))
+    async with browser() as host, browser() as tv, browser() as guest:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(guest)
+        path = "/christmas/api/display/christmas/music"
+        assert (await guest.get(path)).status_code == 401
+        first = (await tv.get(path)).raise_for_status().json()
+        assert first["current"]["requestedBy"] == "Holly"
+        assert all("requestedBy" not in track for track in first["upcoming"])
+        assert (await tv.get("/christmas/api/display/christmas")).json()["musicRequestsOpen"]
+        snapshot["queue"] = [track(gone)]
+        music._display_cache.clear()
+        second = (await tv.get(path)).raise_for_status().json()
+        assert "requestedBy" not in second["upcoming"][0]

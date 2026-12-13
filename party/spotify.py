@@ -81,16 +81,25 @@ async def access_token(event_id: str) -> str:
     if not configured():
         raise HTTPException(409, "Spotify isn’t set up yet.")
     async with AsyncSessionLocal.begin() as db:
+        music = await db.get(PartyMusic, event_id)
+        token = _read_token(music, event_id)
+        if token["expires"] > time() + 30:
+            return token["access"]
         # Serialize refreshes so two phones can't overwrite a rotated refresh token.
         await db.execute(update(PartyMusic).where(PartyMusic.event_id == event_id).values(accepting=PartyMusic.accepting))
-        music = await db.get(PartyMusic, event_id)
-        token = unseal("tokens", music.credentials) if music and music.credentials else None
-        if not token or token.get("event") != event_id:
-            raise HTTPException(409, "Connect Spotify from the Music tab.")
+        music = await db.get(PartyMusic, event_id, populate_existing=True)
+        token = _read_token(music, event_id)
         if token["expires"] <= time() + 30:
             token = await _grant({"grant_type": "refresh_token", "refresh_token": token["refresh"]}, token["refresh"])
             music.credentials = seal("tokens", {**token, "event": event_id})
         return token["access"]
+
+
+def _read_token(music: PartyMusic | None, event_id: str) -> dict:
+    token = unseal("tokens", music.credentials) if music and music.credentials else None
+    if not token or token.get("event") != event_id:
+        raise HTTPException(409, "Connect Spotify from the Music tab.")
+    return token
 
 
 class QueueUnknown(Exception):
@@ -160,8 +169,21 @@ async def search(token: str, query: str) -> list[dict]:
     return tracks
 
 
+async def track(token: str, identifier: str) -> dict:
+    data = await _call(token, f"/tracks/{identifier}")
+    return {
+        "id": data["id"], "name": data["name"], "explicit": bool(data.get("explicit")),
+        "artists": ", ".join(artist["name"] for artist in data["artists"]),
+        "album": data["album"]["name"],
+    }
+
+
+async def queue_snapshot(token: str) -> dict:
+    return await _call(token, "/me/player/queue")
+
+
 async def _queue_count(token: str, uri: str) -> int:
-    snapshot = await _call(token, "/me/player/queue")
+    snapshot = await queue_snapshot(token)
     tracks = [snapshot.get("currently_playing"), *snapshot["queue"]]
     return sum(
         uri in (track.get("uri"), (track.get("linked_from") or {}).get("uri"))

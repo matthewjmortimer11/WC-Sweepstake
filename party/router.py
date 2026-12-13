@@ -15,12 +15,12 @@ from party.access import (
     COOKIE, check_browser_write, cookie_path, digest, get_event, get_session, issue_session, limit, public_origin, utc,
     verify_host,
 )
-from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartySession, utcnow
+from party.models import PartyEvent, PartyMusic, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartySession, utcnow
 from party.orders import (
     ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view,
 )
 from party.stats import menu_with_alcohols, order_stats
-from party.music import music_enabled, router as music_router
+from party.music import can_request, music_enabled, router as music_router
 from party.schema import (
     DisplaySettings, EventState, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
     OrderRequest, PairCode, SettingsUpdate,
@@ -446,6 +446,7 @@ async def display_view(event_id: str, request: Request):
             "guestUrl": guest_url(request, event),
             "menu": event.menu, "menuVersion": event.menu_version,
             "notices": display_notices,
+            "musicRequestsOpen": music_enabled() and can_request(event, await db.get(PartyMusic, event_id)),
         }
 
 

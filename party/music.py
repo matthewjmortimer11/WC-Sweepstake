@@ -1,10 +1,13 @@
 """Guest song requests and host-only Spotify queueing."""
 
+import asyncio
 import hmac
 import os
 import re
 import secrets
+from collections import Counter, defaultdict
 from datetime import timedelta
+from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
@@ -12,7 +15,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from db import AsyncSessionLocal
 from party import spotify
@@ -23,6 +26,8 @@ from party.orders import lock_event
 OAUTH_COOKIE = "wheesht_spotify_oauth"
 UNRESOLVED = ("pending", "sending", "uncertain")
 TRACK_ID = re.compile(r"[A-Za-z0-9]{22}")
+_display_cache: dict[str, tuple[float, dict | None]] = {}
+_display_locks: dict[str, asyncio.Lock] = {}
 SongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 SongLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 
@@ -118,7 +123,7 @@ async def guest_music(public_id: str, request: Request):
 
 
 @router.get("/guest/{public_id}/music/search")
-async def guest_search(public_id: str, request: Request, q: Annotated[str, Query(min_length=2, max_length=120)]):
+async def guest_search(public_id: str, request: Request, q: Annotated[str, Query(min_length=2, max_length=400)]):
     limit(request, "music-search", 40)
     async with AsyncSessionLocal() as db:
         event = await get_event(db, public_id, public=True)
@@ -126,7 +131,13 @@ async def guest_search(public_id: str, request: Request, q: Annotated[str, Query
         if not can_request(event, await db.get(PartyMusic, event.id)):
             raise HTTPException(409, "Song requests are paused.")
         event_id = event.id
-    return {"tracks": await spotify.search(await spotify.access_token(event_id), q)}
+    query = q.strip()
+    if query.lower().startswith(("https://", "http://", "spotify:")):
+        identifier = track_id(query)
+        return {"tracks": [await spotify.track(await spotify.access_token(event_id), identifier)]}
+    if len(query) < 2 or len(query) > 120:
+        raise HTTPException(422, "Search for a song or artist, or paste a Spotify track link.")
+    return {"tracks": await spotify.search(await spotify.access_token(event_id), query)}
 
 
 @router.post("/guest/{public_id}/music", status_code=201)
@@ -197,6 +208,82 @@ async def set_availability(event_id: str, change: Availability, request: Request
     return {"accepting": change.accepting}
 
 
+async def cached_queue(event_id: str) -> dict | None:
+    async with _display_locks.setdefault(event_id, asyncio.Lock()):
+        expires, snapshot = _display_cache.get(event_id, (0, None))
+        if monotonic() < expires:
+            return snapshot
+        try:
+            async with asyncio.timeout(5):
+                snapshot = await spotify.queue_snapshot(await spotify.access_token(event_id))
+        except (HTTPException, TimeoutError):
+            snapshot = None
+        _display_cache[event_id] = (monotonic() + (12 if snapshot is not None else 20), snapshot)
+        return snapshot
+
+
+def display_track(item) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    identifier, kind, title = item.get("id"), item.get("type"), item.get("name")
+    if not isinstance(identifier, str) or not TRACK_ID.fullmatch(identifier) or kind not in ("track", "episode") or not title:
+        return None
+    artists = [artist["name"] for artist in (item.get("artists") or []) if artist.get("name")]
+    if kind == "episode" and (item.get("show") or {}).get("name"):
+        artists = [item["show"]["name"]]
+    linked = (item.get("linked_from") or {}).get("id")
+    return {"id": identifier, "linked": linked, "title": title, "artists": ", ".join(artists),
+            "url": f"https://open.spotify.com/{kind}/{identifier}"}
+
+
+def apply_requesters(tracks: list[dict], songs: list[PartySong]) -> Counter:
+    occurrences = Counter(identifier for track in tracks for identifier in {track["id"], track["linked"]} if identifier)
+    requests = defaultdict(list)
+    for song in songs:
+        if song.track_id in occurrences:
+            requests[song.track_id].append(song)
+    for track in tracks:
+        ids = {identifier for identifier in (track["id"], track["linked"]) if identifier}
+        matches = [song for identifier in ids for song in requests[identifier]]
+        if len(matches) == 1 and all(occurrences[identifier] == 1 for identifier in ids):
+            track["requestedBy"] = matches[0].label
+    return occurrences
+
+
+@router.get("/display/{event_id}/music")
+async def display_music(event_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "display")
+        if not connection(await db.get(PartyMusic, event_id), event_id):
+            return {"state": "off"}
+
+    snapshot = await cached_queue(event_id)
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("queue"), list):
+        return {"state": "unavailable"}
+    current = display_track(snapshot.get("currently_playing"))
+    upcoming = [track for item in snapshot["queue"] if (track := display_track(item))]
+    tracks = ([current] if current else []) + upcoming
+    now = utcnow()
+    async with AsyncSessionLocal.begin() as db:
+        songs = list(await db.scalars(select(PartySong).where(
+            PartySong.event_id == event_id, PartySong.state.in_(("queued", "handled")),
+            PartySong.track_id.is_not(None), PartySong.queue_departed_at.is_(None),
+            PartySong.updated > now - timedelta(hours=6),
+        )))
+        visible = apply_requesters(tracks, songs)
+        # A paused or disconnected player can report an empty queue. Only
+        # retire tracks on an active snapshot, after allowing the write to settle.
+        if current:
+            departed = [song.id for song in songs if song.track_id not in visible
+                        and utc(song.updated) < now - timedelta(seconds=45)]
+            if departed:
+                await db.execute(update(PartySong).where(PartySong.id.in_(departed)).values(queue_departed_at=now))
+    for track in tracks:
+        track.pop("linked", None)
+    return {"state": "ready", "current": current, "upcoming": upcoming[:5], "remaining": max(0, len(upcoming) - 5)}
+
+
 @router.get("/host/{event_id}/music/devices")
 async def host_devices(event_id: str, request: Request):
     limit(request, "music-devices", 30)
@@ -248,6 +335,7 @@ async def callback(event_id: str, request: Request, state: str = "", code: str =
                         await lock_event(db, event_id)
                         music = await get_or_create_music(db, event_id)
                         music.credentials = spotify.seal("tokens", {**token, "event": event_id})
+                    _display_cache.pop(event_id, None)
                     result = "connected"
     response = RedirectResponse(f"/christmas/host/{event_id}?spotify={result}#music", status_code=303,
                                 headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
@@ -265,6 +353,7 @@ async def disconnect(event_id: str, request: Request):
         music = await db.get(PartyMusic, event_id)
         if music:
             music.credentials = None
+    _display_cache.pop(event_id, None)
     return {"connected": False}
 
 
@@ -298,6 +387,7 @@ async def song_action(event_id: str, song_id: UUID, change: SongAction, request:
         token = await spotify.access_token(event_id)
         await spotify.queue_track(token, track, change.device)
         final = "queued"
+        _display_cache.pop(event_id, None)
     except HTTPException as problem:
         final, error = "pending", problem
     except spotify.QueueUnknown:

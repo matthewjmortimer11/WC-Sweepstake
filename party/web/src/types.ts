@@ -42,5 +42,5 @@ export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 
 
 export type DisplayData = {
   state: EventState; guestUrl: string; menu: Drink[]; menuVersion: number;
-  settings: Settings; openUntil: string | null; notices: DisplayNotice[];
+  settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
 };

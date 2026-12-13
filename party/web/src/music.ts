@@ -1,4 +1,4 @@
-import { api, element, escape, message, setBusy, setFeedback } from './common';
+import { api, element, escape, message, setBusy, setFeedback, useStorage } from './common';
 import spotifyLogo from './spotify-white.png';
 
 type SongState = 'pending' | 'sending' | 'queued' | 'uncertain' | 'handled' | 'declined';
@@ -27,33 +27,57 @@ function songCard(song: Song, actions = '') {
 
 export function guestMusic(root: HTMLElement, endpoint: string) {
   root.innerHTML = `
-    <div class="split"><h2 id="songs-title">Request a song</h2><span class="pill" id="music-state"></span></div>
-    <p class="muted">Send up to three picks to the host.</p>
+    <div class="split"><h2 id="songs-title">Request a song</h2><span class="pill" id="music-state" hidden></span></div>
     <form class="panel stack" id="song-search" hidden>
       ${logo}
-      <label>Search Spotify<input name="query" type="search" minlength="2" maxlength="120" placeholder="Song or artist" required></label>
-      <button class="btn" type="submit">Find songs</button>
-      <p class="feedback" role="status"></p>
-      <div class="stack" id="song-results"></div>
-    </form>
-    <form class="panel stack" id="song-request" hidden>
-      <label>Song and artist<input name="title" maxlength="160" required></label>
-      <label>Spotify track link <span class="small">Optional · paste a link for an exact version</span>
-        <input name="link" inputmode="url" maxlength="400">
+      <label>Search Spotify or paste a link
+        <input name="query" type="search" minlength="2" maxlength="400" placeholder="Song, artist or Spotify link" required>
       </label>
-      <label>Your name<input name="label" maxlength="30" autocomplete="nickname" required></label>
-      <button class="btn primary" type="submit">Send song request</button>
+      <button class="btn primary" type="submit">Find songs</button>
+      <p class="feedback" role="status"></p>
     </form>
-    <p class="feedback" id="music-feedback" role="status"></p>
-    <div id="your-songs" class="stack"></div>`;
+    <div id="song-results" class="stack"></div>
+    <button class="btn quiet" id="song-manual" type="button" hidden>Enter a song manually</button>
+    <p class="feedback" id="music-feedback" role="status" tabindex="-1"></p>
+    <section id="your-songs" class="stack" aria-label="Your song requests" hidden>
+      <h3>Your requests</h3><div class="stack" id="song-history"></div>
+    </section>
+    <dialog class="mobile-sheet" id="song-request" aria-labelledby="song-dialog-title">
+      <form class="stack">
+        <div class="split">
+          <h2 id="song-dialog-title">Send a request</h2>
+          <button type="button" class="btn icon" data-close aria-label="Close">×</button>
+        </div>
+        <div id="song-confirmation" class="panel stack" hidden></div>
+        <div class="stack" id="song-manual-fields" hidden>
+          <label>Song and artist<input name="title" maxlength="160" required></label>
+          <label>Spotify track link <span class="small">Optional</span><input name="link" inputmode="url" maxlength="400"></label>
+        </div>
+        <label>Your name
+          <span class="small">This is the name guests may see on the TV.</span>
+          <input name="label" maxlength="30" autocomplete="nickname" required>
+        </label>
+        <p class="feedback" role="status"></p>
+        <button class="btn primary" type="submit">Send song request</button>
+      </form>
+    </dialog>`;
 
-  const form = element<HTMLFormElement>(root, '#song-request');
+  const dialog = element<HTMLDialogElement>(root, '#song-request');
+  const form = element<HTMLFormElement>(dialog, 'form');
+  const title = element<HTMLInputElement>(form, '[name=title]');
+  const link = element<HTMLInputElement>(form, '[name=link]');
+  const name = element<HTMLInputElement>(form, '[name=label]');
   const searchForm = element<HTMLFormElement>(root, '#song-search');
   const results = element(root, '#song-results');
   const feedback = element<HTMLElement>(root, '#music-feedback');
+  const manual = element<HTMLButtonElement>(root, '#song-manual');
+  const state = element<HTMLElement>(root, '#music-state');
+  const localKey = 'wheesht-party-song:' + endpoint;
   let tracks: Track[] = [];
+  let selection: Track | undefined;
+  let available = false;
+  let busy = false;
   let previous = '';
-  let requestKey: string | undefined;
   let revision = 0;
 
   async function refresh() {
@@ -61,15 +85,22 @@ export function guestMusic(root: HTMLElement, endpoint: string) {
     try {
       const data = await api<GuestMusic>(endpoint);
       if (call !== revision) return;
-      form.hidden = !data.accepting || data.songs.length >= 3;
-      searchForm.hidden = form.hidden || !data.search;
-      element(root, '#music-state').textContent = data.songs.length >= 3
-        ? '3 of 3 requests sent' : data.accepting ? 'Requests open' : 'Requests paused';
+      const remaining = Math.max(0, 3 - data.songs.length);
+      available = data.accepting && remaining > 0;
+      searchForm.hidden = !available || !data.search;
+      results.hidden = searchForm.hidden;
+      manual.hidden = !available;
+      state.hidden = false;
+      state.textContent = !remaining ? 'All 3 requests sent' : data.accepting
+        ? `${remaining} ${remaining === 1 ? 'request' : 'requests'} left` : 'Requests paused';
+      if (!available && dialog.open && !busy) dialog.close();
       const key = JSON.stringify(data.songs);
       if (key !== previous) {
         previous = key;
-        element(root, '#your-songs').innerHTML = data.songs.map(song => songCard(song)).join('');
+        element<HTMLElement>(root, '#your-songs').hidden = data.songs.length === 0;
+        element(root, '#song-history').innerHTML = data.songs.map(song => songCard(song)).join('');
       }
+      if (feedback.classList.contains('error')) setFeedback(feedback, '');
     } catch (error) {
       if (call === revision) setFeedback(feedback, message(error), true);
     }
@@ -80,52 +111,89 @@ export function guestMusic(root: HTMLElement, endpoint: string) {
     const control = element<HTMLButtonElement>(searchForm, 'button[type=submit]');
     const status = element<HTMLElement>(searchForm, '.feedback');
     const query = String(new FormData(searchForm).get('query')).trim();
-    if (query.length < 2 || control.disabled) return;
+    if (query.length < 2 || control.disabled || !available) return;
     setBusy(control, true);
     setFeedback(status, 'Searching Spotify…');
     results.replaceChildren();
     try {
-      ({ tracks } = await api<{ tracks: Track[] }>(endpoint + '/search?q=' + encodeURIComponent(query)));
-      results.innerHTML = tracks.map((track, index) => `<article class="song-result stack">
-        <div><strong>${escape(track.name)}</strong>${track.explicit ? ' <span class="pill">Explicit</span>' : ''}
-        <p class="small">${escape(track.artists)} · ${escape(track.album)}</p></div>
-        <div class="flow"><button type="button" class="btn" data-track="${index}">Choose song</button>${trackLink(track.id)}</div>
+      const found = await api<{ tracks: Track[] }>(endpoint + '/search?q=' + encodeURIComponent(query));
+      tracks = [...new Map(found.tracks.map(track => [track.id, track])).values()];
+      results.innerHTML = tracks.map((track, index) => `<article class="song-result">
+        <button type="button" class="song-pick" data-track="${index}" aria-label="Choose ${escape(track.name)} by ${escape(track.artists)}, ${escape(track.album)}">
+          <span class="song-name">${escape(track.name)}${track.explicit ? ' <span class="pill">Explicit</span>' : ''}</span>
+          <span class="small">${escape(track.artists)} · ${escape(track.album)}</span>
+        </button>
+        <a class="btn quiet" href="${trackUrl(track.id)}" target="_blank" rel="noopener" aria-label="Open ${escape(track.name)} on Spotify">Open</a>
       </article>`).join('');
-      setFeedback(status, tracks.length ? '' : 'No tracks found. Try another title or artist.');
+      if (!results.hidden) {
+        setFeedback(status, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'match' : 'matches'}` : 'No tracks found. Try another title or artist.');
+        if (tracks.length && searchForm.contains(document.activeElement)) {
+          results.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+        }
+      }
     } catch (error) { setFeedback(status, message(error), true); }
     finally { setBusy(control, false); }
   });
 
+  function choose(track?: Track) {
+    if (!available || busy) return;
+    selection = track;
+    const details = element<HTMLElement>(form, '#song-confirmation');
+    const fields = element<HTMLElement>(form, '#song-manual-fields');
+    details.hidden = !track;
+    fields.hidden = Boolean(track);
+    title.disabled = link.disabled = Boolean(track);
+    if (track) details.innerHTML = `<strong>${escape(track.name)}</strong>
+      <p class="small">${escape(track.artists)} · ${escape(track.album)}</p>${trackLink(track.id)}`;
+    name.value = useStorage<string>('sessionStorage', localKey + ':name') ?? name.value;
+    setFeedback(element(form, '.feedback'), '');
+    dialog.showModal();
+    if (track && name.value) element<HTMLButtonElement>(form, 'button[type=submit]').focus();
+    else (track ? name : title).focus();
+  }
+
   results.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-track]');
-    if (!button) return;
-    const track = tracks[Number(button.dataset.track)];
-    if (!track) return;
-    element<HTMLInputElement>(form, '[name=title]').value = (track.name + ' · ' + track.artists).slice(0, 160);
-    element<HTMLInputElement>(form, '[name=link]').value = trackUrl(track.id);
-    requestKey = undefined;
-    element<HTMLInputElement>(form, '[name=label]').focus();
+    const track = button && tracks[Number(button.dataset.track)];
+    if (track) choose(track);
   });
+  manual.addEventListener('click', () => choose());
+  element(form, '[data-close]').addEventListener('click', () => { if (!busy) dialog.close(); });
+  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
 
-  form.addEventListener('input', () => { requestKey = undefined; });
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    if (busy || !available) return;
     const control = element<HTMLButtonElement>(form, 'button[type=submit]');
-    if (control.disabled) return;
-    const values = new FormData(form);
-    requestKey ??= crypto.randomUUID();
+    const status = element<HTMLElement>(form, '.feedback');
+    const payload = {
+      label: name.value.trim(),
+      title: selection ? (selection.name + ' · ' + selection.artists).slice(0, 160) : title.value.trim(),
+      link: selection ? trackUrl(selection.id) : link.value.trim(),
+    };
+    const intent = JSON.stringify(payload);
+    const cached = useStorage<{ intent: string; key: string }>('sessionStorage', localKey);
+    const key = cached?.intent === intent ? cached.key : crypto.randomUUID();
+    useStorage('sessionStorage', localKey, { intent, key });
+    busy = true;
     setBusy(control, true);
+    setFeedback(status, '');
     try {
-      await api<Song>(endpoint, 'POST', { key: requestKey, ...Object.fromEntries(values) });
-      requestKey = undefined;
-      element<HTMLInputElement>(form, '[name=title]').value = '';
-      element<HTMLInputElement>(form, '[name=link]').value = '';
-      setFeedback(feedback, 'Song request sent to the host.');
+      await api<Song>(endpoint, 'POST', { ...payload, key });
+      useStorage('sessionStorage', localKey + ':name', payload.label);
+      useStorage('sessionStorage', localKey, null);
+      title.value = link.value = '';
+      dialog.close();
+      setFeedback(feedback, 'Sent to the host. You can track your request below.');
+      feedback.focus();
       await refresh();
-    } catch (error) { setFeedback(feedback, message(error), true); }
-    finally { setBusy(control, false); }
+    } catch (error) { setFeedback(status, message(error), true); }
+    finally {
+      busy = false;
+      setBusy(control, false);
+      if (!available && dialog.open) dialog.close();
+    }
   });
-  void refresh();
   return refresh;
 }
 

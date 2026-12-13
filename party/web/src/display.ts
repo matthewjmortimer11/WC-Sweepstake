@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import './fonts';
 import './display.css';
+import spotifyLogo from './spotify-white.png';
 import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
 import { photos } from './photos';
@@ -17,6 +18,7 @@ const list = element<HTMLElement>(stage, '#list');
 const tabs = element<HTMLElement>(stage, '#tabs');
 const pair = element<HTMLElement>(stage, '#display-pair');
 const qr = element<HTMLElement>(stage, '#display-qr');
+const music = element<HTMLElement>(stage, '#display-music');
 const announcement = element<HTMLElement>(stage, '#announcement');
 const connection = element<HTMLElement>(stage, '#display-connection');
 const pending = element<HTMLElement>(stage, '#pending-alerts');
@@ -48,7 +50,6 @@ let scrollReturn = false;
 let scrollPaused = false;
 let resize = 0;
 let clockTime = '';
-let previousFocus: HTMLElement | null = null;
 let nextHeartbeat = 0;
 let live = false;
 let noticeViewKey = '';
@@ -56,6 +57,12 @@ let dismissing = false;
 let refreshGeneration = 0;
 let latestNotices: DisplayNotice[] = [];
 let wake: WakeLockSentinel | null = null;
+let musicKey = '';
+let musicUntil = 0;
+type DisplayTrack = { title: string; artists: string; url: string; requestedBy?: string };
+type DisplayMusic = { state: 'off' | 'unavailable' } | {
+  state: 'ready'; current: DisplayTrack | null; upcoming: DisplayTrack[]; remaining: number;
+};
 
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const date = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -138,22 +145,12 @@ function renderMenu() {
   resetScroll();
 }
 
-function setMenu(open: boolean, focus = false) {
+function setMenu(open: boolean) {
   if (menuOpen === open) return;
   menuOpen = open;
   menu.hidden = backdrop.hidden = !open;
   stage.classList.toggle('menu-open', open);
-  element(stage, '#openMenu').setAttribute('aria-expanded', String(open));
-  if (open) {
-    resetScroll(true);
-    if (focus) {
-      previousFocus = document.activeElement as HTMLElement;
-      element<HTMLElement>(menu, '#closeMenu').focus();
-    }
-  } else if (previousFocus) {
-    previousFocus.focus();
-    previousFocus = null;
-  }
+  if (open) resetScroll(true);
 }
 
 function tickMenu(now: Date) {
@@ -171,7 +168,6 @@ function apply(next: Settings) {
   if (JSON.stringify(settings.menu) !== JSON.stringify(next.menu)) { scheduled = undefined; manual = undefined; }
   settings = next;
   document.documentElement.style.setProperty('--accent', settings.accent);
-  stage.classList.toggle('no-button', !settings.showDrinksButton);
   stage.classList.toggle('no-snow', !settings.snow.enabled);
   if (restartSnow) snow.start(settings.snow);
   if (restartPhotos) startPhotos();
@@ -179,6 +175,39 @@ function apply(next: Settings) {
 }
 
 const needsDelivery = new Set<number>();
+
+function trackMarkup(track: DisplayTrack) {
+  return `<a href="${escape(track.url)}" target="_blank" rel="noopener">${escape(track.title)}</a>
+    ${track.artists ? `<p>${escape(track.artists)}</p>` : ''}
+    ${track.requestedBy ? `<p class="track-requester">Requested by ${escape(track.requestedBy)}</p>` : ''}`;
+}
+
+async function refreshMusic() {
+  if (!live || document.hidden) return;
+  try {
+    const playback = await api<DisplayMusic>(endpoint + '/music');
+    if (!live) return;
+    if (playback.state === 'off') { music.hidden = true; return; }
+    if (playback.state === 'ready') musicUntil = Date.now() + 35_000;
+    if (playback.state === 'unavailable' && Date.now() < musicUntil) return;
+    const key = JSON.stringify(playback);
+    if (key !== musicKey) {
+      musicKey = key;
+      music.innerHTML = `<header class="music-head"><h2>Now playing</h2>
+        <img src="${spotifyLogo}" alt="Spotify" width="82" height="23"></header>
+        <div class="music-current">${playback.state === 'ready'
+          ? playback.current ? trackMarkup(playback.current) : '<p>Nothing playing yet</p>'
+          : '<p>Waiting for Spotify</p>'}</div>
+        ${playback.state === 'ready' && playback.upcoming.length ? `
+          <h3>Up next</h3><ol>${playback.upcoming.map(track => `<li>${trackMarkup(track)}</li>`).join('')}</ol>
+          ${playback.remaining ? `<p class="music-remaining">+${playback.remaining} more in the queue</p>` : ''}
+        ` : ''}`;
+    }
+    music.hidden = false;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 404) || Date.now() >= musicUntil) music.hidden = true;
+  }
+}
 
 function showAlerts(notices: DisplayNotice[]) {
   latestNotices = notices;
@@ -239,6 +268,7 @@ async function refresh() {
   try {
     const data = await api<DisplayData>(endpoint);
     if (generation !== refreshGeneration) return;
+    const justConnected = !live;
     live = true;
     pair.hidden = true;
     connection.hidden = true;
@@ -251,16 +281,21 @@ async function refresh() {
       drinks = data.menu;
       renderMenu();
     }
-    if (qrUrl !== data.guestUrl) {
-      qrUrl = data.guestUrl;
+    const guestUrl = data.guestUrl + (data.musicRequestsOpen && data.state !== 'open' ? '#songs' : '');
+    if (qrUrl !== guestUrl) {
+      qrUrl = guestUrl;
       const generation = ++qrGeneration;
       void QRCode.toDataURL(qrUrl, { width: 300, margin: 4 }).then(name => {
         if (generation === qrGeneration) element<HTMLImageElement>(qr, 'img').src = name;
       }).catch(() => { qr.hidden = true; qrUrl = ''; });
     }
-    qr.hidden = !settings.showQr || data.state !== 'open';
+    qr.hidden = !settings.showQr || (data.state !== 'open' && !data.musicRequestsOpen);
+    element(qr, 'p').textContent = data.musicRequestsOpen
+      ? data.state === 'open' ? 'Scan for drinks & songs' : 'Scan to request a song'
+      : 'Scan for drinks';
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
     showAlerts(data.notices);
+    if (justConnected) void refreshMusic();
     if (Date.now() > nextHeartbeat || needsDelivery.size) {
       const ids = Array.from(needsDelivery);
       nextHeartbeat = Date.now() + 15_000;
@@ -271,6 +306,7 @@ async function refresh() {
   } catch (error) {
     if (generation !== refreshGeneration) return;
     live = false;
+    music.hidden = true;
     connection.hidden = error instanceof ApiError && error.status === 401;
     qr.hidden = true;
     if (error instanceof ApiError && error.status === 401) {
@@ -284,9 +320,6 @@ async function refresh() {
   }
 }
 
-const openButton = element<HTMLButtonElement>(stage, '#openMenu');
-openButton.setAttribute('aria-controls', 'menu');
-openButton.addEventListener('click', () => { manual = true; setMenu(true, true); });
 const closeMenu = () => { manual = false; setMenu(false); };
 element(menu, '#closeMenu').addEventListener('click', closeMenu);
 backdrop.addEventListener('click', closeMenu);
@@ -369,6 +402,7 @@ showClock(new Date());
 if (!previewMode) {
   void refresh();
   poll(refresh);
+  poll(refreshMusic, 12_000);
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.register('/christmas/sw.js', { scope: '/christmas/' }).catch(() => {});
   }

@@ -109,7 +109,6 @@ export function createSettingsForm(
           <label>Accent colour <input type="color" name="accent" value="${escape(settings.accent)}"></label>
           <div class="flow">${['#e7c27d', '#e8a0a0', '#a9d3c4', '#c9b6f2'].map(color =>
             `<button type="button" class="swatch" data-colour="${color}" style="--swatch:${color}" aria-label="Accent ${color}"></button>`).join('')}</div>
-          <label class="check"><input type="checkbox" name="button" ${checked(settings.showDrinksButton)}>Show Drinks button</label>
           <label class="check"><input type="checkbox" name="qr" ${checked(settings.showQr)}>Show guest QR</label>
         </fieldset>
         <fieldset><legend>Order limits</legend><div class="form-grid">
@@ -167,7 +166,7 @@ export function createSettingsForm(
           everyMinutes: n('every'), openForMinutes: n('duration') },
         snow: { enabled: values.has('snow'), style: enumValue(values.get('style'), styles, defaults.snow.style), density: n('density') },
         photos: { everyMinutes: n('photos') }, accent: String(values.get('accent')),
-        showQr: values.has('qr'), showDrinksButton: values.has('button'),
+        showQr: values.has('qr'), showDrinksButton: false,
         maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),
       };
       const button = element<HTMLButtonElement>(form, 'button[type=submit]');
