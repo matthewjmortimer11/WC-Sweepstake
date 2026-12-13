@@ -87,8 +87,8 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .btn-ghost:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.4)}
 
 /* Drinks menu */
-.backdrop{position:absolute;z-index:1;inset:0;background:rgba(4,6,18,.35);animation:fadein .6s ease both}
-.menu{position:absolute;z-index:2;top:0;right:0;bottom:0;width:50%;display:flex;flex-direction:column;background:rgba(7,9,18,.94);border-left:1px solid rgba(255,255,255,.08);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);animation:slide .8s cubic-bezier(.2,.8,.2,1) both}
+.backdrop{position:absolute;z-index:1;inset:0;background:rgba(4,6,18,.35);animation:fadein 1.2s ease both}
+.menu{position:absolute;z-index:2;top:0;right:0;bottom:0;width:50%;display:flex;flex-direction:column;background:rgba(7,9,18,.94);border-left:1px solid rgba(255,255,255,.08);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);animation:slide 1.5s cubic-bezier(.33,.1,.25,1) both}
 .backdrop[hidden],.menu[hidden]{display:none}
 .menu-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1.5rem;padding:4rem 4.5rem 2rem}
 .menu-head>div{display:flex;flex-direction:column;gap:.8rem}
@@ -116,7 +116,7 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .rise2{animation:rise 1.8s .3s cubic-bezier(.2,.7,.2,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(1.5rem)}to{opacity:1;transform:none}}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
-@keyframes slide{from{opacity:0;transform:translateX(3rem)}to{opacity:1;transform:none}}
+@keyframes slide{from{opacity:0;transform:translateX(2.5rem)}to{opacity:1;transform:none}}
 
 @media (max-width:900px){
   .rail{display:none}
@@ -189,13 +189,14 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   .display-pair { right: 1.5rem; bottom: 6.5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rise, .rise2, .menu, .backdrop, .announcement { animation-duration: 1ms; animation-delay: 0ms; }
+  .rise, .rise2, .menu, .backdrop, .announcement, .tv-timer, .tv-last-orders, .pending-alerts, .display-connection,
+  .display-qr, .display-music, .tv-game-poll, .tv-rules, .stage .leaving { animation-duration: 1ms; animation-delay: 0ms; }
 }
 
 .announcement {
   display: grid; gap: .85rem; min-width: 0; padding: 1.05rem 1.2rem;
   background: #080b16f5; border: 1px solid #e7c27d60; border-left: 3px solid var(--accent);
-  border-radius: .45rem; animation: fadein .35s ease;
+  border-radius: .45rem; animation: settle 1.6s cubic-bezier(.33,.1,.25,1) both;
 }
 .order-cards.multiple .announcement { gap: .45rem; padding: .65rem .75rem; }
 .order-cards.multiple .alert-head { gap: .25rem; }
@@ -509,3 +510,31 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   .present .rules-art { justify-content: flex-start; }
   #tv-rules .rp-steps.n4, #tv-rules .rp-hands { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
 }
+
+/* Calm motion. Things arriving settle in like snow; things leaving melt away. */
+@keyframes settle { from { opacity: 0; transform: translateY(-.9rem); filter: blur(7px); } 60% { opacity: 1; } to { opacity: 1; transform: none; filter: none; } }
+@keyframes settle-soft { from { opacity: 0; transform: translateY(-.6rem); } to { opacity: 1; transform: none; } }
+@keyframes melt { to { opacity: 0; transform: translateY(.7rem); filter: blur(6px); } }
+@keyframes menu-out { to { opacity: 0; transform: translateX(1.6rem); } }
+@keyframes fadeout { to { opacity: 0; } }
+.tv-timer, .tv-last-orders, .pending-alerts, .display-connection, .display-qr, .tv-game-poll, .tv-rules:not(.present) {
+  animation: settle 1.6s cubic-bezier(.33,.1,.25,1) both;
+}
+.display-music { animation: settle-soft 1.6s cubic-bezier(.33,.1,.25,1) both; }
+.stage .leaving { animation: melt .9s cubic-bezier(.4,0,.6,1) forwards; pointer-events: none; }
+.stage .menu.leaving { animation: menu-out .9s cubic-bezier(.4,0,.6,1) forwards; }
+.stage.feature-layout .menu.leaving, .stage .backdrop.leaving { animation: fadeout .9s ease forwards; }
+
+/* The clock. A changing digit crumbles into snow and the new one frosts in. */
+#clock-snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.clock .time .digit, .clock .time .sep { display: inline-block; }
+.clock-baseline { display: inline-block; width: 0; height: 0; vertical-align: baseline; }
+.clock .time .digit.crumbling { animation: digit-out .32s ease-out forwards; }
+.clock .time .digit.frost-in { animation: digit-frost 2s cubic-bezier(.22,.7,.2,1) both; }
+@keyframes digit-out { to { opacity: 0; } }
+@keyframes digit-frost {
+  0% { opacity: 0; color: #eaf2ff; filter: blur(.1em); transform: translateY(-.1em); text-shadow: 0 0 .45em rgba(214,232,255,.9); }
+  55% { opacity: 1; filter: blur(.012em); text-shadow: 0 0 .3em rgba(214,232,255,.5); }
+  100% { opacity: 1; filter: none; transform: none; text-shadow: 0 0 0 rgba(214,232,255,0); }
+}
+@media (prefers-reduced-motion: reduce) { .clock .time .digit { animation: none !important; } }

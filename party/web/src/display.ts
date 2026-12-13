@@ -10,6 +10,8 @@ import { rulesIllustration } from './rules-illustrations';
 import { boardPage, pageAt, planRules, SPOT_SECONDS, type RulesPage } from './rules-plan';
 import { pageMarkup, presentationMarkup } from './rules-present';
 import { createSnow } from './snow';
+import { createClock } from './clock-snow';
+import { removeGently, reveal, settleText } from './motion';
 import { playIntro } from './intro';
 import { createCrystals } from './stage-fx';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
@@ -44,6 +46,8 @@ const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const saved = useStorage<Pick<DisplayData, 'settings' | 'menu'>>('localStorage', storageKey);
 const snow = createSnow(element(stage, '#snow'));
 const crystals = createCrystals(element<HTMLCanvasElement>(stage, '#stage-fx'));
+const clockFace = createClock(element(stage, '#time'), element<HTMLCanvasElement>(stage, '#clock-snow'), () =>
+  settings.snow.enabled ? (snow as { cfg?: { wind?: number } | null }).cfg?.wind ?? 14 : 14);
 let changingPhoto = false;
 
 let screen: ScreenState = { rules: null, timer: null };
@@ -103,12 +107,12 @@ function showClock(now: Date) {
   const currentClock = clock.format(now);
   if (currentClock === clockTime) return;
   clockTime = currentClock;
-  element(stage, '#time').textContent = currentClock;
-  element(stage, '#date').textContent = date.format(now);
+  clockFace.set(currentClock);
+  settleText(element(stage, '#date'), date.format(now));
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.round((Date.UTC(now.getFullYear(), 11, 25) - today) / 86400000);
-  element(stage, '#countdown').textContent =
-    days > 1 ? days + ' days to Christmas' : days === 1 ? 'Christmas Eve' : days === 0 ? 'Christmas Day' : 'Season’s greetings';
+  settleText(element(stage, '#countdown'),
+    days > 1 ? days + ' days to Christmas' : days === 1 ? 'Christmas Eve' : days === 0 ? 'Christmas Day' : 'Season’s greetings');
 }
 
 function showPhoto(index: number) {
@@ -254,13 +258,27 @@ function setMusicVisible(visible: boolean) {
   updateFeatureLayout();
 }
 
+let menuClosing = 0;
 function setMenu(open: boolean) {
   if (menuOpen === open) return;
   menuOpen = open;
-  menu.hidden = backdrop.hidden = !open;
-  stage.classList.toggle('menu-open', open);
-  updateFeatureLayout();
-  if (open) resetScroll(true);
+  window.clearTimeout(menuClosing);
+  const finish = () => {
+    menu.classList.remove('leaving');
+    backdrop.classList.remove('leaving');
+    menu.hidden = backdrop.hidden = !menuOpen;
+    stage.classList.toggle('menu-open', menuOpen);
+    updateFeatureLayout();
+  };
+  if (open || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    finish();
+    if (open) resetScroll(true);
+    return;
+  }
+  // Let the menu melt away before the room rearranges around it.
+  menu.classList.add('leaving');
+  backdrop.classList.add('leaving');
+  menuClosing = window.setTimeout(finish, 900);
 }
 
 function tickMenu(now: Date) {
@@ -468,7 +486,7 @@ function renderPresentation(now = new Date()) {
 
 function renderTimer(now = Date.now()) {
   const timer = screen.timer;
-  timerPanel.hidden = !timer;
+  reveal(timerPanel, Boolean(timer));
   if (!timer) return;
   const remaining = secondsLeft(timer, now + timerOffset);
   const status = remaining === 0 ? 'Time’s up' : timer.endsAt ? '' : 'Paused';
@@ -480,11 +498,11 @@ function renderTimer(now = Date.now()) {
 
 function renderLastOrders(now = Date.now()) {
   const service = orderService;
-  if (!service?.lastOrdersUntil) { lastOrdersPanel.hidden = true; return; }
+  if (!service?.lastOrdersUntil) { reveal(lastOrdersPanel, false); return; }
   const serverTime = now + timerOffset;
   const clock = lastOrdersClock(service, serverTime);
   const justEnded = clock.ended && serverTime - Date.parse(service.lastOrdersUntil) < 20_000;
-  lastOrdersPanel.hidden = !clock.remaining && !justEnded;
+  reveal(lastOrdersPanel, Boolean(clock.remaining) || justEnded);
   element(lastOrdersPanel, 'span').textContent = clock.remaining ? 'Last orders' : 'Drink orders paused';
   const count = element<HTMLElement>(lastOrdersPanel, '[role=timer]');
   count.hidden = !clock.remaining;
@@ -545,7 +563,7 @@ function showAlerts(notices: DisplayNotice[]) {
   const visibleIds = new Set(visible.map(notice => notice.id));
   for (const [id, { card }] of visibleCards) {
     if (visibleIds.has(id)) continue;
-    card.remove();
+    removeGently(card);
     visibleCards.delete(id);
   }
   visible.forEach((notice, index) => {
@@ -557,16 +575,17 @@ function showAlerts(notices: DisplayNotice[]) {
       entry = { card, key };
       visibleCards.set(notice.id, entry);
     }
-    if (orderCards.children[index] !== entry.card) {
-      orderCards.insertBefore(entry.card, orderCards.children[index] ?? null);
+    const staying = [...orderCards.children].filter(card => !card.classList.contains('leaving'));
+    if (staying[index] !== entry.card) {
+      orderCards.insertBefore(entry.card, staying[index] ?? null);
     }
     if (!notice.delivered) needsDelivery.add(notice.id);
   });
   const waiting = byOrder.size - visible.length;
-  ordersPanel.hidden = !visible.length;
+  reveal(ordersPanel, visible.length > 0);
   orderCards.classList.toggle('multiple', visible.length > 1);
-  pending.hidden = waiting === 0;
-  pending.textContent = waiting ? `${waiting} more ${waiting === 1 ? 'order' : 'orders'} waiting` : '';
+  reveal(pending, waiting > 0);
+  if (waiting) pending.textContent = `${waiting} more ${waiting === 1 ? 'order' : 'orders'} waiting`;
 }
 
 async function refresh() {
@@ -657,7 +676,7 @@ for (const gesture of ['wheel', 'touchstart', 'pointerdown']) {
 }
 window.addEventListener('resize', () => {
   clearTimeout(resize);
-  resize = window.setTimeout(() => { snow.start(settings.snow); fitRules(); }, 200);
+  resize = window.setTimeout(() => { snow.start(settings.snow); fitRules(); clockFace.resize(); }, 200);
 });
 
 const form = element<HTMLFormElement>(pair, 'form');

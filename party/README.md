@@ -32,6 +32,8 @@ The starting menu is `party/menu.json`, based on the current Christmas drinks li
 - **Opening animation.** Plays when the TV page loads. *Crystal* grows an ice crystal with the load counter, shatters it into snow and opens the photo with an iris. *Frost* fogs the screen with ice ferns and a counter, then wipes it clear. *None* goes straight to the photos.
 - **Photo change.** *Crystal* (default) grows and shatters a crystal, then opens the next photo from it. *Iris*, *Slices* and *Blur* are quieter. *Crossfade* is the original slow fade.
 
+**Motion.** When the minute turns, each clock digit that changes crumbles into frost dust and snowflakes that drift down with the snowfall (in the snow's wind), and the new digit frosts into place. Everything else that appears on the TV (order cards, timers, last orders, the QR, game cards, the menu) settles in softly from above, and leaves by melting away rather than vanishing. The date and Christmas countdown change with the same soft settle. Reduced-motion displays switch instantly.
+
 For a quick look without the host phone, add `?preview=1&menu=off` with `rules=`, `intro=` or `transition=` to the TV URL, for example `&intro=frost&transition=slices&photoMinutes=1`. Reduced-motion displays skip the opening and use the crossfade.
 
 ## Guest and host phones
