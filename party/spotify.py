@@ -1,5 +1,6 @@
 """Spotify's Personal Web API for the host's own playback account."""
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -18,7 +19,7 @@ from party.models import PartyMusic
 ACCOUNTS = "https://accounts.spotify.com"
 API = "https://api.spotify.com/v1"
 SCOPES = "user-read-playback-state user-modify-playback-state"
-_blocked: dict[str, tuple[float, str]] = {}
+_blocked: dict[tuple[str, str], tuple[float, str]] = {}
 _search_cache: dict[tuple[str, str], tuple[float, list[dict]]] = {}
 
 
@@ -97,13 +98,14 @@ class QueueUnknown(Exception):
 
 
 async def _call(token: str, path: str, params: dict | None = None, *, queue: bool = False):
-    until, reason = _blocked.get(path, (0, ""))
+    method = "POST" if queue else "GET"
+    until, reason = _blocked.get((method, path), (0, ""))
     if time() < until:
         raise HTTPException(429, reason)
     try:
         async with httpx.AsyncClient(timeout=4, headers={"Authorization": "Bearer " + token}) as client:
-            response = await client.request("POST" if queue else "GET", API + path, params=params)
-        if queue and response.status_code == 204:
+            response = await client.request(method, API + path, params=params)
+        if queue and response.is_success:
             return None
         if response.status_code == 401:
             raise HTTPException(409, "Spotify needs to be reconnected in the Music tab.")
@@ -121,7 +123,7 @@ async def _call(token: str, path: str, params: dict | None = None, *, queue: boo
             reason = "Spotify’s quota is reached. Use the song inbox until Spotify is available." if quota else (
                 "Spotify is limiting requests. Wait a moment and try again."
             )
-            _blocked[path] = (time() + seconds, reason)
+            _blocked[(method, path)] = (time() + seconds, reason)
             raise HTTPException(429, reason)
         if queue:
             if response.status_code == 400:
@@ -158,5 +160,36 @@ async def search(token: str, query: str) -> list[dict]:
     return tracks
 
 
+async def _queue_count(token: str, uri: str) -> int:
+    snapshot = await _call(token, "/me/player/queue")
+    tracks = [snapshot.get("currently_playing"), *snapshot["queue"]]
+    return sum(
+        uri in (track.get("uri"), (track.get("linked_from") or {}).get("uri"))
+        for track in tracks if track
+    )
+
+
 async def queue_track(token: str, track_id: str, device_id: str) -> None:
-    await _call(token, "/me/player/queue", {"uri": f"spotify:track:{track_id}", "device_id": device_id}, queue=True)
+    uri = f"spotify:track:{track_id}"
+    baseline = None
+    try:
+        async with asyncio.timeout(1.25):
+            baseline = await _queue_count(token, uri)
+    except (HTTPException, TimeoutError, KeyError, TypeError):
+        # Spotify can still accept the write even when its queue snapshot is unavailable.
+        pass
+
+    try:
+        await _call(token, "/me/player/queue", {"uri": uri, "device_id": device_id}, queue=True)
+    except QueueUnknown:
+        if baseline is not None:
+            try:
+                async with asyncio.timeout(2.25):
+                    current, available = await asyncio.gather(_queue_count(token, uri), devices(token))
+                # The queue read describes the current playback device. An existing
+                # copy of the track alone doesn't confirm this particular write.
+                if current > baseline and any(device["id"] == device_id and device["active"] for device in available):
+                    return
+            except (HTTPException, TimeoutError, KeyError, TypeError):
+                pass
+        raise
