@@ -43,6 +43,7 @@ export type Settings = {
   showQr: boolean;
   widgets: ScreenWidgets;
   spotifyDisplay: 'off' | 'current' | '2' | '3' | '5';
+  tvOrderLimit: number;
   maxPerOrder: number;
   maxPerGuest: number;
   maxActiveOrders: number;

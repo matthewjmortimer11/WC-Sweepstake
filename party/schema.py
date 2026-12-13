@@ -119,6 +119,7 @@ class DisplaySettings(Payload):
     showQr: bool = True
     widgets: ScreenWidgets = Field(default_factory=ScreenWidgets)
     spotifyDisplay: Literal["off", "current", "2", "3", "5"] = "5"
+    tvOrderLimit: int = Field(default=1, ge=1, le=4)
     maxPerOrder: int = Field(default=3, ge=1, le=8)
     maxPerGuest: int = Field(default=1, ge=1, le=4)
     maxActiveOrders: int = Field(default=10, ge=1, le=60)

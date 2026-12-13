@@ -54,6 +54,7 @@ export function validateSettings(candidate: unknown): Settings {
     widgets: Object.fromEntries(widgetKeys.map(key => [key, boolean(record(source.widgets)[key], defaults.widgets[key])])) as Settings['widgets'],
     showQr: boolean(source.showQr, defaults.showQr),
     spotifyDisplay: enumValue(source.spotifyDisplay, spotifyValues, defaults.spotifyDisplay),
+    tvOrderLimit: integer(source.tvOrderLimit, 1, 4, 1, defaults.tvOrderLimit),
     maxPerOrder: integer(source.maxPerOrder, 1, 8, 1, defaults.maxPerOrder),
     maxPerGuest: integer(source.maxPerGuest, 1, 4, 1, defaults.maxPerGuest),
     maxActiveOrders: integer(source.maxActiveOrders, 1, 60, 1, defaults.maxActiveOrders),
@@ -111,6 +112,10 @@ export function createSettingsForm(
         <fieldset class="stack"><legend>Spotify on TV</legend>
           <label>Top-left panel <select name="spotifyDisplay">${spotifyValues.map(value =>
             `<option value="${value}" ${value === settings.spotifyDisplay ? 'selected' : ''}>${spotifyModes[value]}</option>`).join('')}</select></label>
+        </fieldset>
+        <fieldset class="stack"><legend>Orders on TV</legend>
+          <label>Orders on screen at once ${select('tv-order-limit', ['1', '2', '3', '4'], String(settings.tvOrderLimit))}</label>
+          <p class="small">Waiting orders appear as you close cards.</p>
         </fieldset>
         <fieldset class="stack"><legend>Snow and photos</legend>
           <label class="check"><input type="checkbox" name="snow" ${checked(settings.snow.enabled)}>Show snow</label>
@@ -196,6 +201,7 @@ export function createSettingsForm(
         showQr: values.has('qr'), showDrinksButton: false,
         widgets: Object.fromEntries(widgetKeys.map(key => [key, values.has('widget-' + key)])) as Settings['widgets'],
         spotifyDisplay: enumValue(values.get('spotifyDisplay'), spotifyValues, defaults.spotifyDisplay),
+        tvOrderLimit: n('tv-order-limit'),
         maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),
       };
       const button = element<HTMLButtonElement>(form, 'button[type=submit]');

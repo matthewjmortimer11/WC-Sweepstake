@@ -35,6 +35,12 @@ describe('display settings', () => {
     expect(result.showQr).toBe(false);
     expect(result.spotifyDisplay).toBe('5');
   });
+  it('defaults older screens to one order and accepts up to four', () => {
+    expect(validateSettings({}).tvOrderLimit).toBe(1);
+    expect(validateSettings({ tvOrderLimit: 4 }).tvOrderLimit).toBe(4);
+    expect(validateSettings({ tvOrderLimit: 5 }).tvOrderLimit).toBe(1);
+  });
+
   it('persists disabled carousel photos and ignores stale and duplicate IDs', () => {
     expect(validateSettings({ photos: { everyMinutes: 5, hidden: ['calton-hill-snow', 'bad', 'calton-hill-snow'] } }).photos)
       .toEqual({ everyMinutes: 5, hidden: ['calton-hill-snow'] });

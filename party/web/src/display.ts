@@ -21,7 +21,8 @@ const tabs = element<HTMLElement>(stage, '#tabs');
 const pair = element<HTMLElement>(stage, '#display-pair');
 const qr = element<HTMLElement>(stage, '#display-qr');
 const music = element<HTMLElement>(stage, '#display-music');
-const announcement = element<HTMLElement>(stage, '#announcement');
+const ordersPanel = element<HTMLElement>(stage, '#tv-orders');
+const orderCards = element<HTMLElement>(ordersPanel, '#order-cards');
 const connection = element<HTMLElement>(stage, '#display-connection');
 const rulesPanel = element<HTMLElement>(stage, '#tv-rules');
 const pollPanel = element<HTMLElement>(stage, '#tv-game-poll');
@@ -69,8 +70,8 @@ let resize = 0;
 let clockTime = '';
 let nextHeartbeat = 0;
 let live = false;
-let noticeViewKey = '';
-let dismissing = false;
+const visibleCards = new Map<number, { key: string; card: HTMLElement }>();
+const dismissing = new Set<number>();
 let refreshGeneration = 0;
 let latestNotices: DisplayNotice[] = [];
 let wake: WakeLockSentinel | null = null;
@@ -353,59 +354,82 @@ function renderLastOrders(now = Date.now()) {
   count.textContent = timerText(clock.remaining);
 }
 
-function showAlerts(notices: DisplayNotice[]) {
-  latestNotices = notices;
-  if (!settings.widgets.orders) notices = [];
-  const byOrder = new Map<number, DisplayNotice>();
-  for (const notice of notices) byOrder.set(notice.number, notice);
-  const notice = byOrder.values().next().value;
-  pending.textContent = byOrder.size > 1 ? `${byOrder.size - 1} more ${byOrder.size === 2 ? 'order' : 'orders'} waiting` : '';
-  pending.hidden = byOrder.size <= 1;
-  announcement.hidden = !notice;
-  if (!notice) {
-    noticeViewKey = '';
-    return;
-  }
-  const key = JSON.stringify([notice.id, notice.label, notice.items]);
-  if (key !== noticeViewKey && !dismissing) {
-    noticeViewKey = key;
-    const title = notice.kind === 'ready' ? 'On its way' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order';
-    announcement.innerHTML = `<header class="alert-head">
+function createOrderCard(notice: DisplayNotice) {
+  const card = document.createElement('article');
+  card.className = 'announcement';
+  const title = notice.kind === 'ready' ? 'On its way' : notice.kind === 'changed' ? 'Order updated' : 'New drinks order';
+  card.innerHTML = `<header class="alert-head">
       <div><p class="kicker">${title} · Order ${notice.number}</p>
       <strong>${escape(notice.label)}</strong></div>
-      <button class="btn alert-dismiss" type="button">Dismiss</button>
-      </header>
-      <ul class="alert-items">${notice.items.map(item => `<li>
-        <span>${item.quantity} × ${escape(item.name)}</span>
-        ${item.selected.length ? `<small>${escape(item.selected.join(' · '))}</small>` : ''}
-      </li>`).join('')}</ul>
-      <p class="alert-error" role="status" hidden></p>`;
+      <button class="btn alert-dismiss" type="button" aria-label="Dismiss order ${notice.number}" title="Dismiss order">
+        <span aria-hidden="true">×</span>
+      </button>
+    </header>
+    <ul class="alert-items">${notice.items.map(item => `<li>
+      <span>${item.quantity} × ${escape(item.name)}</span>
+      ${item.selected.length ? `<small>${escape(item.selected.join(' · '))}</small>` : ''}
+    </li>`).join('')}</ul>
+    <p class="alert-error" role="status" hidden></p>`;
 
-    const button = element<HTMLButtonElement>(announcement, '.alert-dismiss');
-    button.addEventListener('click', async () => {
-      if (dismissing) return;
-      dismissing = true;
-      setBusy(button, true);
-      try {
-        await api(`${endpoint}/notices/${notice.id}/dismiss`, 'POST');
-        latestNotices = latestNotices.filter(item => item.number !== notice.number || item.id > notice.id);
-        dismissing = false;
-        noticeViewKey = '';
-        showAlerts(latestNotices);
-        if (announcement.hidden) stage.focus();
-        else element<HTMLButtonElement>(announcement, '.alert-dismiss').focus();
-        await refresh();
-      } catch (error) {
-        const feedback = element<HTMLElement>(announcement, '.alert-error');
-        feedback.textContent = message(error);
-        feedback.hidden = false;
-      } finally {
-        dismissing = false;
-        setBusy(button, false);
+  const button = element<HTMLButtonElement>(card, '.alert-dismiss');
+  setBusy(button, dismissing.has(notice.id));
+  button.addEventListener('click', async () => {
+    if (dismissing.has(notice.id)) return;
+    const restoreFocus = document.activeElement === button;
+    dismissing.add(notice.id);
+    setBusy(button, true);
+    try {
+      await api(`${endpoint}/notices/${notice.id}/dismiss`, 'POST');
+      showAlerts(latestNotices.filter(item => item.number !== notice.number || item.id > notice.id));
+      if (restoreFocus && document.activeElement === document.body) {
+        (orderCards.querySelector<HTMLButtonElement>('.alert-dismiss:not(:disabled)') ?? stage).focus();
       }
-    });
+      await refresh();
+    } catch (error) {
+      const feedback = element<HTMLElement>(card, '.alert-error');
+      feedback.textContent = message(error);
+      feedback.hidden = false;
+    } finally {
+      dismissing.delete(notice.id);
+      const current = visibleCards.get(notice.id);
+      if (current) setBusy(element<HTMLButtonElement>(current.card, '.alert-dismiss'), false);
+    }
+  });
+  return card;
+}
+
+function showAlerts(notices: DisplayNotice[]) {
+  latestNotices = notices;
+  const byOrder = new Map<number, DisplayNotice>();
+  if (settings.widgets.orders) {
+    for (const notice of notices) byOrder.set(notice.number, notice);
   }
-  if (!notice.delivered) needsDelivery.add(notice.id);
+  const visible = [...byOrder.values()].slice(0, settings.tvOrderLimit);
+  const visibleIds = new Set(visible.map(notice => notice.id));
+  for (const [id, { card }] of visibleCards) {
+    if (visibleIds.has(id)) continue;
+    card.remove();
+    visibleCards.delete(id);
+  }
+  visible.forEach((notice, index) => {
+    const key = JSON.stringify([notice.label, notice.items]);
+    let entry = visibleCards.get(notice.id);
+    if (!entry || entry.key !== key) {
+      const card = createOrderCard(notice);
+      entry?.card.replaceWith(card);
+      entry = { card, key };
+      visibleCards.set(notice.id, entry);
+    }
+    if (orderCards.children[index] !== entry.card) {
+      orderCards.insertBefore(entry.card, orderCards.children[index] ?? null);
+    }
+    if (!notice.delivered) needsDelivery.add(notice.id);
+  });
+  const waiting = byOrder.size - visible.length;
+  ordersPanel.hidden = !visible.length;
+  orderCards.classList.toggle('multiple', visible.length > 1);
+  pending.hidden = waiting === 0;
+  pending.textContent = waiting ? `${waiting} more ${waiting === 1 ? 'order' : 'orders'} waiting` : '';
 }
 
 async function refresh() {
@@ -466,10 +490,7 @@ async function refresh() {
       renderPresentation();
       renderTimer();
       pair.hidden = false;
-      pending.hidden = true;
-      announcement.hidden = true;
-      latestNotices = [];
-      noticeViewKey = '';
+      showAlerts([]);
       needsDelivery.clear();
     }
   }

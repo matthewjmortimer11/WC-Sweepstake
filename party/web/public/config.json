@@ -7,6 +7,7 @@
   "showQr": true,
   "widgets": {"clock": true, "title": true, "countdown": true, "captions": true, "orders": true},
   "spotifyDisplay": "5",
+  "tvOrderLimit": 1,
   "maxPerOrder": 3,
   "maxPerGuest": 1,
   "maxActiveOrders": 10
