@@ -7,7 +7,7 @@
     "build": "node scripts/build_frontend.mjs && npm run build:party",
     "build:watch": "node scripts/build_frontend.mjs --watch",
     "build:party": "vite build --config party/vite.config.ts && node party/build-sw.mjs",
-    "test:party": "vitest run party/web/src/settings.test.ts",
+    "test:party": "vitest run party/web/src/settings.test.ts party/web/src/rules-plan.test.ts",
     "typecheck:party": "tsc -p party/tsconfig.json"
   },
   "devDependencies": {

@@ -430,12 +430,19 @@ async def test_screen_controls_require_host_and_survive_display_reconnect(client
         settings = host_snapshot["settings"]
         settings["widgets"]["clock"] = False
         settings["tvOrderLimit"] = 4
+        assert settings["look"] == {"rules": "presentation", "intro": "crystal", "transition": "crystal"}
+        settings["look"] = {"rules": "card", "intro": "none", "transition": "crossfade"}
         assert (await host.put(host_path + "/settings", json={
             "revision": host_snapshot["settingsVersion"], "settings": settings,
         })).status_code == 200
         shown = (await tv.get(display)).json()["settings"]
         assert shown["widgets"]["clock"] is False
         assert shown["tvOrderLimit"] == 4
+        assert shown["look"] == {"rules": "card", "intro": "none", "transition": "crossfade"}
+        assert (await host.put(host_path + "/settings", json={
+            "revision": host_snapshot["settingsVersion"] + 1,
+            "settings": {**settings, "look": {**settings["look"], "rules": "slides"}},
+        })).status_code == 422
         assert (await host.put(host_path + "/settings", json={
             "revision": host_snapshot["settingsVersion"] + 1, "settings": {**settings, "tvOrderLimit": 5},
         })).status_code == 422

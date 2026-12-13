@@ -292,10 +292,10 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .feature-layout .tv-timer span, .feature-layout .tv-last-orders span { overflow-wrap: anywhere; }
 .feature-layout .hero { min-width: 0; gap: .65rem; }
 .feature-layout .hero .title { font-size: clamp(2.4rem, 7.6vw, 10rem); overflow-wrap: anywhere; }
-.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) { padding: clamp(.85rem, 1.7vw, 1.8rem); }
-.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) h2 { font-size: clamp(2rem, 3vw, 3.55rem); margin-bottom: .65rem; }
-.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) ul { gap: .22rem; }
-.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) li { font-size: clamp(.95rem, 1.1vw, 1.32rem); line-height: 1.24; }
+.feature-layout .tv-rules:not(.illustrated):not(.present):has(li:nth-child(8)) { padding: clamp(.85rem, 1.7vw, 1.8rem); }
+.feature-layout .tv-rules:not(.illustrated):not(.present):has(li:nth-child(8)) h2 { font-size: clamp(2rem, 3vw, 3.55rem); margin-bottom: .65rem; }
+.feature-layout .tv-rules:not(.illustrated):not(.present):has(li:nth-child(8)) ul { gap: .22rem; }
+.feature-layout .tv-rules:not(.illustrated):not(.present):has(li:nth-child(8)) li { font-size: clamp(.95rem, 1.1vw, 1.32rem); line-height: 1.24; }
 .feature-layout .hero .countdown { gap: .5rem; font-size: .72rem; }
 .feature-layout .hero .rule { flex: 0 0 1.2rem; }
 .feature-layout .hero .now { display: block; min-width: 0; }
@@ -338,6 +338,7 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   .feature-layout .display-qr img { width: 5.2rem; height: 5.2rem; }
 }
 
+/* Rules, Card style: the original illustrated quick-reference card. */
 #tv-rules.illustrated {
   padding: clamp(.8rem, 1.5vw, 1.65rem);
   background: #f6ecd8; color: #24271f; border: 1px solid #e7c27d;
@@ -382,4 +383,100 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 @media (max-width: 950px) {
   .illustrated .rules-heading { flex-wrap: wrap; }
   .rules-art { justify-content: start; }
+}
+
+/* Rules presentation: one framed panel, paged so the type stays readable from the sofa.
+   Sizes inside .rp-body are in em so --rp-scale can shrink a long custom card to fit. */
+#tv-rules.present {
+  align-self: stretch; height: 100%; padding: 0; overflow: hidden; color: var(--ink);
+  background: linear-gradient(165deg, #0d1226e6 0%, #070a18f0 60%, #060915f2 100%);
+  border: 1px solid #fff6e424; border-top-color: #e7c27d8c; border-radius: 1.25rem;
+  box-shadow: 0 2.5rem 6rem #0008; backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  animation: rp-in 1.1s cubic-bezier(.2,.8,.2,1) both;
+}
+.rp { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 1.2rem; padding: 1.9rem 2.3rem 1.6rem; }
+.rp-head { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; padding-bottom: 1.1rem; border-bottom: 1px solid #fff6e41f; }
+.rp-titles { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
+.rp-kicker { color: var(--accent); font: 500 .82rem/1 var(--sans); letter-spacing: .32em; text-transform: uppercase; }
+.rp-page { color: var(--muted); }
+#tv-rules .rp-title { margin: 0; color: var(--ink); font: 400 clamp(2.6rem, 3.6vw, 4.6rem)/.95 var(--serif); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.rp-body { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; font-size: calc(var(--rp-scale, 1) * 1rem); }
+.rp-foot { display: flex; align-items: center; gap: 1.2rem; }
+.rp-bars { display: flex; gap: .6rem; }
+.rp-bar { position: relative; width: 3rem; height: 2px; overflow: hidden; background: #fff6e438; }
+.rp-bar i { position: absolute; inset: 0; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
+.rp-bar.done i { transform: none; }
+.rp-bar.is-active i { animation: fill var(--rp-ms) linear forwards; }
+.rp-count { color: var(--muted); font: italic 400 1.35rem/1 var(--serif); font-variant-numeric: tabular-nums; }
+#tv-rules .rp ul, #tv-rules .rp ol { margin: 0; padding: 0; list-style: none; }
+#tv-rules .rp li { padding: 0; border: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; animation: rp-item .9s calc(var(--i, 0) * 110ms + 120ms) cubic-bezier(.2,.8,.2,1) backwards; }
+.rp-num { color: var(--accent); font: italic 400 2.4em/1 var(--serif); font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
+
+/* Steps */
+#tv-rules .rp-steps { display: grid; gap: 1.5em; }
+#tv-rules .rp-steps li { display: grid; grid-template-columns: 2.7em minmax(0, 1fr); gap: 0 1em; align-items: baseline; }
+.rp-steps strong { display: block; margin-bottom: .4em; color: var(--label); font: 600 .88em/1.2 var(--sans); letter-spacing: .22em; text-transform: uppercase; }
+.rp-steps p { margin: 0; color: var(--ink); font: 400 1.9em/1.28 var(--sans); text-wrap: pretty; }
+#tv-rules .rp-steps.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.6em 2.2em; }
+.rp-steps.n4 p { font-size: 1.6em; }
+.rp-steps.n1 p, .rp-steps.n2 p { font-size: 2.15em; }
+
+/* Poker hands: a worked example of each hand, best to worst */
+#tv-rules .rp-hands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: .75em 2.2em; }
+#tv-rules .rp-hands li { display: grid; grid-template-columns: 1.3em minmax(0, 1fr) auto; align-items: center; gap: .75em; padding-bottom: .75em; border-bottom: 1px solid #fff6e414; }
+.rp-hands .rp-num { font-size: 1.7em; }
+.rp-hand { color: var(--ink); font: 400 1.6em/1.02 var(--serif); }
+.rp-cards { display: flex; gap: .28em; }
+.pc { box-sizing: border-box; width: 1.9em; height: 2.6em; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .08em;
+  border-radius: .28em; background: #f6efe2; color: #16171d; box-shadow: 0 .18em .5em #0007; }
+.pc b { font: 700 .92em/1 var(--sans); letter-spacing: -.04em; }
+.pc i { font-style: normal; font-size: 1.05em; line-height: 1; }
+.pc.red { color: #b3262f; }
+.pc.dim { opacity: .26; filter: saturate(.3); box-shadow: none; }
+
+/* Characters */
+#tv-rules .rp-roles { display: grid; gap: .55em; }
+#tv-rules .rp-roles li { display: grid; grid-template-columns: 2.9em minmax(0, 1fr); align-items: center; gap: 1.05em;
+  padding: .5em 1.1em .5em .6em; border-radius: .8em; background: #fff6e40a; border: 1px solid #fff6e414; border-left: 3px solid var(--role); }
+.rp-glyph { width: 2.9em; height: 2.9em; display: flex; align-items: center; justify-content: center; border-radius: 999px; color: var(--role); background: color-mix(in srgb, var(--role) 15%, transparent); }
+.rp-glyph svg { width: 1.6em; height: 1.6em; }
+.rp-roles strong { color: var(--ink); font: 400 2.05em/1 var(--serif); }
+.rp-roles p { margin: .18em 0 0; color: var(--text); font: 400 1.5em/1.25 var(--sans); }
+.role-duke { --role: #c7a4f2; } .role-captain { --role: #8fbcf0; } .role-ambassador { --role: #96d8a6; }
+.role-assassin { --role: #d9d2c6; } .role-contessa { --role: #f39d92; }
+
+/* Illustrations: a small fan of cards, or a framed picture */
+.present .rules-art { flex: 0 1 auto; display: flex; align-items: flex-end; justify-content: flex-end; gap: 1.2rem; min-width: 0; }
+.present .rules-art figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: .45rem; }
+.present .rules-art figure div { display: flex; justify-content: center; }
+.present .rules-art img { display: block; width: auto; height: clamp(3.6rem, 4.6vw, 5.6rem); border-radius: .3rem; box-shadow: 0 .5rem 1.2rem #0008; }
+.present .rules-art figure div > img + img, .present .rules-card-pair + .rules-card-pair { margin-left: -1.1rem; }
+.present .rules-art figure div > :nth-child(1) { transform: rotate(-7deg) translateY(.2rem); }
+.present .rules-art figure div > :nth-child(2) { transform: rotate(0deg); }
+.present .rules-art figure div > :nth-child(3) { transform: rotate(7deg) translateY(.2rem); }
+.present .rules-art-poker img, .present .rules-art-coup img { box-shadow: none; transform: none !important; }
+.present .rules-art-poker img { height: clamp(4rem, 5.4vw, 6.4rem); }
+.present .rules-art-coup img { height: clamp(4.4rem, 5.8vw, 7rem); padding: .3rem; background: #f6efe2; box-shadow: 0 .6rem 1.4rem #0009; transform: rotate(4deg) !important; }
+.present .rules-art figcaption { color: var(--muted); font: 500 .72rem/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; }
+.present .rules-card-pair { display: grid; }
+.present .rules-card-pair img { grid-area: 1 / 1; }
+.present .rules-card-pair img + img { position: relative; top: -.5rem; left: .4rem; }
+
+/* Spotlight design: the whole card on one board, one step lit at a time. */
+#tv-rules.look-spotlight .rp-steps:not(.n1):not(.n2):not(.n3) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.15em 2.2em; }
+.look-spotlight .rp-steps:not(.n1):not(.n2):not(.n3) p { font-size: 1.42em; }
+#tv-rules.look-spotlight .rp li { opacity: .34; transition: opacity .9s ease, filter .9s ease; }
+#tv-rules.look-spotlight .rp li.on { opacity: 1; }
+#tv-rules.look-spotlight .rp-steps li .rp-num { transition: color .9s ease; color: var(--muted-2); }
+#tv-rules.look-spotlight .rp-steps li.on .rp-num { color: var(--accent); }
+#tv-rules.look-spotlight .rp-hands li.on .rp-hand { color: var(--accent); }
+
+@keyframes rp-in { from { opacity: 0; transform: translateY(1.2rem); } to { opacity: 1; transform: none; } }
+@keyframes rp-item { from { opacity: 0; transform: translateY(.9rem); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { #tv-rules.present, #tv-rules .rp li { animation: none; } }
+@media (max-width: 950px) {
+  .rp { padding: 1.2rem; gap: .8rem; }
+  .rp-head { flex-wrap: wrap; }
+  .present .rules-art { justify-content: flex-start; }
+  #tv-rules .rp-steps.n4, #tv-rules .rp-hands { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-flow: row; }
 }

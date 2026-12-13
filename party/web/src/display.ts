@@ -7,10 +7,12 @@ import { api, ApiError, element, escape, message, poll, setBusy, useStorage } fr
 import { displayPollMarkup } from './game-poll';
 import { photos } from './photos';
 import { rulesIllustration } from './rules-illustrations';
+import { boardPage, pageAt, planRules, SPOT_SECONDS, type RulesPage } from './rules-plan';
+import { pageMarkup, presentationMarkup } from './rules-present';
 import { createSnow } from './snow';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
-import type { DisplayData, DisplayNotice, Drink, GamePoll, OrderService, ScreenState, Settings } from './types';
+import type { DisplayData, DisplayNotice, Drink, GamePoll, OrderService, RulesCard, ScreenState, Settings } from './types';
 
 const id = location.pathname.split('/')[3] || 'christmas';
 const endpoint = '/display/' + id;
@@ -42,6 +44,10 @@ const snow = createSnow(element(stage, '#snow'));
 
 let screen: ScreenState = { rules: null, timer: null };
 let rulesKey = '';
+let rulesPages: RulesPage[] = [];
+let rulesSince = 0;
+let rulesPage = -1;
+let rulesShown = false;
 let pollKey = '';
 let gamePoll: GamePoll | null = null;
 let presenting = false;
@@ -292,26 +298,85 @@ async function refreshMusic() {
   }
 }
 
-function renderRules(show: boolean) {
-  const key = JSON.stringify(screen.rules);
-  if (key !== rulesKey) {
-    rulesKey = key;
-    const card = screen.rules;
-    const illustrated = Boolean(card?.illustration);
-    const pokerRanks = card?.illustration === 'poker' && card.title === 'Poker hands';
-    const list = pokerRanks ? 'ol' : 'ul';
-    rulesPanel.classList.toggle('illustrated', illustrated);
-    rulesPanel.classList.toggle('poker-ranks', pokerRanks);
-    rulesPanel.innerHTML = card ? `<header class="rules-heading">
+function fitRules() {
+  // Long custom cards shrink to fit the panel rather than scroll off a TV.
+  const body = rulesPanel.querySelector<HTMLElement>('.rp-body');
+  if (rulesPanel.hidden || !body) return;
+  for (let scale = 1; scale >= 0.6; scale -= 0.05) {
+    rulesPanel.style.setProperty('--rp-scale', scale.toFixed(2));
+    if (body.scrollHeight <= body.clientHeight + 1) break;
+  }
+}
+
+function showRulesPage(index: number) {
+  const page = rulesPages[index];
+  if (!page || index === rulesPage) return;
+  rulesPage = index;
+  const body = element<HTMLElement>(rulesPanel, '.rp-body');
+  body.dataset.kind = page.kind;
+  body.innerHTML = pageMarkup(page);
+  const name = rulesPanel.querySelector('.rp-page');
+  if (name) name.textContent = page.name ? ' · ' + page.name : '';
+  const count = rulesPanel.querySelector('.rp-count');
+  if (count) count.textContent = `${index + 1} / ${rulesPages.length}`;
+  rulesPanel.querySelectorAll('.rp-bar').forEach((bar, i) => {
+    bar.classList.toggle('done', i < index);
+    bar.classList.remove('is-active');
+    if (i === index) { void (bar as HTMLElement).offsetWidth; bar.classList.add('is-active'); }
+  });
+  fitRules();
+}
+
+// The original quick-reference card, kept as the Card design.
+function cardMarkup(card: RulesCard) {
+  const illustrated = Boolean(card.illustration);
+  const pokerRanks = card.illustration === 'poker' && card.title === 'Poker hands';
+  const list = pokerRanks ? 'ol' : 'ul';
+  rulesPanel.classList.toggle('illustrated', illustrated);
+  rulesPanel.classList.toggle('poker-ranks', pokerRanks);
+  return `<header class="rules-heading">
       <h2 id="tv-rules-title">${escape(card.title)}</h2>${card.illustration ? rulesIllustration(card.illustration) : ''}
       </header>
       <${list} class="rules-lines">${card.lines.map(line => {
         const separator = illustrated ? line.indexOf(' · ') : -1;
         return separator < 0 ? `<li>${escape(line)}</li>`
           : `<li><strong>${escape(line.slice(0, separator))}</strong><span>${escape(line.slice(separator + 3))}</span></li>`;
-      }).join('')}</${list}>` : '';
+      }).join('')}</${list}>`;
+}
+
+function spotlight(now: number) {
+  const items = rulesPanel.querySelectorAll<HTMLElement>('.rp-body li');
+  if (!items.length) return;
+  const lit = Math.floor((now - rulesSince) / (SPOT_SECONDS * 1000)) % items.length;
+  items.forEach((item, i) => item.classList.toggle('on', i === lit));
+}
+
+function renderRules(show: boolean, now = Date.now()) {
+  const look = settings.look.rules;
+  const key = JSON.stringify([screen.rules, look]);
+  if (key !== rulesKey) {
+    rulesKey = key;
+    const card = screen.rules;
+    rulesPanel.className = 'tv-rules';
+    rulesPanel.removeAttribute('style');
+    delete rulesPanel.dataset.layout;
+    rulesPage = -1;
+    rulesSince = now;
+    if (!card) { rulesPages = []; rulesPanel.innerHTML = ''; }
+    else if (look === 'card') { rulesPages = []; rulesPanel.innerHTML = cardMarkup(card); }
+    else {
+      rulesPages = look === 'spotlight' ? [boardPage(card)] : planRules(card);
+      rulesPanel.classList.add('present', 'look-' + look);
+      rulesPanel.dataset.layout = rulesPages[0]?.kind ?? '';
+      rulesPanel.innerHTML = presentationMarkup(card, rulesPages);
+    }
   }
+  if (show && !rulesShown) { rulesSince = now; rulesPage = -1; }
+  rulesShown = show;
   rulesPanel.hidden = !show;
+  if (!show || !rulesPages.length) return;
+  showRulesPage(pageAt(rulesPages, (now - rulesSince) / 1000).index);
+  if (look === 'spotlight') spotlight(now);
 }
 
 function renderGamePoll(poll: GamePoll | null) {
@@ -338,7 +403,7 @@ function renderPresentation(now = new Date()) {
   const caption = poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
   if (qrCaption.textContent !== caption) qrCaption.textContent = caption;
   renderGamePoll(poll);
-  renderRules(showRules);
+  renderRules(showRules, now.getTime());
 }
 
 function renderTimer(now = Date.now()) {
@@ -532,7 +597,7 @@ for (const gesture of ['wheel', 'touchstart', 'pointerdown']) {
 }
 window.addEventListener('resize', () => {
   clearTimeout(resize);
-  resize = window.setTimeout(() => snow.start(settings.snow), 200);
+  resize = window.setTimeout(() => { snow.start(settings.snow); fitRules(); }, 200);
 });
 
 const form = element<HTMLFormElement>(pair, 'form');
@@ -577,6 +642,7 @@ window.addEventListener('pointermove', cursorActivity);
 window.addEventListener('keydown', cursorActivity);
 cursorActivity();
 
+void document.fonts?.ready.then(fitRules);
 renderPhotos();
 apply(settings);
 startPhotos();

@@ -110,6 +110,13 @@ class ScreenWidgets(Payload):
     orders: bool = True
 
 
+class LookSettings(Payload):
+    """Interchangeable TV designs. Every older design stays available as an option."""
+    rules: Literal["presentation", "spotlight", "card"] = "presentation"
+    intro: Literal["crystal", "frost", "none"] = "crystal"
+    transition: Literal["crystal", "iris", "slices", "blur", "crossfade"] = "crystal"
+
+
 class DisplaySettings(Payload):
     menu: MenuSettings = Field(default_factory=MenuSettings)
     snow: SnowSettings = Field(default_factory=SnowSettings)
@@ -118,6 +125,7 @@ class DisplaySettings(Payload):
     showDrinksButton: bool = True
     showQr: bool = True
     widgets: ScreenWidgets = Field(default_factory=ScreenWidgets)
+    look: LookSettings = Field(default_factory=LookSettings)
     spotifyDisplay: Literal["off", "current", "2", "3", "5"] = "5"
     tvOrderLimit: int = Field(default=1, ge=1, le=4)
     maxPerOrder: int = Field(default=3, ge=1, le=8)

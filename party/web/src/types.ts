@@ -35,6 +35,10 @@ export type RulesCard = { title: string; lines: string[]; illustration?: RulesIl
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
 export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null };
 export type ScreenWidgets = { clock: boolean; title: boolean; countdown: boolean; captions: boolean; orders: boolean };
+export const rulesLooks = ['presentation', 'spotlight', 'card'] as const;
+export const introLooks = ['crystal', 'frost', 'none'] as const;
+export const transitionLooks = ['crystal', 'iris', 'slices', 'blur', 'crossfade'] as const;
+export type LookSettings = { rules: typeof rulesLooks[number]; intro: typeof introLooks[number]; transition: typeof transitionLooks[number] };
 export type Settings = {
   menu: { mode: 'schedule' | 'always' | 'off'; everyMinutes: number; openForMinutes: number };
   snow: { enabled: boolean; style: 'gentle' | 'flurry' | 'bokeh' | 'crystal'; density: number };
@@ -43,6 +47,7 @@ export type Settings = {
   showDrinksButton: boolean;
   showQr: boolean;
   widgets: ScreenWidgets;
+  look: LookSettings;
   spotifyDisplay: 'off' | 'current' | '2' | '3' | '5';
   tvOrderLimit: number;
   maxPerOrder: number;

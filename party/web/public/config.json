@@ -6,6 +6,7 @@
   "showDrinksButton": true,
   "showQr": true,
   "widgets": {"clock": true, "title": true, "countdown": true, "captions": true, "orders": true},
+  "look": {"rules": "presentation", "intro": "crystal", "transition": "crystal"},
   "spotifyDisplay": "5",
   "tvOrderLimit": 1,
   "maxPerOrder": 3,

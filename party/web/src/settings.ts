@@ -1,5 +1,5 @@
 import { element, escape, message, setBusy, setFeedback } from './common';
-import type { Settings } from './types';
+import { introLooks, rulesLooks, transitionLooks, type Settings } from './types';
 
 import { photos as gallery } from './photos';
 import config from '../public/config.json';
@@ -15,6 +15,12 @@ const styles = ['gentle', 'flurry', 'bokeh', 'crystal'] as const;
 const modes = ['schedule', 'always', 'off'] as const;
 const spotifyModes = { off: 'Hidden', current: 'Current song only', '2': 'Current song + 2', '3': 'Current song + 3', '5': 'Current song + 5' } as const;
 const spotifyValues = ['off', 'current', '2', '3', '5'] as const;
+// Each design choice keeps the earlier design as an option, so nothing is lost by switching.
+const lookLabels = {
+  rules: { presentation: 'Presentation · paged, large type', spotlight: 'Spotlight · everything, one step lit', card: 'Card · the original quick-reference card' },
+  intro: { crystal: 'Crystal · grows, then shatters into snow', frost: 'Frost · window frost that clears', none: 'None · straight to the photos' },
+  transition: { crystal: 'Crystal · shatter and iris', iris: 'Iris · a circle opens', slices: 'Slices · vertical blinds', blur: 'Blur · soft focus pull', crossfade: 'Crossfade · the original slow fade' },
+} as const;
 
 function enumValue<T extends string>(candidate: unknown, values: readonly T[], baseline: T) {
   return values.includes(candidate as T) ? candidate as T : baseline;
@@ -52,6 +58,11 @@ export function validateSettings(candidate: unknown): Settings {
     accent: typeof source.accent === 'string' && /^#[0-9a-f]{6}$/i.test(source.accent) ? source.accent : defaults.accent,
     showDrinksButton: boolean(source.showDrinksButton, defaults.showDrinksButton),
     widgets: Object.fromEntries(widgetKeys.map(key => [key, boolean(record(source.widgets)[key], defaults.widgets[key])])) as Settings['widgets'],
+    look: {
+      rules: enumValue(record(source.look).rules, rulesLooks, defaults.look.rules),
+      intro: enumValue(record(source.look).intro, introLooks, defaults.look.intro),
+      transition: enumValue(record(source.look).transition, transitionLooks, defaults.look.transition),
+    },
     showQr: boolean(source.showQr, defaults.showQr),
     spotifyDisplay: enumValue(source.spotifyDisplay, spotifyValues, defaults.spotifyDisplay),
     tvOrderLimit: integer(source.tvOrderLimit, 1, 4, 1, defaults.tvOrderLimit),
@@ -71,6 +82,9 @@ export function withQuery(settings: Settings, query: URLSearchParams) {
   if (query.has('photoMinutes')) next.photos.everyMinutes = integer(Number(query.get('photoMinutes')), 1, 30, 1, next.photos.everyMinutes);
   if (query.get('snow') === 'on' || query.get('snow') === 'off') next.snow.enabled = query.get('snow') === 'on';
   if (query.get('button') === 'on' || query.get('button') === 'off') next.showDrinksButton = query.get('button') === 'on';
+  if (query.has('rules')) next.look.rules = enumValue(query.get('rules'), rulesLooks, next.look.rules);
+  if (query.has('intro')) next.look.intro = enumValue(query.get('intro'), introLooks, next.look.intro);
+  if (query.has('transition')) next.look.transition = enumValue(query.get('transition'), transitionLooks, next.look.transition);
   const accent = query.get('accent');
   if (accent && /^#[0-9a-f]{6}$/i.test(accent)) next.accent = accent;
   return validateSettings(next);
@@ -138,6 +152,12 @@ export function createSettingsForm(
           <label class="check"><input type="checkbox" name="qr" ${checked(settings.showQr)}>Guest QR code</label>
           ${widgetKeys.map(key => `<label class="check"><input type="checkbox" name="widget-${key}" ${checked(settings.widgets[key])}>${widgetLabels[key]}</label>`).join('')}
         </fieldset>
+        <fieldset class="stack"><legend>TV designs</legend>
+          ${(['rules', 'intro', 'transition'] as const).map(key => `<label>${{ rules: 'Game rules', intro: 'Opening animation', transition: 'Photo change' }[key]}
+            <select name="look-${key}">${Object.entries(lookLabels[key]).map(([value, label]) =>
+              `<option value="${value}" ${settings.look[key] === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`).join('')}
+          <p class="small">Switch any time. The opening plays when the TV page loads.</p>
+        </fieldset>
         <fieldset class="stack"><legend>Look</legend>
           <label>Accent colour <input type="color" name="accent" value="${escape(settings.accent)}"></label>
           <div class="flow">${['#e7c27d', '#e8a0a0', '#a9d3c4', '#c9b6f2'].map(color =>
@@ -200,6 +220,11 @@ export function createSettingsForm(
         photos: { everyMinutes: n('photos'), hidden: gallery.filter(photo => !values.has('photo-' + photo.id)).map(photo => photo.id) }, accent: String(values.get('accent')),
         showQr: values.has('qr'), showDrinksButton: false,
         widgets: Object.fromEntries(widgetKeys.map(key => [key, values.has('widget-' + key)])) as Settings['widgets'],
+        look: {
+          rules: enumValue(values.get('look-rules'), rulesLooks, defaults.look.rules),
+          intro: enumValue(values.get('look-intro'), introLooks, defaults.look.intro),
+          transition: enumValue(values.get('look-transition'), transitionLooks, defaults.look.transition),
+        },
         spotifyDisplay: enumValue(values.get('spotifyDisplay'), spotifyValues, defaults.spotifyDisplay),
         tvOrderLimit: n('tv-order-limit'),
         maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),
