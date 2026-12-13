@@ -227,3 +227,9 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
     width: min(62rem, calc(100vw - 38rem));
   }
 }
+
+.music-progress { margin-top: .7rem; }
+.music-wave { display: flex; align-items: center; gap: .16rem; height: 1.32rem; }
+.music-wave span { flex: 1 1 0; height: var(--bar); border-radius: .12rem; background: #c7d3da50; }
+.music-wave span.played { background: var(--accent); }
+.music-remaining { display: block; margin-top: .15rem; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }

@@ -235,6 +235,22 @@ async def set_availability(event_id: str, change: Availability, request: Request
     return {"accepting": change.accepting}
 
 
+async def playback_sample(token: str) -> dict | None:
+    try:
+        async with asyncio.timeout(2.5):
+            playback = await spotify.playback_state(token)
+    except (HTTPException, TimeoutError):
+        return None
+    if not isinstance(playback, dict) or not isinstance(playback.get("item"), dict):
+        return None
+    item = playback["item"]
+    progress, duration = playback.get("progress_ms"), item.get("duration_ms")
+    if type(progress) is not int or type(duration) is not int or not 0 <= progress <= duration or not duration:
+        return None
+    return {"trackId": item.get("id"), "progressMs": progress, "durationMs": duration,
+            "playing": playback.get("is_playing") is True, "sampled": monotonic()}
+
+
 async def cached_queue(event_id: str) -> dict | None:
     async with _display_locks.setdefault(event_id, asyncio.Lock()):
         expires, snapshot = _display_cache.get(event_id, (0, None))
@@ -242,7 +258,9 @@ async def cached_queue(event_id: str) -> dict | None:
             return snapshot
         try:
             async with asyncio.timeout(5):
-                snapshot = await spotify.queue_snapshot(await spotify.access_token(event_id))
+                token = await spotify.access_token(event_id)
+                queue, playback = await asyncio.gather(spotify.queue_snapshot(token), playback_sample(token))
+                snapshot = {**queue, "playback": playback} if isinstance(queue, dict) else None
         except (HTTPException, TimeoutError):
             snapshot = None
         _display_cache[event_id] = (monotonic() + (12 if snapshot is not None else 20), snapshot)
@@ -308,7 +326,14 @@ async def display_music(event_id: str, request: Request):
                 await db.execute(update(PartySong).where(PartySong.id.in_(departed)).values(queue_departed_at=now))
     for track in tracks:
         track.pop("linked", None)
-    return {"state": "ready", "current": current, "upcoming": upcoming[:5], "remaining": max(0, len(upcoming) - 5)}
+    progress = None
+    sample = snapshot.get("playback")
+    if current and sample and sample["trackId"] == current["id"]:
+        elapsed = max(0, int((monotonic() - sample["sampled"]) * 1000)) if sample["playing"] else 0
+        progress = {"positionMs": min(sample["durationMs"], sample["progressMs"] + elapsed),
+                    "durationMs": sample["durationMs"], "playing": sample["playing"]}
+    return {"state": "ready", "current": current, "upcoming": upcoming[:5],
+            "remaining": max(0, len(upcoming) - 5), "progress": progress}
 
 
 @router.get("/host/{event_id}/music/devices")

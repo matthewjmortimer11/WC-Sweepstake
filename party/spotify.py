@@ -114,7 +114,7 @@ async def _call(token: str, path: str, params: dict | None = None, *, queue: boo
     try:
         async with httpx.AsyncClient(timeout=4, headers={"Authorization": "Bearer " + token}) as client:
             response = await client.request(method, API + path, params=params)
-        if queue and response.is_success:
+        if response.status_code == 204 or (queue and response.is_success):
             return None
         if response.status_code == 401:
             raise HTTPException(409, "Spotify needs to be reconnected in the Music tab.")
@@ -176,6 +176,10 @@ async def track(token: str, identifier: str) -> dict:
         "artists": ", ".join(artist["name"] for artist in data["artists"]),
         "album": data["album"]["name"],
     }
+
+
+async def playback_state(token: str) -> dict | None:
+    return await _call(token, "/me/player", {"additional_types": "track,episode"})
 
 
 async def queue_snapshot(token: str) -> dict:

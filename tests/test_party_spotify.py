@@ -41,3 +41,24 @@ async def test_queue_confirmation_never_repeats_a_write(monkeypatch, reply):
     else:
         await spotify.queue_track("test-token", TRACK, "iphone")
     assert writes == 1, calls
+
+
+@pytest.mark.asyncio
+async def test_playback_sample_handles_pause_and_missing_progress(monkeypatch):
+    from party import music
+
+    async def paused(token):
+        assert token == "test-token"
+        return {"item": {"id": TRACK, "duration_ms": 185000}, "progress_ms": 62000, "is_playing": False}
+
+    monkeypatch.setattr(spotify, "playback_state", paused)
+    state = await music.playback_sample("test-token")
+    assert state["trackId"] == TRACK
+    assert state["durationMs"] - state["progressMs"] == 123000
+    assert state["playing"] is False
+
+    async def disconnected(token):
+        return None
+
+    monkeypatch.setattr(spotify, "playback_state", disconnected)
+    assert await music.playback_sample("test-token") is None

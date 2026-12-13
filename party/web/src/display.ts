@@ -68,9 +68,12 @@ let latestNotices: DisplayNotice[] = [];
 let wake: WakeLockSentinel | null = null;
 let musicKey = '';
 let musicUntil = 0;
+type PlaybackProgress = { positionMs: number; durationMs: number; playing: boolean };
+let progress: (PlaybackProgress & { received: number }) | null = null;
+const waveHeights = [26, 39, 55, 32, 62, 84, 44, 69, 96, 62, 36, 57, 82, 98, 66, 43, 78, 56, 88, 67, 33, 74, 58, 42, 71, 49, 29, 55, 40, 24];
 type DisplayTrack = { title: string; artists: string; url: string; requestedBy?: string };
 type DisplayMusic = { state: 'off' | 'unavailable' } | {
-  state: 'ready'; current: DisplayTrack | null; upcoming: DisplayTrack[]; remaining: number;
+  state: 'ready'; current: DisplayTrack | null; upcoming: DisplayTrack[]; remaining: number; progress?: PlaybackProgress | null;
 };
 
 const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -197,15 +200,35 @@ function trackMarkup(track: DisplayTrack) {
     ${track.requestedBy ? `<p class="track-requester">Requested by ${escape(track.requestedBy)}</p>` : ''}`;
 }
 
+function renderMusicProgress() {
+  const meter = music.querySelector<HTMLElement>('.music-progress');
+  if (!meter) return;
+  meter.hidden = !progress || Date.now() >= musicUntil;
+  if (!progress || meter.hidden) return;
+  const elapsed = progress.playing ? performance.now() - progress.received : 0;
+  const position = Math.min(progress.durationMs, progress.positionMs + elapsed);
+  const percent = Math.round(100 * position / progress.durationMs);
+  const remaining = Math.ceil((progress.durationMs - position) / 1000);
+  const left = timerText(remaining) + ' left';
+  const wave = element(meter, '.music-wave');
+  wave.setAttribute('aria-valuenow', String(percent));
+  wave.setAttribute('aria-valuetext', left);
+  const played = Math.floor(position / progress.durationMs * waveHeights.length);
+  Array.from(wave.children).forEach((bar, index) => bar.classList.toggle('played', index < played));
+  element(meter, '.music-remaining').textContent = left + (progress.playing ? '' : ' · paused');
+}
+
 async function refreshMusic() {
   const mode = settings.spotifyDisplay;
   if (!live || document.hidden || mode === 'off') return;
   try {
     const playback = await api<DisplayMusic>(endpoint + '/music');
     if (!live || mode !== settings.spotifyDisplay) return;
-    if (playback.state === 'off') { music.hidden = true; return; }
+    if (playback.state === 'off') { progress = null; music.hidden = true; return; }
     if (playback.state === 'ready') musicUntil = Date.now() + 35_000;
     if (playback.state === 'unavailable' && Date.now() < musicUntil) return;
+    progress = playback.state === 'ready' && playback.progress
+      ? { ...playback.progress, received: performance.now() } : null;
     const upcoming = playback.state === 'ready' && mode !== 'current' ? playback.upcoming.slice(0, Number(mode)) : [];
     const key = JSON.stringify([playback.state, playback.state === 'ready' ? playback.current : null, upcoming]);
     if (key !== musicKey) {
@@ -214,11 +237,18 @@ async function refreshMusic() {
         <img src="${spotifyLogo}" alt="Spotify" width="82" height="23"></header>
         <div class="music-current">${playback.state === 'ready'
           ? playback.current ? trackMarkup(playback.current) : '<p>Nothing playing yet</p>'
-          : '<p>Waiting for Spotify</p>'}</div>
+          : '<p>Waiting for Spotify</p>'}
+        <div class="music-progress" hidden>
+          <div class="music-wave" role="progressbar" aria-label="Song progress" aria-valuemin="0" aria-valuemax="100">
+            ${waveHeights.map(height => `<span aria-hidden="true" style="--bar:${height}%"></span>`).join('')}
+          </div>
+          <span class="music-remaining" aria-hidden="true"></span>
+        </div></div>
         ${upcoming.length ? `
           <h3>Up next</h3><ol>${upcoming.map(track => `<li>${trackMarkup(track)}</li>`).join('')}</ol>
         ` : ''}`;
     }
+    renderMusicProgress();
     music.hidden = false;
   } catch (error) {
     if (error instanceof ApiError && (error.status === 401 || error.status === 404) || Date.now() >= musicUntil) music.hidden = true;
@@ -456,6 +486,7 @@ window.setInterval(() => {
   const now = new Date();
   showClock(now);
   renderTimer(now.getTime());
+  renderMusicProgress();
   tickMenu(now);
   const day = now.toDateString();
   const reloadKey = 'wheesht-party-reload:' + id;
