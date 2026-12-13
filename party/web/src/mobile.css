@@ -32,17 +32,34 @@ small, .small { font-size: .83rem; color: var(--muted); }
 .initial { padding: 4rem 1.5rem; width: min(100%, 45rem); margin-inline: auto; display: grid; gap: 1rem; }
 .guest-page, .host-page { min-height: 100svh; background: #090c19; }
 .guest-page { --surface: #141725; }
-.guest-hero { min-height: clamp(13rem, 38vw, 24rem); align-items: end;
-  background-image: linear-gradient(0deg, #090c19 2%, #090c19b8 43%, #090c1933 100%), url('/photos/guest-cover.jpg'); }
-.guest-hero .cover-content { padding: max(3.4rem, env(safe-area-inset-top)) 0 1.05rem; gap: .65rem; }
-.guest-hero h1 { font-size: clamp(3.25rem, 9vw, 6.6rem); text-wrap: balance; }
-.guest-hero h1 em { display: inline; }
-.guest-hero .cover-content p:last-child { color: var(--ink); }
-.guest-nav { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .3rem .6rem; }
-.guest-nav .btn { gap: .55rem; background: #ffffff07; }
-.guest-nav .btn:first-child { background: #e7c27d1a; color: #f3d89f; border-color: #e7c27d70; }
+.guest-welcome { --welcome-bg: #0d1619; min-height: 100svh;
+  background: radial-gradient(ellipse at 50% 52%, #182724 0%, var(--welcome-bg) 70%);
+  padding-bottom: max(2rem, env(safe-area-inset-bottom)); }
+.guest-welcome-cover { min-height: clamp(14.75rem, 33vw, 23rem); display: grid; align-items: end;
+  background: linear-gradient(0deg, #111b1d 0%, #10141ace 27%, #0b111c35 70%),
+    url('/photos/guest-cover.jpg') center 40% / cover; }
+.guest-welcome-title, .guest-welcome-actions { width: min(calc(100% - 2rem), 33rem); margin-inline: auto; }
+.guest-welcome-title { padding-block: max(2.5rem, env(safe-area-inset-top)) 1.45rem; }
+.guest-welcome-title h1 { margin-top: .55rem; font-size: clamp(3.75rem, 10.5vw, 6.25rem); }
+.guest-welcome-title h1 em { display: block; color: #f1d395; }
+.welcome-menu { display: grid; gap: .6rem; padding-top: .25rem; }
+.welcome-action { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.65rem;
+  padding: .7rem 1rem; color: var(--ink); background: #192526; border: 1px solid #edcf9433;
+  border-radius: .85rem; text-decoration: none; }
+.welcome-action:hover { border-color: #f1d39599; }
+.welcome-action strong { display: block; font: 400 1.7rem/1.08 var(--serif); }
+.welcome-action > span:last-child { font-size: 1.15rem; }
+.welcome-order { min-height: 4.5rem; padding: .7rem 1.05rem;
+  background: #f3deb5; color: #261911; border-color: #f3deb5; }
+.welcome-order:hover { background: #ffe9be; }
+.welcome-order small { display: block; margin-top: .28rem; color: #59402b; }
+.welcome-other { display: grid; gap: .3rem; margin-top: 1.35rem; padding: .9rem 0 0; border-top: 1px solid #edcf9433; }
+.welcome-other a { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem;
+  padding-inline: .1rem; color: var(--ink); font-size: .88rem; text-decoration: none; }
+.welcome-other a span:last-child { margin-left: auto; }
+.guest-back { margin-top: max(1rem, env(safe-area-inset-top)); gap: .65rem; }
+.guest-browse-order { justify-self: start; }
 #order-indicator { width: .45rem; aspect-ratio: 1; border-radius: 50%; background: #9bdba8; }
-.guest-receipts { border-top: 1px solid var(--line); }
 .guest-content .section { scroll-margin-top: 1rem; }
 .guest-content #receipt-list:empty { display: none; }
 .guest-page:has(.cart-bar:not([hidden])) { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
@@ -186,11 +203,7 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .stat-table { width: 100%; text-align: left; border-collapse: collapse; margin-top: .5rem; }
 .stat-table th, .stat-table td { padding: .3rem; border-bottom: 1px solid var(--line); }
 .song-card h3 { overflow-wrap: anywhere; }
-.music-view .guest-hero, .music-view .cart-bar { display: none; }
-.music-view .guest-content { max-width: 40rem; padding-top: max(1rem, env(safe-area-inset-top)); }
-.music-view .guest-nav { border-bottom: 1px solid var(--line); }
-.music-view .guest-nav .btn:first-child { background: #ffffff07; color: var(--ink); border-color: var(--line); }
-.guest-nav .btn[aria-current="page"] { background: #e7c27d20; color: #ffe2ab; border-color: #e7c27d70; }
+.music-view .guest-content { max-width: 40rem; }
 #song-search .primary { min-height: 3rem; }
 #song-results:empty { display: none; }
 .song-result { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .65rem .75rem;

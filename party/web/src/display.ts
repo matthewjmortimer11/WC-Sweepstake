@@ -285,7 +285,7 @@ async function refresh() {
       drinks = data.menu;
       renderMenu();
     }
-    const guestUrl = data.guestUrl + (data.musicRequestsOpen && data.state !== 'open' ? '#songs' : '');
+    const guestUrl = data.guestUrl;
     if (qrUrl !== guestUrl) {
       qrUrl = guestUrl;
       const generation = ++qrGeneration;
@@ -294,9 +294,6 @@ async function refresh() {
       }).catch(() => { qr.hidden = true; qrUrl = ''; });
     }
     qr.hidden = !settings.showQr || (data.state !== 'open' && !data.musicRequestsOpen);
-    element(qr, 'p').textContent = data.musicRequestsOpen
-      ? data.state === 'open' ? 'Scan for drinks & songs' : 'Scan to add a song'
-      : 'Scan for drinks';
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
     showAlerts(data.notices);
     if (justConnected) void refreshMusic();

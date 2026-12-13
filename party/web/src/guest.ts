@@ -3,6 +3,18 @@ import { Composer, isActive, receiptItems, statePill } from './composer';
 import { guestMusic } from './music';
 import type { Drink, GuestData, Order } from './types';
 
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts';
+
+function guestView(hasMusic: boolean): GuestView {
+  switch (location.hash) {
+    case '#drinks': return 'drinks';
+    case '#menu': return 'menu';
+    case '#receipts': return 'receipts';
+    case '#songs': return hasMusic ? 'songs' : 'home';
+    default: return 'home';
+  }
+}
+
 export async function guest(app: HTMLElement, publicId: string) {
   const endpoint = '/guest/' + publicId;
   let data: GuestData;
@@ -21,28 +33,39 @@ export async function guest(app: HTMLElement, publicId: string) {
   }
   app.classList.add('guest-page');
   app.innerHTML = `
-    <header class="cover guest-hero">
-      <div class="cover-content">
-        <p class="eyebrow">Christmas in Edinburgh</p>
-        <h1>The Christmas <em>bar</em></h1>
-        <p>Pick a drink and we’ll bring it to you.</p>
+    <section class="guest-welcome" id="guest-home" aria-labelledby="welcome-title">
+      <header class="guest-welcome-cover">
+        <div class="guest-welcome-title">
+          <p class="eyebrow">Welcome to the party</p>
+          <h1 id="welcome-title" tabindex="-1">Christmas <em>in Edinburgh</em></h1>
+        </div>
+      </header>
+      <div class="guest-welcome-actions">
+        <nav class="welcome-menu" aria-label="Party menu">
+          <a class="welcome-action welcome-order" href="#drinks">
+            <span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
+          </a>
+          <a class="welcome-action" href="#menu"><strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
+          ${data.music ? '<a class="welcome-action" href="#songs"><strong>Add a song</strong><span aria-hidden="true">→</span></a>' : ''}
+        </nav>
+        <section class="welcome-other" aria-labelledby="guest-other-title">
+          <h2 class="eyebrow" id="guest-other-title">Other</h2>
+          <a href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span><span aria-hidden="true">→</span></a>
+        </section>
       </div>
-    </header>
-    <div class="shell guest-content">
-      <nav class="guest-nav" aria-label="Party">
-        <a class="btn" href="#drinks">Drinks menu</a>
-        <a class="btn" href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span></a>
-        ${data.music ? '<a class="btn" href="#songs">Add a song</a>' : ''}
-      </nav>
-      <p class="feedback" id="guest-feedback" role="status"></p>
-      <section id="drinks" class="section" aria-labelledby="drinks-title">
-        <div class="split"><h2 id="drinks-title">Drinks menu</h2><span class="pill" id="guest-state"></span></div>
+    </section>
+    <div class="shell"><p class="feedback" id="guest-feedback" role="status"></p></div>
+    <div class="shell guest-content" id="guest-detail" hidden>
+      <a class="btn guest-back" href="#home"><span aria-hidden="true">←</span> Party menu</a>
+      <section id="drinks" class="section" aria-labelledby="drinks-title" hidden>
+        <div class="split"><h2 id="drinks-title" tabindex="-1">Drinks menu</h2><span class="pill" id="guest-state"></span></div>
         <p class="subtle" id="guest-availability" hidden></p>
+        <a class="btn primary guest-browse-order" href="#drinks" hidden>Order a drink</a>
         <div class="tabs guest-tabs" id="drink-tabs" role="group" aria-label="Drink categories"></div>
         <div class="drink-grid" id="guest-menu"></div>
       </section>
-      <section id="receipts" class="section guest-receipts" aria-labelledby="receipts-title" tabindex="-1">
-        <h2 id="receipts-title">Your orders</h2>
+      <section id="receipts" class="section" aria-labelledby="receipts-title" hidden>
+        <h2 id="receipts-title" tabindex="-1">Your orders</h2>
         <p class="muted" id="receipt-empty">Once you place an order, you can follow it here.</p>
         <div id="receipt-list"></div>
       </section>
@@ -60,25 +83,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   const cartButton = element<HTMLButtonElement>(app, '#view-cart');
   const availability = element<HTMLElement>(app, '#guest-availability');
   const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music', data.orders[0]?.label) : undefined;
-  function showGuestView() {
-    if (!music) return;
-    const active = location.hash === '#songs';
-    app.classList.toggle('music-view', active);
-    element<HTMLElement>(app, '#songs').hidden = !active;
-    element<HTMLElement>(app, '#drinks').hidden = active;
-    element<HTMLElement>(app, '#receipts').hidden = active;
-    const link = element(app, 'a[href="#songs"]');
-    if (active) {
-      link.setAttribute('aria-current', 'page');
-      window.scrollTo(0, 0);
-      void music();
-    } else {
-      link.removeAttribute('aria-current');
-      if (location.hash === '#receipts') element(app, '#receipts').scrollIntoView({ block: 'start' });
-    }
-  }
-  window.addEventListener('hashchange', showGuestView);
-  showGuestView();
+  let view = guestView(Boolean(music));
   const composer = new Composer(
     element(app, '#order-dialog'), endpoint + '/orders',
     (draft, pending, edit) => edit
@@ -89,8 +94,8 @@ export async function guest(app: HTMLElement, publicId: string) {
       data.orders = [order, ...data.orders.filter(current => current.id !== order.id)];
       renderReceipts();
       setFeedback(feedback, `Order ${order.number} received.`);
-      element<HTMLElement>(app, '#receipts').focus();
-      element(app, '#receipts').scrollIntoView({ block: 'start' });
+      if (view !== 'receipts') location.hash = 'receipts';
+      else element<HTMLElement>(app, '#receipts-title').focus();
       void refresh();
     },
   );
@@ -99,8 +104,27 @@ export async function guest(app: HTMLElement, publicId: string) {
   let menuState = '';
   let refreshCount = 0;
 
+  function showGuestView(focus = false) {
+    view = guestView(Boolean(music));
+    const drinks = view === 'drinks' || view === 'menu';
+    element<HTMLElement>(app, '#guest-home').hidden = view !== 'home';
+    element<HTMLElement>(app, '#guest-detail').hidden = view === 'home';
+    element<HTMLElement>(app, '#drinks').hidden = !drinks;
+    element<HTMLElement>(app, '#receipts').hidden = view !== 'receipts';
+    if (music) element<HTMLElement>(app, '#songs').hidden = view !== 'songs';
+    app.classList.toggle('music-view', view === 'songs');
+    if (drinks) renderMenu();
+    if (view === 'songs') void music?.();
+    updateCart();
+    if (focus) {
+      const heading = drinks ? '#drinks-title' : view === 'home' ? '#welcome-title' : '#' + view + '-title';
+      element<HTMLElement>(app, heading).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }
+
   function updateCart() {
-    element<HTMLElement>(app, '#cart-bar').hidden = composer.total === 0 && !composer.checking;
+    element<HTMLElement>(app, '#cart-bar').hidden = view !== 'drinks' || (composer.total === 0 && !composer.checking);
     element(app, '#cart-size').textContent = composer.checking ? 'Waiting for a receipt'
       : `${composer.total} ${composer.total === 1 ? 'drink' : 'drinks'}`;
     element(app, '#cart-label').textContent = composer.checking ? 'Check order'
@@ -130,7 +154,8 @@ export async function guest(app: HTMLElement, publicId: string) {
   }
 
   function renderMenu(force = false) {
-    const key = `${data.menuVersion}:${data.state}:${category}`;
+    const browsing = view === 'menu';
+    const key = `${data.menuVersion}:${data.state}:${category}:${browsing}`;
     if (!force && key === menuState) return;
     menuState = key;
     const categories = [...new Set(data.menu.map(drink => drink.category))];
@@ -152,15 +177,20 @@ export async function guest(app: HTMLElement, publicId: string) {
     state.className = 'pill service-state ' + data.state;
     state.textContent =
       { open: 'Taking orders', paused: 'Orders paused', closed: 'Bar closed' }[data.state];
-    availability.hidden = data.state === 'open';
+    element(app, '#drinks-title').textContent = browsing ? 'Drinks menu' : 'Order a drink';
+    element<HTMLElement>(app, '.guest-browse-order').hidden = !browsing || data.state !== 'open';
+    availability.hidden = data.state === 'open' || browsing;
     availability.textContent = data.state === 'closed' ? 'That’s all for tonight.' : 'You can browse the menu while orders are paused.';
-    menu.innerHTML = visible.map(drink => card(drink, data.state)).join('') || '<p>The menu is being prepared.</p>';
+    menu.innerHTML = visible.map(drink => card(drink, !browsing && data.state === 'open')).join('') || '<p>The menu is being prepared.</p>';
   }
 
   function apply() {
     composer.sync(data.menu, data.menuVersion, data.maxPerOrder);
     renderReceipts();
-    renderMenu();
+    if (view === 'drinks' || view === 'menu') renderMenu();
+    element(app, '#welcome-drinks').textContent = {
+      open: 'We’ll bring it to you.', paused: 'Ordering is paused. Browse what’s on.', closed: 'The bar is closed.',
+    }[data.state];
     updateCart();
   }
 
@@ -172,7 +202,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       data = update;
       if (feedback.classList.contains('error')) setFeedback(feedback, '');
       apply();
-      if (location.hash === '#songs') void music?.();
+      if (view === 'songs') void music?.();
     } catch {
       if (version === refreshCount) setFeedback(feedback, 'Connection lost. Check again when you’re back online.', true);
     }
@@ -200,11 +230,13 @@ export async function guest(app: HTMLElement, publicId: string) {
     }
   });
   cartButton.addEventListener('click', () => composer.cart());
+  window.addEventListener('hashchange', () => showGuestView(true));
   apply();
+  showGuestView();
   poll(refresh);
 }
 
-function card(drink: Drink, state: GuestData['state']): string {
+function card(drink: Drink, canOrder: boolean): string {
   const soldOut = !drink.available || drink.groups.some(group =>
     group.required && group.choices.every(choice => !choice.available));
   const details = `<span class="drink-copy">
@@ -212,7 +244,7 @@ function card(drink: Drink, state: GuestData['state']): string {
     <span class="muted">${escape(drink.description)}</span>
     ${drink.serve ? `<span class="drink-serve">${escape(drink.serve)}</span>` : ''}
   </span>`;
-  return soldOut || state !== 'open'
+  return soldOut || !canOrder
     ? `<article class="drink-card">${details}${soldOut ? '<span class="pill sold-out">Sold out</span>' : ''}</article>`
     : `<button type="button" class="drink-card" data-drink="${escape(drink.id)}" aria-label="Choose ${escape(drink.name)}">
         ${details}<span class="drink-add" aria-hidden="true">+</span></button>`;

@@ -27,7 +27,7 @@ function songCard(song: Song, actions = '') {
 
 export function guestMusic(root: HTMLElement, endpoint: string, initialName = '') {
   root.innerHTML = `
-    <div class="split"><h2 id="songs-title">Add a song</h2><span class="pill" id="music-state" hidden></span></div>
+    <div class="split"><h2 id="songs-title" tabindex="-1">Add a song</h2><span class="pill" id="music-state" hidden></span></div>
     <form class="panel stack" id="song-search" hidden>
       ${logo}
       <label>Your name <span class="small">Shown on the TV with your track</span>
