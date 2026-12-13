@@ -165,8 +165,11 @@ function tickMenu(now: Date) {
 function apply(next: Settings) {
   const restartSnow = JSON.stringify(settings.snow) !== JSON.stringify(next.snow);
   const restartPhotos = settings.photos.everyMinutes !== next.photos.everyMinutes;
+  const changeSpotify = settings.spotifyDisplay !== next.spotifyDisplay;
   if (JSON.stringify(settings.menu) !== JSON.stringify(next.menu)) { scheduled = undefined; manual = undefined; }
   settings = next;
+  if (settings.spotifyDisplay === 'off') music.hidden = true;
+  else if (changeSpotify) void refreshMusic();
   document.documentElement.style.setProperty('--accent', settings.accent);
   stage.classList.toggle('no-snow', !settings.snow.enabled);
   if (restartSnow) snow.start(settings.snow);
@@ -183,14 +186,16 @@ function trackMarkup(track: DisplayTrack) {
 }
 
 async function refreshMusic() {
-  if (!live || document.hidden) return;
+  const mode = settings.spotifyDisplay;
+  if (!live || document.hidden || mode === 'off') return;
   try {
     const playback = await api<DisplayMusic>(endpoint + '/music');
-    if (!live) return;
+    if (!live || mode !== settings.spotifyDisplay) return;
     if (playback.state === 'off') { music.hidden = true; return; }
     if (playback.state === 'ready') musicUntil = Date.now() + 35_000;
     if (playback.state === 'unavailable' && Date.now() < musicUntil) return;
-    const key = JSON.stringify(playback);
+    const upcoming = playback.state === 'ready' && mode !== 'current' ? playback.upcoming.slice(0, Number(mode)) : [];
+    const key = JSON.stringify([playback.state, playback.state === 'ready' ? playback.current : null, upcoming]);
     if (key !== musicKey) {
       musicKey = key;
       music.innerHTML = `<header class="music-head"><h2>Now playing</h2>
@@ -198,9 +203,8 @@ async function refreshMusic() {
         <div class="music-current">${playback.state === 'ready'
           ? playback.current ? trackMarkup(playback.current) : '<p>Nothing playing yet</p>'
           : '<p>Waiting for Spotify</p>'}</div>
-        ${playback.state === 'ready' && playback.upcoming.length ? `
-          <h3>Up next</h3><ol>${playback.upcoming.map(track => `<li>${trackMarkup(track)}</li>`).join('')}</ol>
-          ${playback.remaining ? `<p class="music-remaining">+${playback.remaining} more in the queue</p>` : ''}
+        ${upcoming.length ? `
+          <h3>Up next</h3><ol>${upcoming.map(track => `<li>${trackMarkup(track)}</li>`).join('')}</ol>
         ` : ''}`;
     }
     music.hidden = false;
@@ -291,7 +295,7 @@ async function refresh() {
     }
     qr.hidden = !settings.showQr || (data.state !== 'open' && !data.musicRequestsOpen);
     element(qr, 'p').textContent = data.musicRequestsOpen
-      ? data.state === 'open' ? 'Scan for drinks & songs' : 'Scan to request a song'
+      ? data.state === 'open' ? 'Scan for drinks & songs' : 'Scan to add a song'
       : 'Scan for drinks';
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
     showAlerts(data.notices);

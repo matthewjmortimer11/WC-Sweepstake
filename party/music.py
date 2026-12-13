@@ -1,4 +1,4 @@
-"""Guest song requests and host-only Spotify queueing."""
+"""Party guest requests and Spotify queueing."""
 
 import asyncio
 import hmac
@@ -114,7 +114,7 @@ async def guest_music(public_id: str, request: Request):
         guest = await get_session(db, request, event, "guest", required=False)
         music = await db.get(PartyMusic, event.id)
         songs = await db.scalars(select(PartySong).where(
-            PartySong.event_id == event.id, PartySong.guest == guest.digest
+            PartySong.event_id == event.id, PartySong.guest == guest.digest, PartySong.state != "failed"
         ).order_by(PartySong.created.desc()).limit(20)) if guest else []
         return {
             "accepting": bool(guest and can_request(event, music)), "search": connection(music, event.id),
@@ -142,9 +142,20 @@ async def guest_search(public_id: str, request: Request, q: Annotated[str, Query
 
 @router.post("/guest/{public_id}/music", status_code=201)
 async def request_song(public_id: str, draft: SongDraft, request: Request):
+    return await submit_song(public_id, draft, request, direct=False)
+
+
+@router.post("/guest/{public_id}/music/queue", status_code=201)
+async def guest_queue(public_id: str, draft: SongDraft, request: Request):
+    return await submit_song(public_id, draft, request, direct=True)
+
+
+async def submit_song(public_id: str, draft: SongDraft, request: Request, *, direct: bool):
     check_browser_write(request)
     limit(request, "music-submit", 60)
     identifier = track_id(draft.link)
+    if direct and not identifier:
+        raise HTTPException(422, "Choose a Spotify track to add.")
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, public_id, public=True)
         guest = await get_session(db, request, event, "guest")
@@ -155,11 +166,15 @@ async def request_song(public_id: str, draft: SongDraft, request: Request):
         if prior:
             if (prior.title, prior.label, prior.track_id) != (draft.title, draft.label, identifier):
                 raise HTTPException(409, "This request was already submitted with different details.")
-            return view(prior)
-        if not can_request(event, await db.get(PartyMusic, event.id)):
+            if not direct or prior.state != "failed":
+                return view(prior)
+        music = await db.get(PartyMusic, event.id)
+        if not can_request(event, music):
             raise HTTPException(409, "Song requests are paused.")
+        if direct and not connection(music, event.id):
+            raise HTTPException(409, "The host needs to connect Spotify first.")
         count = await db.scalar(select(func.count()).select_from(PartySong).where(
-            PartySong.event_id == event.id, PartySong.guest == guest.digest
+            PartySong.event_id == event.id, PartySong.guest == guest.digest, PartySong.state != "failed"
         ))
         if count >= 3:
             raise HTTPException(409, "You’ve used your three song requests.")
@@ -170,11 +185,23 @@ async def request_song(public_id: str, draft: SongDraft, request: Request):
             raise HTTPException(409, "The song list is full. Try again after the host catches up.")
         if any((identifier and song.track_id == identifier) or
                (not identifier and song.title.casefold() == draft.title.casefold()) for song in active):
-            raise HTTPException(409, "This track is already waiting for the host.")
-        song = PartySong(id=str(uuid4()), event_id=event.id, guest=guest.digest, key=str(draft.key),
-                         title=draft.title, label=draft.label, track_id=identifier, state="pending")
-        db.add(song)
-        return view(song)
+            raise HTTPException(409, "This track is already being added or requested.")
+        if direct:
+            recent = await db.scalar(select(PartySong.id).where(
+                PartySong.event_id == event.id, PartySong.track_id == identifier, PartySong.state == "queued",
+                PartySong.updated >= utcnow() - timedelta(seconds=15),
+            ).limit(1))
+            if recent:
+                raise HTTPException(409, "This track was just added to the queue.")
+        song = prior or PartySong(id=str(uuid4()), event_id=event.id, guest=guest.digest, key=str(draft.key),
+                                   title=draft.title, label=draft.label, track_id=identifier)
+        song.state, song.updated = ("sending" if direct else "pending"), utcnow()
+        if prior is None:
+            db.add(song)
+        if not direct:
+            return view(song)
+        event_id, song_id = event.id, song.id
+    return await send_song(event_id, song_id, identifier)
 
 
 @router.get("/host/{event_id}/music")
@@ -187,7 +214,7 @@ async def host_music(event_id: str, request: Request):
             PartySong.event_id == event.id, PartySong.state.in_(UNRESOLVED)
         ).order_by(PartySong.created))
         history = await db.scalars(select(PartySong).where(
-            PartySong.event_id == event.id, PartySong.state.not_in(UNRESOLVED)
+            PartySong.event_id == event.id, PartySong.state.not_in((*UNRESOLVED, "failed"))
         ).order_by(PartySong.created.desc()).limit(20))
         return {"accepting": can_request(event, music), "closed": event.state == "closed",
                 "configured": spotify.configured(), "connected": connection(music, event.id),
@@ -381,21 +408,32 @@ async def song_action(event_id: str, song_id: UUID, change: SongAction, request:
             raise HTTPException(409, "Connect Spotify first.")
         song.state, song.updated = "sending", utcnow()
         track = song.track_id
+    return await send_song(event_id, str(song_id), track, change.device)
 
+
+async def send_song(event_id: str, song_id: str, track: str, device: str | None = None) -> dict:
+    guest_add = device is None
     error = None
     try:
         token = await spotify.access_token(event_id)
-        await spotify.queue_track(token, track, change.device)
+        if guest_add:
+            device = next((player["id"] for player in await spotify.devices(token) if player["active"]), None)
+            if not device:
+                raise HTTPException(409, "The host needs to start playback in Spotify before you can add a song.")
+            await spotify.queue_track(token, track, device, reject_existing=True)
+        else:
+            await spotify.queue_track(token, track, device)
         final = "queued"
         _display_cache.pop(event_id, None)
     except HTTPException as problem:
-        final, error = "pending", problem
+        final, error = ("failed" if guest_add else "pending"), problem
     except spotify.QueueUnknown:
         final = "uncertain"
-        error = HTTPException(503, "Spotify didn’t confirm. Check its queue before marking this request as added.")
+        error = HTTPException(503, "Spotify didn’t confirm the add. Check the queue with the host." if guest_add else
+                              "Spotify didn’t confirm. Check its queue before marking this request as added.")
 
     async with AsyncSessionLocal.begin() as db:
-        song = await db.get(PartySong, str(song_id))
+        song = await db.get(PartySong, song_id)
         if song.state == "sending":
             song.state, song.updated = final, utcnow()
         result = view(song)

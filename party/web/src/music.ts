@@ -25,82 +25,74 @@ function songCard(song: Song, actions = '') {
   </article>`;
 }
 
-export function guestMusic(root: HTMLElement, endpoint: string) {
+export function guestMusic(root: HTMLElement, endpoint: string, initialName = '') {
   root.innerHTML = `
-    <div class="split"><h2 id="songs-title">Request a song</h2><span class="pill" id="music-state" hidden></span></div>
+    <div class="split"><h2 id="songs-title">Add a song</h2><span class="pill" id="music-state" hidden></span></div>
     <form class="panel stack" id="song-search" hidden>
       ${logo}
+      <label>Your name <span class="small">Shown on the TV with your track</span>
+        <input name="label" maxlength="30" autocomplete="nickname" required>
+      </label>
       <label>Search Spotify or paste a link
         <input name="query" type="search" minlength="2" maxlength="400" placeholder="Song, artist or Spotify link" required>
       </label>
       <button class="btn primary" type="submit">Find songs</button>
       <p class="feedback" role="status"></p>
     </form>
+    <p class="feedback" id="music-feedback" role="status"></p>
     <div id="song-results" class="stack"></div>
-    <button class="btn quiet" id="song-manual" type="button" hidden>Enter a song manually</button>
-    <p class="feedback" id="music-feedback" role="status" tabindex="-1"></p>
     <section id="your-songs" class="stack" aria-label="Your song requests" hidden>
-      <h3>Your requests</h3><div class="stack" id="song-history"></div>
-    </section>
-    <dialog class="mobile-sheet" id="song-request" aria-labelledby="song-dialog-title">
-      <form class="stack">
-        <div class="split">
-          <h2 id="song-dialog-title">Send a request</h2>
-          <button type="button" class="btn icon" data-close aria-label="Close">×</button>
-        </div>
-        <div id="song-confirmation" class="panel stack" hidden></div>
-        <div class="stack" id="song-manual-fields" hidden>
-          <label>Song and artist<input name="title" maxlength="160" required></label>
-          <label>Spotify track link <span class="small">Optional</span><input name="link" inputmode="url" maxlength="400"></label>
-        </div>
-        <label>Your name
-          <span class="small">This is the name guests may see on the TV.</span>
-          <input name="label" maxlength="30" autocomplete="nickname" required>
-        </label>
-        <p class="feedback" role="status"></p>
-        <button class="btn primary" type="submit">Send song request</button>
-      </form>
-    </dialog>`;
+      <h3>Your songs</h3><div class="stack" id="song-history"></div>
+    </section>`;
 
-  const dialog = element<HTMLDialogElement>(root, '#song-request');
-  const form = element<HTMLFormElement>(dialog, 'form');
-  const title = element<HTMLInputElement>(form, '[name=title]');
-  const link = element<HTMLInputElement>(form, '[name=link]');
-  const name = element<HTMLInputElement>(form, '[name=label]');
   const searchForm = element<HTMLFormElement>(root, '#song-search');
+  const name = element<HTMLInputElement>(searchForm, '[name=label]');
   const results = element(root, '#song-results');
   const feedback = element<HTMLElement>(root, '#music-feedback');
-  const manual = element<HTMLButtonElement>(root, '#song-manual');
   const state = element<HTMLElement>(root, '#music-state');
   const localKey = 'wheesht-party-song:' + endpoint;
+  name.value = useStorage<string>('sessionStorage', localKey + ':name') ?? initialName;
   let tracks: Track[] = [];
-  let selection: Track | undefined;
+  let songs: Song[] = [];
   let available = false;
-  let busy = false;
+  let busyTrack: string | undefined;
   let previous = '';
   let revision = 0;
+
+  function showTrackButtons() {
+    for (const control of results.querySelectorAll<HTMLButtonElement>('[data-track]')) {
+      const track = tracks[Number(control.dataset.track)];
+      if (!track) continue;
+      const entry = songs.find(song => song.trackId === track.id);
+      control.disabled = !available || Boolean(busyTrack) || Boolean(entry && entry.state !== 'declined');
+      control.textContent = busyTrack === track.id ? 'Adding…'
+        : entry?.state === 'queued' ? 'Added'
+        : entry && entry.state !== 'declined' ? 'Requested'
+        : 'Add to queue';
+      control.setAttribute('aria-label', `${control.textContent} · ${track.name} by ${track.artists}`);
+    }
+  }
 
   async function refresh() {
     const call = ++revision;
     try {
       const data = await api<GuestMusic>(endpoint);
       if (call !== revision) return;
-      const remaining = Math.max(0, 3 - data.songs.length);
-      available = data.accepting && remaining > 0;
-      searchForm.hidden = !available || !data.search;
-      results.hidden = searchForm.hidden;
-      manual.hidden = !available;
+      songs = data.songs;
+      const remaining = Math.max(0, 3 - songs.length);
+      available = data.accepting && data.search && remaining > 0;
+      searchForm.hidden = results.hidden = !available;
       state.hidden = false;
-      state.textContent = !remaining ? 'All 3 requests sent' : data.accepting
-        ? `${remaining} ${remaining === 1 ? 'request' : 'requests'} left` : 'Requests paused';
-      if (!available && dialog.open && !busy) dialog.close();
-      const key = JSON.stringify(data.songs);
+      state.textContent = !remaining ? 'All 3 requests used' : !data.accepting
+        ? 'Queue paused' : !data.search ? 'Spotify offline'
+        : `${remaining} ${remaining === 1 ? 'add' : 'adds'} left`;
+      const key = JSON.stringify(songs);
       if (key !== previous) {
         previous = key;
-        element<HTMLElement>(root, '#your-songs').hidden = data.songs.length === 0;
-        element(root, '#song-history').innerHTML = data.songs.map(song => songCard(song)).join('');
+        element<HTMLElement>(root, '#your-songs').hidden = songs.length === 0;
+        element(root, '#song-history').innerHTML = songs.map(song => songCard(song)).join('');
       }
-      if (feedback.classList.contains('error')) setFeedback(feedback, '');
+      showTrackButtons();
     } catch (error) {
       if (call === revision) setFeedback(feedback, message(error), true);
     }
@@ -112,86 +104,67 @@ export function guestMusic(root: HTMLElement, endpoint: string) {
     const status = element<HTMLElement>(searchForm, '.feedback');
     const query = String(new FormData(searchForm).get('query')).trim();
     if (query.length < 2 || control.disabled || !available) return;
+    if (!name.value.trim()) {
+      setFeedback(status, 'Enter the name you want to show on the TV.', true);
+      name.focus();
+      return;
+    }
     setBusy(control, true);
     setFeedback(status, 'Searching Spotify…');
+    setFeedback(feedback, '');
     results.replaceChildren();
     try {
       const found = await api<{ tracks: Track[] }>(endpoint + '/search?q=' + encodeURIComponent(query));
       tracks = [...new Map(found.tracks.map(track => [track.id, track])).values()];
       results.innerHTML = tracks.map((track, index) => `<article class="song-result">
-        <button type="button" class="song-pick" data-track="${index}" aria-label="Choose ${escape(track.name)} by ${escape(track.artists)}, ${escape(track.album)}">
-          <span class="song-name">${escape(track.name)}${track.explicit ? ' <span class="pill">Explicit</span>' : ''}</span>
-          <span class="small">${escape(track.artists)} · ${escape(track.album)}</span>
-        </button>
-        <a class="btn quiet" href="${trackUrl(track.id)}" target="_blank" rel="noopener" aria-label="Open ${escape(track.name)} on Spotify">Open</a>
+        <div class="song-result-info">
+          <a class="song-name" href="${trackUrl(track.id)}" target="_blank" rel="noopener">${escape(track.name)}</a>
+          <p class="small">${escape(track.artists)} · ${escape(track.album)}${track.explicit ? ' · Explicit' : ''}</p>
+        </div>
+        <button type="button" class="btn primary" data-track="${index}">Add to queue</button>
       </article>`).join('');
-      if (!results.hidden) {
-        setFeedback(status, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'match' : 'matches'}` : 'No tracks found. Try another title or artist.');
-        if (tracks.length && searchForm.contains(document.activeElement)) {
-          results.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
-        }
+      showTrackButtons();
+      setFeedback(status, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'match' : 'matches'}` : 'No tracks found. Try another song or artist.');
+      if (tracks.length && searchForm.contains(document.activeElement)) {
+        results.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
       }
     } catch (error) { setFeedback(status, message(error), true); }
     finally { setBusy(control, false); }
   });
 
-  function choose(track?: Track) {
-    if (!available || busy) return;
-    selection = track;
-    const details = element<HTMLElement>(form, '#song-confirmation');
-    const fields = element<HTMLElement>(form, '#song-manual-fields');
-    details.hidden = !track;
-    fields.hidden = Boolean(track);
-    title.disabled = link.disabled = Boolean(track);
-    if (track) details.innerHTML = `<strong>${escape(track.name)}</strong>
-      <p class="small">${escape(track.artists)} · ${escape(track.album)}</p>${trackLink(track.id)}`;
-    name.value = useStorage<string>('sessionStorage', localKey + ':name') ?? name.value;
-    setFeedback(element(form, '.feedback'), '');
-    dialog.showModal();
-    if (track && name.value) element<HTMLButtonElement>(form, 'button[type=submit]').focus();
-    else (track ? name : title).focus();
-  }
-
-  results.addEventListener('click', event => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-track]');
-    const track = button && tracks[Number(button.dataset.track)];
-    if (track) choose(track);
-  });
-  manual.addEventListener('click', () => choose());
-  element(form, '[data-close]').addEventListener('click', () => { if (!busy) dialog.close(); });
-  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (busy || !available) return;
-    const control = element<HTMLButtonElement>(form, 'button[type=submit]');
-    const status = element<HTMLElement>(form, '.feedback');
-    const payload = {
-      label: name.value.trim(),
-      title: selection ? (selection.name + ' · ' + selection.artists).slice(0, 160) : title.value.trim(),
-      link: selection ? trackUrl(selection.id) : link.value.trim(),
-    };
+  results.addEventListener('click', async event => {
+    const control = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-track]');
+    if (!control || control.disabled || !available || busyTrack) return;
+    const track = tracks[Number(control.dataset.track)];
+    if (!track) return;
+    const label = name.value.trim();
+    if (!label) {
+      setFeedback(feedback, 'Enter the name you want to show on the TV.', true);
+      name.focus();
+      return;
+    }
+    const payload = { label, title: (track.name + ' · ' + track.artists).slice(0, 160), link: trackUrl(track.id) };
     const intent = JSON.stringify(payload);
-    const cached = useStorage<{ intent: string; key: string }>('sessionStorage', localKey);
+    const intentKey = `${localKey}:add:${track.id}`;
+    const cached = useStorage<{ intent: string; key: string }>('sessionStorage', intentKey);
     const key = cached?.intent === intent ? cached.key : crypto.randomUUID();
-    useStorage('sessionStorage', localKey, { intent, key });
-    busy = true;
-    setBusy(control, true);
-    setFeedback(status, '');
+    useStorage('sessionStorage', intentKey, { intent, key });
+    useStorage('sessionStorage', localKey + ':name', label);
+    busyTrack = track.id;
+    showTrackButtons();
+    setFeedback(feedback, '');
     try {
-      await api<Song>(endpoint, 'POST', { ...payload, key });
-      useStorage('sessionStorage', localKey + ':name', payload.label);
-      useStorage('sessionStorage', localKey, null);
-      title.value = link.value = '';
-      dialog.close();
-      setFeedback(feedback, 'Sent to the host. You can track your request below.');
-      feedback.focus();
-      await refresh();
-    } catch (error) { setFeedback(status, message(error), true); }
+      const song = await api<Song>(endpoint + '/queue', 'POST', { ...payload, key });
+      if (song.state === 'queued') {
+        setFeedback(feedback, `${track.name} is in the party queue.`);
+        useStorage('sessionStorage', intentKey, null);
+      } else if (song.state === 'sending') setFeedback(feedback, 'Sending to Spotify…');
+      else if (song.state === 'uncertain') setFeedback(feedback, 'Spotify hasn’t confirmed the add. Check with the host.', true);
+    } catch (error) { setFeedback(feedback, message(error), true); }
     finally {
-      busy = false;
-      setBusy(control, false);
-      if (!available && dialog.open) dialog.close();
+      busyTrack = undefined;
+      await refresh();
+      showTrackButtons();
     }
   });
   return refresh;
@@ -202,8 +175,9 @@ export function hostMusic(root: HTMLElement, endpoint: string) {
     <h2>Music requests</h2>
     <p class="feedback" role="status"></p>
     <section class="panel stack">
-      <div class="split"><h3>Guest requests</h3><span class="pill" id="requests-state"></span></div>
-      <button class="btn" type="button" data-music="availability">Open requests</button>
+      <div class="split"><h3>Guest song queue</h3><span class="pill" id="requests-state"></span></div>
+      <p class="small">Guests can add tracks directly to the active Spotify device while this is open.</p>
+      <button class="btn" type="button" data-music="availability">Open guest queue</button>
     </section>
     <section class="panel stack">
       <div class="split"><h3>Playback device</h3>${logo}</div>
@@ -261,7 +235,7 @@ export function hostMusic(root: HTMLElement, endpoint: string) {
       const update = await api<HostMusic>(endpoint);
       if (call !== revision || !root.isConnected) return;
       data = update;
-      availability.textContent = data.accepting ? 'Pause requests' : 'Open requests';
+      availability.textContent = data.accepting ? 'Pause guest queue' : 'Open guest queue';
       availability.disabled = busy || data.closed;
       element(root, '#requests-state').textContent = data.closed ? 'Party ended' : data.accepting ? 'Open' : 'Paused';
       connect.hidden = !data.configured || data.connected;

@@ -33,6 +33,7 @@ describe('display settings', () => {
     expect(result.photos).toEqual(defaults.photos);
     expect(result.accent).toBe(defaults.accent);
     expect(result.showQr).toBe(false);
+    expect(result.spotifyDisplay).toBe('5');
   });
   it('applies only recognised query overrides', () => {
     const query = new URLSearchParams('menu=off&snow=off&snowStyle=crystal&photoMinutes=1&accent=%23a9d3c4&button=off');

@@ -191,7 +191,7 @@ async def _queue_count(token: str, uri: str) -> int:
     )
 
 
-async def queue_track(token: str, track_id: str, device_id: str) -> None:
+async def queue_track(token: str, track_id: str, device_id: str, *, reject_existing: bool = False) -> None:
     uri = f"spotify:track:{track_id}"
     baseline = None
     try:
@@ -200,6 +200,8 @@ async def queue_track(token: str, track_id: str, device_id: str) -> None:
     except (HTTPException, TimeoutError, KeyError, TypeError):
         # Spotify can still accept the write even when its queue snapshot is unavailable.
         pass
+    if reject_existing and baseline:
+        raise HTTPException(409, "This track is already playing or in the queue.")
 
     try:
         await _call(token, "/me/player/queue", {"uri": uri, "device_id": device_id}, queue=True)

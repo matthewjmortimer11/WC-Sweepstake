@@ -32,7 +32,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       <nav class="guest-nav" aria-label="Party">
         <a class="btn" href="#drinks">Drinks menu</a>
         <a class="btn" href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span></a>
-        ${data.music ? '<a class="btn" href="#songs">Request a song</a>' : ''}
+        ${data.music ? '<a class="btn" href="#songs">Add a song</a>' : ''}
       </nav>
       <p class="feedback" id="guest-feedback" role="status"></p>
       <section id="drinks" class="section" aria-labelledby="drinks-title">
@@ -59,7 +59,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   const feedback = element<HTMLElement>(app, '#guest-feedback');
   const cartButton = element<HTMLButtonElement>(app, '#view-cart');
   const availability = element<HTMLElement>(app, '#guest-availability');
-  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music') : undefined;
+  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music', data.orders[0]?.label) : undefined;
   function showGuestView() {
     if (!music) return;
     const active = location.hash === '#songs';

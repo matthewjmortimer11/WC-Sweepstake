@@ -26,6 +26,7 @@ export type Settings = {
   accent: string;
   showDrinksButton: boolean;
   showQr: boolean;
+  spotifyDisplay: 'off' | 'current' | '2' | '3' | '5';
   maxPerOrder: number;
   maxPerGuest: number;
   maxActiveOrders: number;

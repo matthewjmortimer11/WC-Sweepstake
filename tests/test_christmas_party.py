@@ -336,3 +336,59 @@ async def test_tv_music_attributes_only_unambiguous_active_requests(client, monk
         music._display_cache.clear()
         second = (await tv.get(path)).raise_for_status().json()
         assert "requestedBy" not in second["upcoming"][0]
+
+
+@pytest.mark.asyncio
+async def test_guest_can_add_a_track_directly_and_retry_only_known_failures(client, monkeypatch):
+    from time import time
+
+    from party import spotify
+    from party.models import PartyMusic
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_MUSIC_ENABLED", "1")
+    monkeypatch.setenv("PARTY_SPOTIFY_CLIENT_ID", "test-client")
+    monkeypatch.setenv("PARTY_SPOTIFY_CLIENT_SECRET", "test-secret")
+    token = {"access": "test-access", "refresh": "test-refresh", "event": "christmas", "expires": time() + 3600}
+    async with AsyncSessionLocal.begin() as db:
+        db.add(PartyMusic(event_id="christmas", accepting=True, credentials=spotify.seal("tokens", token)))
+
+    active = False
+    writes = []
+
+    async def devices(access):
+        assert access == "test-access"
+        return [{"id": "iphone", "name": "iPhone", "active": True}] if active else []
+
+    async def queue(access, track, device, *, reject_existing=False):
+        assert access == "test-access"
+        assert reject_existing
+        writes.append((track, device))
+
+    monkeypatch.setattr(spotify, "devices", devices)
+    monkeypatch.setattr(spotify, "queue_track", queue)
+    guest_path = "/christmas/api/guest/guest-link/music"
+    host_path = "/christmas/api/host/christmas/music"
+    track = "0HeqygXM6Ge1ZnV1JOGwVg"
+    draft = {"key": str(uuid4()), "label": "Holly", "title": "Test song", "link": "spotify:track:" + track}
+
+    async with browser() as host, browser() as guest, browser() as other:
+        await sign_in(host)
+        assert (await guest.post(guest_path + "/queue", json=draft)).status_code == 401
+        await join(guest)
+        await join(other)
+        assert (await guest.post(guest_path + "/queue", json=draft)).status_code == 409
+        assert (await guest.get(guest_path)).json()["songs"] == []
+        active = True
+        results = await asyncio.gather(*(guest.post(guest_path + "/queue", json=draft) for _ in range(2)))
+        assert all(result.status_code == 201 for result in results)
+        assert writes == [(track, "iphone")]
+        assert len({result.json()["id"] for result in results}) == 1
+        assert (await guest.get(guest_path)).json()["songs"][0]["state"] == "queued"
+        assert (await host.get(host_path)).json()["songs"][0]["label"] == "Holly"
+        assert (await other.post(guest_path + "/queue", json={**draft, "key": str(uuid4())})).status_code == 409
+        assert (await host.put(host_path, json={"accepting": False})).is_success
+        assert (await other.post(guest_path + "/queue", json={
+            **draft, "key": str(uuid4()), "link": "spotify:track:4iV5W9uYEdYUVa79Axb7Rh",
+        })).status_code == 409
+        assert writes == [(track, "iphone")]

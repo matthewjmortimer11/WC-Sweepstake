@@ -6,6 +6,8 @@ import config from '../public/config.json';
 export const defaults: Settings = config as Settings;
 const styles = ['gentle', 'flurry', 'bokeh', 'crystal'] as const;
 const modes = ['schedule', 'always', 'off'] as const;
+const spotifyModes = { off: 'Hidden', current: 'Current song only', '2': 'Current song + 2', '3': 'Current song + 3', '5': 'Current song + 5' } as const;
+const spotifyValues = ['off', 'current', '2', '3', '5'] as const;
 
 function enumValue<T extends string>(candidate: unknown, values: readonly T[], baseline: T) {
   return values.includes(candidate as T) ? candidate as T : baseline;
@@ -40,6 +42,7 @@ export function validateSettings(candidate: unknown): Settings {
     accent: typeof source.accent === 'string' && /^#[0-9a-f]{6}$/i.test(source.accent) ? source.accent : defaults.accent,
     showDrinksButton: boolean(source.showDrinksButton, defaults.showDrinksButton),
     showQr: boolean(source.showQr, defaults.showQr),
+    spotifyDisplay: enumValue(source.spotifyDisplay, spotifyValues, defaults.spotifyDisplay),
     maxPerOrder: integer(source.maxPerOrder, 1, 8, 1, defaults.maxPerOrder),
     maxPerGuest: integer(source.maxPerGuest, 1, 4, 1, defaults.maxPerGuest),
     maxActiveOrders: integer(source.maxActiveOrders, 1, 60, 1, defaults.maxActiveOrders),
@@ -93,6 +96,10 @@ export function createSettingsForm(
           <label>Every · minutes ${number('every', settings.menu.everyMinutes, 5, 120, 5)}</label>
           <label>Open for · minutes ${number('duration', settings.menu.openForMinutes, .5, 10, .5)}</label></div>
           <p class="small" id="next-menu"></p>
+        </fieldset>
+        <fieldset class="stack"><legend>Spotify on TV</legend>
+          <label>Top-left panel <select name="spotifyDisplay">${spotifyValues.map(value =>
+            `<option value="${value}" ${value === settings.spotifyDisplay ? 'selected' : ''}>${spotifyModes[value]}</option>`).join('')}</select></label>
         </fieldset>
         <fieldset class="stack"><legend>Snow and photos</legend>
           <label class="check"><input type="checkbox" name="snow" ${checked(settings.snow.enabled)}>Show snow</label>
@@ -167,6 +174,7 @@ export function createSettingsForm(
         snow: { enabled: values.has('snow'), style: enumValue(values.get('style'), styles, defaults.snow.style), density: n('density') },
         photos: { everyMinutes: n('photos') }, accent: String(values.get('accent')),
         showQr: values.has('qr'), showDrinksButton: false,
+        spotifyDisplay: enumValue(values.get('spotifyDisplay'), spotifyValues, defaults.spotifyDisplay),
         maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),
       };
       const button = element<HTMLButtonElement>(form, 'button[type=submit]');

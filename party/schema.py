@@ -93,6 +93,7 @@ class DisplaySettings(Payload):
     accent: str = Field(default="#e7c27d", pattern=r"^#[0-9a-fA-F]{6}$")
     showDrinksButton: bool = True
     showQr: bool = True
+    spotifyDisplay: Literal["off", "current", "2", "3", "5"] = "5"
     maxPerOrder: int = Field(default=3, ge=1, le=8)
     maxPerGuest: int = Field(default=1, ge=1, le=4)
     maxActiveOrders: int = Field(default=10, ge=1, le=60)

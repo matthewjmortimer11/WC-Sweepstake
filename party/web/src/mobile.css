@@ -193,16 +193,12 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .guest-nav .btn[aria-current="page"] { background: #e7c27d20; color: #ffe2ab; border-color: #e7c27d70; }
 #song-search .primary { min-height: 3rem; }
 #song-results:empty { display: none; }
-#song-manual { justify-self: start; }
-.song-result { display: flex; align-items: center; min-width: 0; padding: .3rem .65rem .3rem 0;
+.song-result { display: flex; align-items: center; gap: .65rem; min-width: 0; padding: .65rem .75rem;
   border: 1px solid var(--line); border-radius: .85rem; background: var(--surface); }
-.song-pick { display: grid; flex: 1; min-width: 0; gap: .3rem; padding: .55rem .85rem;
-  min-height: 3.25rem; text-align: start; border: 0; background: transparent; color: var(--ink); }
-.song-pick:hover .song-name { color: var(--accent); }
-.song-name { display: block; font: 400 1.65rem/1.1 var(--serif); overflow-wrap: anywhere; }
-.song-name .pill { font-family: var(--sans); vertical-align: middle; }
-#song-confirmation { gap: .35rem; }
-#song-confirmation strong { font: 400 2rem/1.1 var(--serif); overflow-wrap: anywhere; }
+.song-result-info { flex: 1; min-width: 0; display: grid; gap: .3rem; overflow-wrap: anywhere; }
+.song-result .primary { flex: none; padding-inline: .75rem; font-size: .8rem; }
+.song-name { color: var(--ink); font: 400 1.65rem/1.1 var(--serif); text-decoration: none; }
+.song-name:hover { text-decoration: underline; }
 #your-songs { border-top: 1px solid var(--line); padding-top: 1.35rem; }
 .spotify-logo { display: block; width: 82px; height: auto; }
 .spotify-link { width: fit-content; display: inline-flex; align-items: center; gap: .65rem; min-height: 2.8rem; font-size: .8rem; }
