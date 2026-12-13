@@ -30,7 +30,8 @@ export type GamePoll = {
   choice: string | null;
   options: { id: string; name: string; hasRules: boolean; votes: number | null }[];
 };
-export type RulesCard = { title: string; lines: string[] };
+export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 'switch' | 'rummy';
+export type RulesCard = { title: string; lines: string[]; illustration?: RulesIllustration };
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
 export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null };
 export type ScreenWidgets = { clock: boolean; title: boolean; countdown: boolean; captions: boolean; orders: boolean };

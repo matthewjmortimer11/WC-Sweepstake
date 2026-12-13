@@ -292,10 +292,10 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .feature-layout .tv-timer span, .feature-layout .tv-last-orders span { overflow-wrap: anywhere; }
 .feature-layout .hero { min-width: 0; gap: .65rem; }
 .feature-layout .hero .title { font-size: clamp(2.4rem, 7.6vw, 10rem); overflow-wrap: anywhere; }
-.feature-layout .tv-rules:has(li:nth-child(8)) { padding: clamp(.85rem, 1.7vw, 1.8rem); }
-.feature-layout .tv-rules:has(li:nth-child(8)) h2 { font-size: clamp(2rem, 3vw, 3.55rem); margin-bottom: .65rem; }
-.feature-layout .tv-rules:has(li:nth-child(8)) ul { gap: .22rem; }
-.feature-layout .tv-rules:has(li:nth-child(8)) li { font-size: clamp(.95rem, 1.1vw, 1.32rem); line-height: 1.24; }
+.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) { padding: clamp(.85rem, 1.7vw, 1.8rem); }
+.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) h2 { font-size: clamp(2rem, 3vw, 3.55rem); margin-bottom: .65rem; }
+.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) ul { gap: .22rem; }
+.feature-layout .tv-rules:not(.illustrated):has(li:nth-child(8)) li { font-size: clamp(.95rem, 1.1vw, 1.32rem); line-height: 1.24; }
 .feature-layout .hero .countdown { gap: .5rem; font-size: .72rem; }
 .feature-layout .hero .rule { flex: 0 0 1.2rem; }
 .feature-layout .hero .now { display: block; min-width: 0; }
@@ -336,4 +336,50 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   .feature-layout .tv-side-head { justify-content: flex-start; }
   .feature-layout .tv-side-foot { align-items: center; margin-top: 0; }
   .feature-layout .display-qr img { width: 5.2rem; height: 5.2rem; }
+}
+
+#tv-rules.illustrated {
+  padding: clamp(.8rem, 1.5vw, 1.65rem);
+  background: #f6ecd8; color: #24271f; border: 1px solid #e7c27d;
+  border-top: .38rem solid #315141;
+}
+.illustrated .rules-heading {
+  display: flex; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: .55rem;
+}
+.illustrated .rules-heading h2 {
+  font-size: clamp(2.25rem, 4vw, 4.2rem); margin: 0; color: #254739; overflow-wrap: anywhere;
+}
+.illustrated .rules-lines {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem 1rem;
+  margin: 0; padding: 0; list-style: none;
+}
+.illustrated .rules-lines li {
+  display: grid; align-content: start; gap: .14rem;
+  padding: .35rem 0; border-top-color: #b99d705c;
+  font-size: clamp(1rem, 1.23vw, 1.5rem); line-height: 1.18;
+}
+.illustrated .rules-lines strong {
+  color: #762e32; font-size: .82em; letter-spacing: .045em;
+}
+/* Coup has five roles plus turn and challenge reminders. Keep their labels inline. */
+.illustrated:has(.rules-art-coup) .rules-lines li { display: block; }
+.illustrated:has(.rules-art-coup) .rules-lines strong { margin-right: .4em; }
+.illustrated.poker-ranks ol { counter-reset: rank; }
+.illustrated.poker-ranks ol li { display: flex; align-items: baseline; gap: .6rem; counter-increment: rank; border-top-style: solid; border-top-width: 1px; }
+.illustrated.poker-ranks ol li::before { content: counter(rank); color: #762e32; font-variant-numeric: tabular-nums; }
+.rules-art { display: flex; justify-content: end; gap: .7rem; flex: 0 1 auto; min-width: 0; }
+.rules-art figure { margin: 0; text-align: center; }
+.rules-art figure div { display: flex; justify-content: center; gap: .13rem; }
+.rules-art img { display: block; width: auto; height: clamp(2.1rem, 4vw, 4.8rem); border-radius: .2rem; }
+.rules-art-coup img { height: clamp(3.65rem, 5.8vw, 6.1rem); transform: rotate(5deg); box-shadow: 0 .16rem .3rem #34281233; }
+.rules-art-poker img { height: clamp(3rem, 5.4vw, 6rem); }
+.rules-art figcaption { margin-top: .25rem; color: #4e4435; font-size: .77rem; line-height: 1.15; font-weight: 600; }
+.rules-art-shithead { gap: .65rem; }
+.rules-art-shithead img { height: clamp(1.8rem, 2.6vw, 3.2rem); }
+.rules-card-pair { display: grid; padding-right: .24rem; }
+.rules-card-pair img { grid-area: 1 / 1; }
+.rules-card-pair img + img { position: relative; top: .18rem; left: .22rem; }
+@media (max-width: 950px) {
+  .illustrated .rules-heading { flex-wrap: wrap; }
+  .rules-art { justify-content: start; }
 }

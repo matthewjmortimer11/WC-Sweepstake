@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/host/{event_id}/screen")
 
 class RulesCard(Payload):
     title: Short
+    illustration: Literal["poker", "coup", "deduction", "shithead", "switch", "rummy"] | None = None
     lines: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=220)]] = Field(
         min_length=1, max_length=10,
     )
@@ -55,7 +56,7 @@ async def screen_event(db, request: Request, event_id: str):
 async def set_rules(event_id: str, body: RulesUpdate, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
-        event.screen = {**screen_view(event), "rules": body.card.model_dump() if body.card else None}
+        event.screen = {**screen_view(event), "rules": body.card.model_dump(exclude_none=True) if body.card else None}
         return event.screen
 
 

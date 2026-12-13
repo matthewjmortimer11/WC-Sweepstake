@@ -1,5 +1,5 @@
 import { api, element, escape, message, setBusy, setFeedback } from './common';
-import { ruleCards } from './rules-cards';
+import { ruleCards, ruleSources } from './rules-cards';
 import type { ScreenState } from './types';
 
 import { secondsLeft, timerText } from './timer';
@@ -12,6 +12,7 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
         <label>Rules card <select name="preset"><option value="">Custom card</option>
           ${Object.entries(ruleCards).map(([key, card]) => `<option value="${key}">${escape(card.title)}</option>`).join('')}
         </select></label>
+        <a data-rules-source target="_blank" rel="noopener" hidden>Read the full rules ↗</a>
         <label>Title <input name="title" maxlength="80" required placeholder="Game rules"></label>
         <label>Rules <textarea name="lines" rows="5" maxlength="2209" required placeholder="One rule per line"></textarea></label>
         <div class="flow"><button class="btn primary" type="submit">Show on TV</button><button class="btn quiet" type="button" data-clear-rules>Hide rules</button></div>
@@ -47,6 +48,13 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
   const title = element<HTMLInputElement>(rulesForm, '[name=title]');
   const lines = element<HTMLTextAreaElement>(rulesForm, '[name=lines]');
   const preset = element<HTMLSelectElement>(rulesForm, 'select');
+  const rulesSource = element<HTMLAnchorElement>(rulesForm, '[data-rules-source]');
+  function showRulesSource() {
+    const illustration = ruleCards[preset.value]?.illustration;
+    const url = illustration && ruleSources[illustration];
+    rulesSource.hidden = !url;
+    if (url) rulesSource.href = url;
+  }
   let busy = false;
   let initial = true;
   let current: ScreenState = { rules: null, timer: null };
@@ -60,6 +68,9 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
     if (initial && state.rules) {
       title.value = state.rules.title;
       lines.value = state.rules.lines.join('\n');
+      preset.value = Object.keys(ruleCards).find(key => ruleCards[key].title === state.rules?.title
+        && ruleCards[key].illustration === state.rules?.illustration) ?? '';
+      showRulesSource();
     }
     initial = false;
     const remaining = state.timer ? secondsLeft(state.timer, Date.now() + timerOffset) : 0;
@@ -77,6 +88,7 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
   preset.addEventListener('change', () => {
     const card = ruleCards[preset.value];
     if (card) { title.value = card.title; lines.value = card.lines.join('\n'); }
+    showRulesSource();
   });
 
   async function send(path: string, method: string, button: HTMLButtonElement, body?: unknown) {
@@ -99,7 +111,7 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
       setFeedback(feedback, 'Use 1–10 lines with up to 220 characters each.', true);
       return;
     }
-    void send('/rules', 'PUT', element(rulesForm, 'button[type=submit]'), { card: { title: title.value, lines: rows } });
+    void send('/rules', 'PUT', element(rulesForm, 'button[type=submit]'), { card: { title: title.value, lines: rows, illustration: ruleCards[preset.value]?.illustration } });
   });
   clearRules.addEventListener('click', () => void send('/rules', 'PUT', clearRules, { card: null }));
   timerForm.addEventListener('click', event => {

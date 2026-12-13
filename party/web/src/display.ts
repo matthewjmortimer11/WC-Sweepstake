@@ -6,6 +6,7 @@ import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
 import { displayPollMarkup } from './game-poll';
 import { photos } from './photos';
+import { rulesIllustration } from './rules-illustrations';
 import { createSnow } from './snow';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
@@ -295,9 +296,20 @@ function renderRules(show: boolean) {
   const key = JSON.stringify(screen.rules);
   if (key !== rulesKey) {
     rulesKey = key;
-    rulesPanel.innerHTML = screen.rules ? `<p class="kicker">At the table</p>
-      <h2 id="tv-rules-title">${escape(screen.rules.title)}</h2>
-      <ul>${screen.rules.lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '';
+    const card = screen.rules;
+    const illustrated = Boolean(card?.illustration);
+    const pokerRanks = card?.illustration === 'poker' && card.title === 'Poker hands';
+    const list = pokerRanks ? 'ol' : 'ul';
+    rulesPanel.classList.toggle('illustrated', illustrated);
+    rulesPanel.classList.toggle('poker-ranks', pokerRanks);
+    rulesPanel.innerHTML = card ? `<header class="rules-heading">
+      <h2 id="tv-rules-title">${escape(card.title)}</h2>${card.illustration ? rulesIllustration(card.illustration) : ''}
+      </header>
+      <${list} class="rules-lines">${card.lines.map(line => {
+        const separator = illustrated ? line.indexOf(' · ') : -1;
+        return separator < 0 ? `<li>${escape(line)}</li>`
+          : `<li><strong>${escape(line.slice(0, separator))}</strong><span>${escape(line.slice(separator + 3))}</span></li>`;
+      }).join('')}</${list}>` : '';
   }
   rulesPanel.hidden = !show;
 }

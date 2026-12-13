@@ -88,7 +88,9 @@ async def open_poll(event_id: str, body: PollStart, request: Request):
         if event.game_poll:
             raise HTTPException(409, "Dismiss the current vote before starting another.")
         event.game_poll = {
-            "id": str(uuid4()), "options": [game.model_dump() for game in body.options],
+            "id": str(uuid4()), "options": [{"id": game.id, "name": game.name,
+                         "rules": game.rules.model_dump(exclude_none=True) if game.rules else None}
+                        for game in body.options],
             "status": "open", "winner": None, "onScreen": True,
         }
         return await poll_view(db, event)

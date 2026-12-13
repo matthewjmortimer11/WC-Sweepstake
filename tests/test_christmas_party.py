@@ -421,6 +421,11 @@ async def test_screen_controls_require_host_and_survive_display_reconnect(client
         assert restarted["remaining"] == 90
         screenshot = (await tv.get(display)).json()
         assert screenshot["screen"] == {"rules": card, "timer": restarted}
+        illustrated = {**card, "illustration": "coup"}
+        assert (await host.put(screen + "/rules", json={"card": illustrated})).status_code == 200
+        assert (await tv.get(display)).json()["screen"]["rules"] == illustrated
+        invalid = {**card, "illustration": "unknown"}
+        assert (await host.put(screen + "/rules", json={"card": invalid})).status_code == 422
         host_snapshot = (await host.get(host_path)).json()
         settings = host_snapshot["settings"]
         settings["widgets"]["clock"] = False
