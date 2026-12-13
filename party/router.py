@@ -25,6 +25,7 @@ from party.social import google_client_id, router as social_router
 from party.stats import menu_with_alcohols, order_stats
 from party.stock import effective_menu, ingredients_for, initialize_stock, recipe_revision, recipes_for, unavailable_stock
 from party.music import can_request, music_enabled, router as music_router
+from party.polls import clear_poll, poll_view, router as poll_router
 from party.screen import router as screen_router, screen_view
 from party.schema import (
     DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
@@ -165,6 +166,7 @@ async def guest_view(public_id: str, request: Request):
             "signIn": bool(google_client_id()) and event.state != "closed",
             "profile": {"id": profile.id, "name": profile.name} if profile else None,
             "screen": screen_view(event),
+            "poll": await poll_view(db, event, guest.vote_key if guest else None),
         }
 
 
@@ -248,7 +250,7 @@ async def host_view(event_id: str, request: Request):
         unavailable = unavailable_stock(event)
         return {
             "name": event.name, **ordering_snapshot(event), "guestUrl": guest_url(request, event), "screen": screen_view(event),
-            "messagesEnabled": event.messages_enabled,
+            "messagesEnabled": event.messages_enabled, "poll": await poll_view(db, event),
             **stock, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, stock["menu"], unavailable)} for order in [*active, *history]],
@@ -431,6 +433,7 @@ async def host_state(event_id: str, change: EventState, request: Request):
         if event.state == "closed":
             event.open_until = None
             event.screen = None
+            await clear_poll(db, event)
         return {"state": event.state}
 
 
@@ -584,7 +587,7 @@ async def display_view(event_id: str, request: Request):
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
             "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "menuVersion": event.menu_version,
-            "notices": display_notices,
+            "notices": display_notices, "poll": await poll_view(db, event),
             "musicRequestsOpen": music_enabled() and can_request(event, await db.get(PartyMusic, event_id)),
         }
 
@@ -593,6 +596,7 @@ router.include_router(api)
 router.include_router(music_router)
 router.include_router(screen_router)
 router.include_router(social_router)
+router.include_router(poll_router)
 legacy_router.include_router(api)
 legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
 legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])

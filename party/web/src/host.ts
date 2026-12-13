@@ -5,6 +5,7 @@ import { MenuEditor } from './menu-editor';
 import { HostStats } from './host-stats';
 import { hostMusic } from './music';
 import { createSettingsForm, defaults } from './settings';
+import { hostGamePoll } from './game-poll';
 import { hostScreen } from './screen';
 import { lastOrdersClock, timerText } from './timer';
 import type { HostData, Order, State } from './types';
@@ -36,6 +37,7 @@ export async function host(app: HTMLElement, id: string) {
   let stats: HostStats | undefined;
   let refreshMusic: (() => Promise<void>) | undefined;
   let syncScreen: ReturnType<typeof hostScreen> | undefined;
+  let syncGamePoll: ReturnType<typeof hostGamePoll> | undefined;
   let refreshCount = 0;
   let serverOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
   let changingOrders = false;
@@ -164,6 +166,7 @@ export async function host(app: HTMLElement, id: string) {
     stats = undefined;
     refreshMusic = undefined;
     syncScreen = undefined;
+    syncGamePoll = undefined;
     if (tab === 'orders') {
       renderedKey = '';
       noticeKey = '';
@@ -193,8 +196,10 @@ export async function host(app: HTMLElement, id: string) {
         </section>
         <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
         <p class="small" id="menu-override" role="status"></p></div>
+        <section id="host-game-poll" class="panel stack"></section>
         <div id="tv-live" class="stack"></div>
         <details class="panel"><summary>TV appearance and widgets</summary><div id="tv-settings" class="section"></div></details>`;
+      syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();
       createSettingsForm(element(body, '#tv-settings'), data.settings, data.settingsVersion,
@@ -253,6 +258,7 @@ export async function host(app: HTMLElement, id: string) {
   }
 
   function updateDisplayStatus() {
+    syncGamePoll?.(data.poll ?? null, data.state === 'closed');
     syncScreen?.(data.screen, data.state === 'closed', data.serverNow);
     element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()

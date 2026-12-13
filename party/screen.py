@@ -32,6 +32,10 @@ class TimerStart(Payload):
     seconds: int = Field(ge=5, le=10_800)
 
 
+def new_timer(label: str, seconds: int, now: datetime) -> dict:
+    return {"label": label, "seconds": seconds, "remaining": seconds, "endsAt": (now + timedelta(seconds=seconds)).isoformat()}
+
+
 def screen_view(event: PartyEvent) -> dict:
     state = event.screen or {}
     return {"rules": state.get("rules"), "timer": state.get("timer")}
@@ -59,7 +63,7 @@ async def set_rules(event_id: str, body: RulesUpdate, request: Request):
 async def start_timer(event_id: str, body: TimerStart, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
-        timer = {**body.model_dump(), "remaining": body.seconds, "endsAt": (utcnow() + timedelta(seconds=body.seconds)).isoformat()}
+        timer = new_timer(body.label, body.seconds, utcnow())
         event.screen = {**screen_view(event), "timer": timer}
         return event.screen
 

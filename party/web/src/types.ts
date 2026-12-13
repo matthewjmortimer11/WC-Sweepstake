@@ -20,6 +20,15 @@ export type Notice = {
   id: number; number: number; kind: 'ready' | 'new' | 'changed';
   created: string; delivered: boolean; acknowledged: boolean;
 };
+export type GamePoll = {
+  id: string;
+  status: 'open' | 'closed' | 'confirmed';
+  winner: string | null;
+  onScreen: boolean;
+  total: number;
+  choice: string | null;
+  options: { id: string; name: string; hasRules: boolean; votes: number | null }[];
+};
 export type RulesCard = { title: string; lines: string[] };
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
 export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null };
@@ -41,7 +50,7 @@ export type GuestData = OrderService & {
   name: string; menuVersion: number; menu: Drink[];
   orders: Order[]; maxPerOrder: number; joined: boolean; music: boolean;
   signIn: boolean; profile: { id: string; name: string } | null;
-  screen: ScreenState;
+  screen: ScreenState; poll: GamePoll | null;
 };
 export type StockMenu = {
   menu: Drink[]; recipeMenu: Drink[]; ingredients: Ingredient[];
@@ -55,5 +64,5 @@ export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 
 
 export type DisplayData = OrderService & {
   guestUrl: string; menu: Drink[]; menuVersion: number;
-  screen: ScreenState; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
+  screen: ScreenState; poll: GamePoll | null; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
 };

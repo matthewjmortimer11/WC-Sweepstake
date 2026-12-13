@@ -152,7 +152,9 @@ async def google_login(public_id: str, body: GoogleCredential, request: Request,
             for row in (PartyOrder, PartySong):
                 await db.execute(update(row).where(row.event_id == event.id, row.guest == guest.digest).values(guest=profile.id))
             await db.delete(guest)
-            issue_session(db, request, response, event, "guest").profile_id = profile.id
+            session = issue_session(db, request, response, event, "guest")
+            session.profile_id = profile.id
+            session.ballot_key = guest.vote_key
     except IntegrityError:
         raise HTTPException(409, "The party could not finish signing you in. Please try again.") from None
     return {"profile": public_profile(profile)}
@@ -167,7 +169,7 @@ async def google_logout(public_id: str, request: Request, response: Response):
         guest = await get_session(db, request, event, "guest")
         if guest.profile_id:
             await db.delete(guest)
-            issue_session(db, request, response, event, "guest")
+            issue_session(db, request, response, event, "guest").ballot_key = guest.vote_key
     return {"signedOut": True}
 
 

@@ -1,5 +1,6 @@
 import { api, ApiError, element, escape, message, poll, setFeedback, useStorage } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
+import { guestGamePoll } from './game-poll';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
@@ -51,6 +52,7 @@ export async function guest(app: HTMLElement, publicId: string) {
           </a>
           <a class="welcome-action" href="#menu"><strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
           ${data.music ? '<a class="welcome-action" href="#songs"><strong>Add a song</strong><span aria-hidden="true">→</span></a>' : ''}
+          <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden><strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
         </nav>
         <section class="welcome-other" aria-labelledby="guest-other-title">
           <h2 class="eyebrow" id="guest-other-title">Other</h2>
@@ -78,6 +80,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       </section>
       <section id="table" class="section stack" aria-labelledby="table-title" hidden>
         <h2 id="table-title" tabindex="-1">At the table</h2>
+        <section class="panel stack" id="guest-game-poll" aria-label="Game vote" hidden></section>
         <div id="guest-timer" class="guest-table-timer" hidden><span></span><strong></strong></div>
         <div id="guest-rules"></div>
         <p id="table-empty" class="muted">Check back when a game starts.</p>
@@ -201,6 +204,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   let tableTick = 0;
   const lastCall = () => lastOrdersClock(data, Date.now() + timerOffset);
   const tableTimer = element<HTMLElement>(app, '#guest-timer');
+  const showPoll = guestGamePoll(element(app, '#guest-game-poll'), endpoint, refresh);
   function drawTimer() {
     const timer = data.screen?.timer;
     tableTimer.hidden = !timer;
@@ -212,10 +216,13 @@ export async function guest(app: HTMLElement, publicId: string) {
   }
   function drawTable() {
     const rules = data.screen?.rules;
-    const hasContent = Boolean(rules || data.screen?.timer);
-    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent;
+    const voting = data.poll?.status === 'open';
+    const hasContent = Boolean(rules || data.screen?.timer || data.poll);
+    element<HTMLElement>(app, '#welcome-vote').hidden = !voting;
+    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
     if (view !== 'table') return;
+    showPoll(data.poll ?? null);
     const key = JSON.stringify(rules);
     if (tableKey !== key) {
       tableKey = key;

@@ -704,3 +704,80 @@ async def test_starter_links_apply_to_unchanged_recipes(client, monkeypatch):
         assert [drink["available"] for drink in result.json()["menu"]] == [False, True, True, True]
         result = await host.put(path + "/stock/ingredients/pink-gin", json={"available": False, "expected": True})
         assert [choice["available"] for choice in result.json()["menu"][2]["groups"][0]["choices"]] == [False, True]
+
+
+@pytest.mark.asyncio
+async def test_next_game_poll_reveals_results_on_close_and_preserves_ballots(client, monkeypatch):
+    from party import social
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_GOOGLE_CLIENT_ID", "test-google-client")
+
+    async def verify(credential, client_id):
+        return {"sub": "voting-guest", "nonce": credential}
+
+    monkeypatch.setattr(social, "verified_google", verify)
+    async with browser() as host, browser() as alice, browser() as bob, browser() as tv, browser() as outsider:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        await join(bob)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+        polls = host_path + "/game-poll"
+        await host.put(host_path + "/state", json={"state": "paused"})
+        rules = {"title": "Coup", "lines": ["The last player with hidden influence wins."]}
+        options = [{"id": "coup", "name": "Coup", "rules": rules}, {"id": "rummy", "name": "Rummy"},
+                   {"id": "custom", "name": "Charades"}]
+        assert (await bob.post(polls, json={"options": options})).status_code == 401
+        assert (await host.post(polls, json={"options": [options[0]]})).status_code == 422
+        opened = await host.post(polls, json={"options": options})
+        assert opened.status_code == 201, opened.text
+        poll_id = opened.json()["id"]
+        assert (await host.post(polls, json={"options": options})).status_code == 409
+        vote = f"{guest_path}/game-poll/{poll_id}/vote"
+        actions = f"{polls}/{poll_id}"
+        assert (await outsider.put(vote, json={"game": "coup"})).status_code == 401
+        assert (await alice.put(vote, json={"game": "switch"})).status_code == 422
+        assert (await alice.put(vote, json={"game": "rummy"})).json()["total"] == 1
+        assert (await alice.put(vote, json={"game": "coup"})).json()["total"] == 1
+        assert (await alice.put(vote, json={"game": "coup"})).json()["choice"] == "coup"
+        assert (await bob.put(vote, json={"game": "rummy"})).json()["total"] == 2
+
+        claim_nonce = (await alice.post(guest_path + "/account/challenge")).json()["nonce"]
+        assert (await alice.post(guest_path + "/account/login", json={"credential": claim_nonce})).status_code == 200
+        assert (await alice.get(guest_path)).json()["poll"]["choice"] == "coup"
+        assert (await alice.post(guest_path + "/account/logout")).status_code == 200
+        assert (await alice.put(vote, json={"game": "coup"})).json()["total"] == 2
+        public = (await tv.get(tv_path)).json()["poll"]
+        assert public["total"] == 2 and all(option["votes"] is None for option in public["options"])
+        assert public["choice"] is None and "voter" not in str(public)
+        assert (await bob.get(guest_path)).json()["poll"]["choice"] == "rummy"
+
+        assert (await host.put(actions + "/winner", json={"game": "coup"})).status_code == 409
+        final = await host.post(actions + "/close")
+        assert final.json()["status"] == "closed"
+        assert [game["votes"] for game in final.json()["options"]] == [1, 1, 0]
+        assert (await bob.put(vote, json={"game": "custom"})).status_code == 409
+        assert (await host.put(actions + "/winner", json={"game": "custom"})).status_code == 422
+        winner = await host.put(actions + "/winner", json={"game": "coup"})
+        assert winner.json()["winner"] == "coup"
+        assert (await host.put(actions + "/winner", json={"game": "rummy"})).status_code == 409
+        assert (await tv.get(tv_path)).json()["poll"]["winner"] == "coup"
+
+        assert (await host.post(actions + "/rules")).status_code == 200
+        tv_data = (await tv.get(tv_path)).json()
+        assert tv_data["screen"]["rules"] == rules and tv_data["poll"]["onScreen"] is False
+        assert (await host.put(host_path + "/screen/timer", json={"label": "Already running", "seconds": 60})).status_code == 200
+        assert (await host.post(actions + "/round", json={"seconds": 90})).status_code == 409
+        assert (await host.post(host_path + "/screen/timer/clear")).status_code == 200
+        assert (await host.post(actions + "/round", json={"seconds": 90})).status_code == 200
+        guest = (await alice.get(guest_path)).json()
+        assert guest["screen"]["timer"]["label"] == "Coup" and guest["screen"]["timer"]["seconds"] == 90
+        assert (await host.post(actions + "/dismiss")).status_code == 200
+        after = (await tv.get(tv_path)).json()
+        assert after["poll"] is None and after["screen"]["rules"] == rules
+        next_poll = await host.post(polls, json={"options": options[:2]})
+        assert next_poll.status_code == 201 and next_poll.json()["total"] == 0
+        assert (await alice.put(vote, json={"game": "rummy"})).status_code == 409

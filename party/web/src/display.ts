@@ -4,11 +4,12 @@ import './display.css';
 import spotifyLogo from './spotify-white.png';
 import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
+import { displayPollMarkup } from './game-poll';
 import { photos } from './photos';
 import { createSnow } from './snow';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
-import type { DisplayData, DisplayNotice, Drink, OrderService, ScreenState, Settings } from './types';
+import type { DisplayData, DisplayNotice, Drink, GamePoll, OrderService, ScreenState, Settings } from './types';
 
 const id = location.pathname.split('/')[3] || 'christmas';
 const endpoint = '/display/' + id;
@@ -23,6 +24,7 @@ const music = element<HTMLElement>(stage, '#display-music');
 const announcement = element<HTMLElement>(stage, '#announcement');
 const connection = element<HTMLElement>(stage, '#display-connection');
 const rulesPanel = element<HTMLElement>(stage, '#tv-rules');
+const pollPanel = element<HTMLElement>(stage, '#tv-game-poll');
 const lastOrdersPanel = element<HTMLElement>(stage, '#tv-last-orders');
 const timerPanel = element<HTMLElement>(stage, '#tv-timer');
 const timerLabel = element(timerPanel, '#tv-timer-label');
@@ -38,6 +40,8 @@ const snow = createSnow(element(stage, '#snow'));
 
 let screen: ScreenState = { rules: null, timer: null };
 let rulesKey = '';
+let pollKey = '';
+let gamePoll: GamePoll | null = null;
 let timerOffset = 0;
 let orderService: OrderService | undefined;
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
@@ -282,8 +286,18 @@ function renderRules() {
     rulesPanel.innerHTML = screen.rules ? `<p class="kicker">At the table</p>
       <h2 id="tv-rules-title">${escape(screen.rules.title)}</h2>
       <ul>${screen.rules.lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '';
-    rulesPanel.hidden = !screen.rules;
   }
+  rulesPanel.hidden = !screen.rules || !!gamePoll?.onScreen;
+}
+
+function renderGamePoll() {
+  const poll = gamePoll?.onScreen ? gamePoll : null;
+  pollPanel.hidden = !poll;
+  if (!poll) return;
+  const key = JSON.stringify([poll, qr.hidden]);
+  if (key === pollKey) return;
+  pollKey = key;
+  pollPanel.innerHTML = displayPollMarkup(poll, !qr.hidden);
 }
 
 function renderTimer(now = Date.now()) {
@@ -397,6 +411,8 @@ async function refresh() {
     orderService = data;
     renderLastOrders();
     screen = data.screen ?? { rules: null, timer: null };
+    gamePoll = data.poll ?? null;
+    renderGamePoll();
     renderRules();
     renderTimer();
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
@@ -419,6 +435,8 @@ async function refresh() {
       orderService = undefined;
       renderLastOrders();
       screen = { rules: null, timer: null };
+      gamePoll = null;
+      renderGamePoll();
       renderRules();
       renderTimer();
       pair.hidden = false;

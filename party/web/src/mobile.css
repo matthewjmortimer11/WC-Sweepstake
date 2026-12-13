@@ -288,3 +288,15 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .stock-menu-row > .btn { position: absolute; top: .75rem; right: .55rem; padding-inline: .65rem; }
 .stock-menu-row summary small:not(:empty) { display: block; margin-left: 1rem; color: var(--error); }
 .recipe-stock-links { padding: .65rem 0; border-block: 1px solid var(--line); }
+
+.welcome-vote strong { color: #f1d395; }
+.guest-game-choices .btn { justify-content: space-between; min-height: 3rem; border-radius: .35rem; text-align: left; }
+.guest-game-choices .btn[aria-pressed="true"] { border-color: var(--accent); background: #e7c27d22; }
+.vote-mark { color: var(--accent); visibility: hidden; }
+[aria-pressed="true"] .vote-mark { visibility: visible; }
+.poll-results { margin: 0; padding: 0; list-style: none; }
+.poll-results li { display: flex; justify-content: space-between; align-items: baseline; gap: .85rem; padding-block: .45rem; border-bottom: 1px solid var(--line); }
+.poll-results strong { color: var(--muted); white-space: nowrap; }
+.poll-results .poll-winner, .winner-name { color: var(--accent); }
+.winner-name { font: 400 2.1rem/1.1 var(--serif); margin-bottom: .45rem; overflow-wrap: anywhere; }
+.poll-game-checks { gap: .15rem .85rem; }

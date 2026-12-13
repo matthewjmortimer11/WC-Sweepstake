@@ -252,3 +252,10 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 @media (max-width: 650px) {
   .tv-last-orders { width: max-content; max-width: 82vw; }
 }
+
+.tv-game-poll { max-width: 48rem; background: #101c19f6; }
+.tv-game-poll ul li { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.tv-game-poll li span { font: 400 clamp(1.72rem, 3vw, 3rem)/1.05 var(--serif); }
+.tv-game-poll li strong { color: var(--accent); font: 500 clamp(.85rem, 1.4vw, 1.4rem) var(--sans); white-space: nowrap; }
+.tv-poll-count { margin: .9rem 0 0; color: var(--muted); font-size: clamp(.9rem, 1.45vw, 1.4rem); }
+.tv-winning-game { font: 400 clamp(2.6rem, 6.5vw, 6.5rem)/1.05 var(--serif); overflow-wrap: anywhere; }

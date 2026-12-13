@@ -30,6 +30,7 @@ class PartyEvent(Base):
     last_orders_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_order: Mapped[int] = mapped_column(Integer, default=1)
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    game_poll: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     messages_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -44,10 +45,24 @@ class PartySession(Base):
     profile_id: Mapped[str | None] = mapped_column(ForeignKey("party_profiles.id", ondelete="CASCADE"))
     google_challenge: Mapped[str | None] = mapped_column(String(64))
     google_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ballot_key: Mapped[str | None] = mapped_column(String(64))
 
     @property
     def guest_key(self) -> str:
         return self.profile_id or self.digest
+
+    @property
+    def vote_key(self) -> str:
+        return self.ballot_key or self.digest
+
+
+class PartyGameVote(Base):
+    __tablename__ = "party_game_votes"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
+    poll_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    voter: Mapped[str] = mapped_column(String(64), primary_key=True)
+    game: Mapped[str] = mapped_column(String(48))
 
 
 class PartyPairing(Base):
