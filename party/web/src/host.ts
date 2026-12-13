@@ -32,19 +32,20 @@ export async function host(app: HTMLElement, id: string) {
   let menuEditor: MenuEditor | undefined;
   let stats: HostStats | undefined;
   let refreshCount = 0;
+  app.classList.add('host-page');
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
-      <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill"></span></div>
+      <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill service-state"></span></div>
       <h1>Behind the bar</h1>
-      <nav class="tabs" id="host-tabs" aria-label="Host controls">${tabs.map(([key, text]) =>
+      <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.map(([key, text]) =>
         `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${text}</button>`).join('')}</nav>
     </div></header>
     <section class="shell section host-panel">
       <p id="host-feedback" role="status" class="feedback"></p>
       <div id="host-content" class="stack"></div>
     </section>
-    <dialog id="host-dialog" aria-labelledby="host-dialog-title"></dialog>
-    <dialog id="manual-dialog" aria-labelledby="dialog-title"></dialog>`;
+    <dialog class="mobile-sheet" id="host-dialog" aria-labelledby="host-dialog-title"></dialog>
+    <dialog class="mobile-sheet" id="manual-dialog" aria-labelledby="dialog-title"></dialog>`;
 
   const body = element<HTMLElement>(app, '#host-content');
   const feedback = element<HTMLElement>(app, '#host-feedback');
@@ -58,7 +59,9 @@ export async function host(app: HTMLElement, id: string) {
 
   function announce() {
     const header = { open: 'Taking orders', paused: 'Orders paused', closed: 'Party ended' }[data.state];
-    element(app, '#host-state').textContent = header;
+    const state = element(app, '#host-state');
+    state.className = 'pill service-state ' + data.state;
+    state.textContent = header;
   }
 
   async function refresh() {
@@ -95,7 +98,7 @@ export async function host(app: HTMLElement, id: string) {
     const unacknowledged = data.notices.filter(n => n.kind !== 'ready');
     const noticeText = element(body, '#alert-count');
     noticeText.textContent = unacknowledged.length
-      ? `${unacknowledged.length} unseen ${unacknowledged.length === 1 ? 'alert' : 'alerts'}` : 'No unseen alerts';
+      ? `${unacknowledged.length} TV ${unacknowledged.length === 1 ? 'alert' : 'alerts'} to dismiss` : '';
     element(body, '#current-count').textContent = `${activeOrders.length} / ${data.settings.maxActiveOrders} active`;
 
     const current = element(body, '#active-orders');
@@ -120,13 +123,17 @@ export async function host(app: HTMLElement, id: string) {
     const key2 = JSON.stringify(notes);
     if (key2 !== noticeKey) {
       noticeKey = key2;
-      element(body, '#host-alerts').innerHTML = notes.map(notice => `
-        <div class="panel stack">
-          <div class="split"><p>Order ${notice.number} · ${notice.kind === 'ready' ? 'On its way' : notice.kind === 'changed' ? 'Updated' : 'New'}</p>
-          <span class="small">${notice.delivered ? 'Shown on TV' : 'Waiting for TV'}</span></div>
-          <div class="flow"><button class="btn" data-notice="${notice.id}" data-action="acknowledge">Acknowledge</button>
-          <button class="btn quiet" data-notice="${notice.id}" data-action="repeat">Repeat on TV</button></div>
-        </div>`).join('');
+      element(body, '#host-alerts').innerHTML = notes.map(notice => {
+        const guest = data.orders.find(order => order.number === notice.number)?.label;
+        const kind = notice.kind === 'ready' ? 'On its way' : notice.kind === 'changed' ? 'Order updated' : 'New order';
+        return `
+          <div class="tv-notice stack">
+            <div class="split"><p>${kind} #${notice.number}${guest ? ' · ' + escape(guest) : ''}</p>
+            <span class="small">${notice.delivered ? 'Shown on TV' : 'Waiting for TV'}</span></div>
+            <div class="flow"><button class="btn" data-notice="${notice.id}" data-action="acknowledge">Dismiss TV alert</button>
+            <button class="btn quiet" data-notice="${notice.id}" data-action="repeat">Repeat on TV</button></div>
+          </div>`;
+      }).join('');
       element<HTMLElement>(body, '#alert-area').hidden = notes.length === 0;
     }
     const menu = element<HTMLSelectElement>(body, '#manual-drink');
@@ -151,13 +158,13 @@ export async function host(app: HTMLElement, id: string) {
       body.innerHTML = `
         <div class="split"><h2>Order queue</h2><span class="pill" id="current-count"></span></div>
         <p class="small" id="alert-count" aria-live="polite"></p>
+        <details class="panel tv-alerts" id="alert-area" open hidden><summary>TV alerts</summary><div id="host-alerts" class="stack section"></div></details>
         <div id="active-orders" class="host-grid"></div><p id="no-orders" class="subtle">Waiting for the first order.</p>
         <details class="panel"><summary>Add a manual order</summary>
           <div class="stack section"><label>Drink <select id="manual-drink"></select></label>
           <div class="flow"><button class="btn" data-add-manual>Add drink</button>
           <button class="btn primary" data-review-manual hidden>Review order</button></div></div>
         </details>
-        <details class="panel" id="alert-area" hidden><summary>TV alerts</summary><div id="host-alerts" class="stack section"></div></details>
         <details class="panel" id="history-area" hidden><summary>Order history</summary><div id="history" class="host-grid section"></div></details>`;
       renderQueue();
     } else if (tab === 'menu') {
@@ -315,6 +322,7 @@ export async function host(app: HTMLElement, id: string) {
       }
       setFeedback(feedback, '');
       renderTab();
+      window.scrollTo(0, 0);
       return;
     }
     if ('addManual' in button.dataset) {
@@ -373,11 +381,12 @@ function makeCard(order: Order): HTMLElement {
   const card = document.createElement('article');
   card.className = 'host-card panel receipt';
   card.dataset.order = order.id;
+  card.dataset.state = order.state;
   card.dataset.version = cardRevision(order);
   const nextAction = next[order.state];
   card.innerHTML = `
-    <div class="split"><span class="eyebrow">Order ${order.number}</span>${statePill(order)}</div>
-    <h3>${escape(order.label)}</h3>
+    <div class="host-card-heading"><div><p class="eyebrow">Order #${order.number}</p>
+    <h3>${escape(order.label)}</h3></div>${statePill(order)}</div>
     ${receiptItems(order)}
     ${order.note ? `<p class="small">Note · ${escape(order.note)}</p>` : ''}
     ${order.reason ? `<p class="reason">${escape(order.reason)}</p>` : ''}

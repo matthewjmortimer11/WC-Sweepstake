@@ -129,7 +129,7 @@ export class Composer {
     this.show(`
       <form class="stack">
         <div class="split"><p class="eyebrow">Your order</p><button type="button" class="btn icon" data-close aria-label="Close">×</button></div>
-        <h2 id="dialog-title">${this.pending ? 'Check your order' : this.edit ? 'Update your order' : 'At the bar'}</h2>
+        <h2 id="dialog-title">${this.pending ? 'Check your order' : this.edit ? 'Update your order' : 'Review your order'}</h2>
         <ul class="order-list stack">${lines || '<li>Choose a drink from the menu.</li>'}</ul>
         ${this.total > 0 ? `
           <label>Name for the order <input name="label" maxlength="30" autocomplete="nickname" value="${escape(this.label)}" required ${this.pending ? 'readonly' : ''}></label>
