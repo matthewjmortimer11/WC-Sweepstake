@@ -217,3 +217,12 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   .tv-rules { width: 94vw; }
   .tv-timer { max-width: 80vw; }
 }
+
+.announcement { z-index: 7; }
+@media (min-width: 1050px) {
+  .stage:not(.menu-open):has(.announcement:not([hidden])) .tv-rules {
+    left: clamp(2rem, 5vw, 5rem);
+    transform: translateY(-50%);
+    width: min(62rem, calc(100vw - 38rem));
+  }
+}

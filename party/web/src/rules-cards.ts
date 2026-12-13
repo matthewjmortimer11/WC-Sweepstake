@@ -10,7 +10,7 @@ export const ruleCards: Record<string, RulesCard> = {
       'Four of a kind · four cards of the same rank',
       'Full house · three of a kind plus a pair',
       'Flush · five of one suit',
-      'Straight · five in sequence; A can be low in A–2–3–4–5',
+      'Straight · five in sequence. A can be low in A–2–3–4–5',
       'Three of a kind · three cards of one rank',
       'Two pair · two different pairs',
       'One pair · two cards of one rank',

@@ -214,9 +214,26 @@ export async function host(app: HTMLElement, id: string) {
           <button class="btn" data-state="paused">Pause orders</button>
           <button class="btn danger" data-state="closed">End party</button></div>
         </section>
+        <section class="panel stack"><div class="split"><h3>Guest messages</h3><span class="pill" id="messages-state"></span></div>
+          <p class="small">Signed-in guests choose whether to appear in the party’s messages directory.</p>
+          <button class="btn" data-message-toggle type="button"></button></section>
         <section class="panel stack qr"><h3>Guest QR</h3><div id="guest-qr"></div></section>
         <button class="btn quiet" data-host="logout">Sign out</button>`;
       qrUrl = '';
+      const toggle = element<HTMLButtonElement>(body, '[data-message-toggle]');
+      toggle.addEventListener('click', async () => {
+        const enabled = !data.messagesEnabled;
+        setBusy(toggle, true);
+        try {
+          await api(endpoint + '/messages', 'PUT', { enabled });
+          await refresh();
+          setFeedback(feedback, enabled ? 'Guest messages enabled.' : 'Guest messages paused.');
+        } catch (error) { setFeedback(feedback, message(error), true); }
+        finally {
+          setBusy(toggle, false);
+          if (tab === 'event') refreshEvent();
+        }
+      });
       refreshEvent();
     }
   }
@@ -230,6 +247,10 @@ export async function host(app: HTMLElement, id: string) {
   }
 
   function refreshEvent() {
+    element(body, '#messages-state').textContent = data.messagesEnabled && data.state !== 'closed' ? 'Available' : 'Paused';
+    const messagesToggle = element<HTMLButtonElement>(body, '[data-message-toggle]');
+    messagesToggle.textContent = data.messagesEnabled ? 'Pause messages' : 'Enable messages';
+    if (messagesToggle.getAttribute('aria-busy') !== 'true') messagesToggle.disabled = data.state === 'closed';
     element(body, '#order-state').textContent = { open: 'Open', paused: 'Paused', closed: 'Ended' }[data.state];
     for (const control of body.querySelectorAll<HTMLButtonElement>('[data-state]')) {
       control.disabled = data.state === 'closed' || data.state === control.dataset.state;

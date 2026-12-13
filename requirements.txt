@@ -8,6 +8,7 @@ asyncpg
 redis>=5.0
 httpx>=0.27
 cryptography>=46
+google-auth[requests]>=2.38
 stripe>=8.0
 Pillow>=10.0
 alembic>=1.13

@@ -65,3 +65,31 @@ For direct queueing, use a Personal Web API app owned by the host's Premium acco
 Set `PARTY_SPOTIFY_CLIENT_ID` and `PARTY_SPOTIFY_CLIENT_SECRET` in the target service's secret settings. The Client Secret must stay server-side. Sign in as the party host, open **Music → Connect Spotify**, and authorize with the account playing the music. Start playback in Spotify, select **Find devices**, choose the speaker or player, then confirm a staging request appears in that player's queue. Guests use Wheesht's own guest session.
 
 Changing the Client Secret requires reconnecting the host account. If Spotify cannot confirm a queue write, check the actual queue before marking that request added.
+
+## Party profiles, messages and TV controls
+
+The guest welcome page keeps drinks and song requests open to guests. For optional
+Google sign-in, the service uses `PARTY_GOOGLE_CLIENT_ID` when set and otherwise
+uses the existing `WC_GOOGLE_CLIENT_ID`. Use a Google web client whose allowed
+JavaScript origins include the exact event site origin. Google sign-in uses a
+Christmas guest cookie and creates a separate party profile. It only verifies
+identity and does not request access to a guest’s Google services.
+
+A profile has a stable party ID and a display name, avatar and per-event stats.
+Signing in brings over orders and song requests already made on that browser for
+that event. Photos are resized and stored with the profile. Guests who opt into
+messages are visible to other opted-in guests in the same event. The host can
+pause messaging in **Party** without affecting drink or song requests.
+
+In **TV**, choose a game rules card or write your own. **Show on TV** and **Hide
+rules** update the paired screen. The timer supports a custom label, pause,
+resume, restart and hide. **TV appearance and widgets** controls the permanent
+display elements. **Orders** can still dismiss drink alerts centrally.
+
+The rules cards are short table references. Presets draw on the
+[poker hand reference](https://bicyclecards.com/how-to-play/basics-of-poker),
+[original Coup rulebook](https://northstreetgames.com/images/Rulebooks/Coup-Rules.pdf),
+[Secret Hitler rulebook](https://www.secrethitler.com/assets/Secret_Hitler_Rules.pdf),
+[Shithead reference](https://www.pagat.com/beating/shithead.html),
+[Switch reference](https://blogs.glowscotland.org.uk/re/public/west/uploads/sites/2327/2019/02/Card-Games.pdf)
+and [Bicycle’s basic rummy rules](https://bicyclecards.com/how-to-play/rummy-rum).

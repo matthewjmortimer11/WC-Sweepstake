@@ -1,15 +1,18 @@
-import { api, ApiError, element, escape, message, poll, setFeedback } from './common';
+import { api, ApiError, element, escape, message, poll, setFeedback, useStorage } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { guestMusic } from './music';
+import { guestMessages, guestProfile } from './social';
 import type { Drink, GuestData, Order } from './types';
 
-type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts';
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages';
 
-function guestView(hasMusic: boolean): GuestView {
+function guestView(hasMusic: boolean, data: GuestData): GuestView {
   switch (location.hash) {
     case '#drinks': return 'drinks';
     case '#menu': return 'menu';
     case '#receipts': return 'receipts';
+    case '#profile': return data.signIn || data.profile ? 'profile' : 'home';
+    case '#messages': return data.profile ? 'messages' : 'home';
     case '#songs': return hasMusic ? 'songs' : 'home';
     default: return 'home';
   }
@@ -51,6 +54,8 @@ export async function guest(app: HTMLElement, publicId: string) {
         <section class="welcome-other" aria-labelledby="guest-other-title">
           <h2 class="eyebrow" id="guest-other-title">Other</h2>
           <a href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span><span aria-hidden="true">→</span></a>
+          ${data.profile ? '<a href="#messages">Messages<span aria-hidden="true">→</span></a>' : ''}
+          ${data.signIn || data.profile ? '<a href="#profile" id="welcome-profile"><span></span><span aria-hidden="true">→</span></a>' : ''}
         </section>
       </div>
     </section>
@@ -69,6 +74,25 @@ export async function guest(app: HTMLElement, publicId: string) {
         <p class="muted" id="receipt-empty">Once you place an order, you can follow it here.</p>
         <div id="receipt-list"></div>
       </section>
+      ${data.signIn || data.profile ? `
+      <section id="profile" class="section stack" aria-labelledby="profile-title" hidden>
+        <h2 id="profile-title" tabindex="-1">Your party profile</h2>
+        ${data.profile ? '' : '<p class="muted">Sign in to keep your party stats, choose an avatar, and message friends. Drinks and songs are open to guests.</p>'}
+        <p class="feedback" role="status"></p><div class="stack" data-account-content></div>
+      </section>` : ''}
+      ${data.profile ? `
+      <section id="messages" class="section stack" aria-labelledby="messages-title" hidden>
+        <h2 id="messages-title" tabindex="-1">Messages</h2>
+        <div class="dm-directory" data-message-directory aria-label="Guests"></div>
+        <section class="panel stack dm-thread" data-message-thread hidden>
+          <h3></h3>
+          <div data-message-list class="dm-list" aria-label="Conversation"></div>
+          <form class="stack"><label>Message <textarea rows="2" maxlength="500" required></textarea></label>
+            <button class="btn primary" type="submit">Send message</button>
+          </form>
+        </section>
+        <p class="feedback" role="status"></p>
+      </section>` : ''}
       ${data.music ? '<section id="songs" class="section" aria-labelledby="songs-title" hidden></section>' : ''}
     </div>
     <aside class="cart-bar" id="cart-bar" hidden>
@@ -82,8 +106,12 @@ export async function guest(app: HTMLElement, publicId: string) {
   const feedback = element<HTMLElement>(app, '#guest-feedback');
   const cartButton = element<HTMLButtonElement>(app, '#view-cart');
   const availability = element<HTMLElement>(app, '#guest-availability');
-  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music', data.orders[0]?.label) : undefined;
-  let view = guestView(Boolean(music));
+  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music', data.profile?.name ?? data.orders[0]?.label) : undefined;
+  const accountPanel = app.querySelector<HTMLElement>('#profile');
+  const messagesPanel = app.querySelector<HTMLElement>('#messages');
+  const profile = accountPanel ? guestProfile(accountPanel, endpoint, Boolean(data.profile), data.signIn, refresh) : undefined;
+  const messages = messagesPanel && data.profile ? guestMessages(messagesPanel, endpoint, data.profile.id) : undefined;
+  let view = guestView(Boolean(music), data);
   const composer = new Composer(
     element(app, '#order-dialog'), endpoint + '/orders',
     (draft, pending, edit) => edit
@@ -105,16 +133,20 @@ export async function guest(app: HTMLElement, publicId: string) {
   let refreshCount = 0;
 
   function showGuestView(focus = false) {
-    view = guestView(Boolean(music));
+    view = guestView(Boolean(music), data);
     const drinks = view === 'drinks' || view === 'menu';
     element<HTMLElement>(app, '#guest-home').hidden = view !== 'home';
     element<HTMLElement>(app, '#guest-detail').hidden = view === 'home';
     element<HTMLElement>(app, '#drinks').hidden = !drinks;
     element<HTMLElement>(app, '#receipts').hidden = view !== 'receipts';
     if (music) element<HTMLElement>(app, '#songs').hidden = view !== 'songs';
+    if (accountPanel) accountPanel.hidden = view !== 'profile';
+    if (messagesPanel) messagesPanel.hidden = view !== 'messages';
     app.classList.toggle('music-view', view === 'songs');
     if (drinks) renderMenu();
     if (view === 'songs') void music?.();
+    if (view === 'messages') void messages?.();
+    if (view === 'profile') void profile?.();
     updateCart();
     if (focus) {
       const heading = drinks ? '#drinks-title' : view === 'home' ? '#welcome-title' : '#' + view + '-title';
@@ -186,6 +218,12 @@ export async function guest(app: HTMLElement, publicId: string) {
 
   function apply() {
     composer.sync(data.menu, data.menuVersion, data.maxPerOrder);
+    composer.defaultName = data.profile?.name ?? '';
+    const profileLink = app.querySelector<HTMLElement>('#welcome-profile');
+    if (profileLink) {
+      element(profileLink, 'span').textContent = data.profile ? 'Your profile' : 'Sign in';
+      profileLink.hidden = !data.signIn && !data.profile;
+    }
     renderReceipts();
     if (view === 'drinks' || view === 'menu') renderMenu();
     element(app, '#welcome-drinks').textContent = {
@@ -199,10 +237,17 @@ export async function guest(app: HTMLElement, publicId: string) {
     try {
       const update = await api<GuestData>(endpoint);
       if (version !== refreshCount) return;
+      if (data.profile?.id !== update.profile?.id) {
+        useStorage('sessionStorage', 'wheesht-party-pending:' + endpoint + '/orders', null);
+        useStorage('sessionStorage', 'wheesht-party-song:' + endpoint + '/music:name', null);
+        location.reload();
+        return;
+      }
       data = update;
       if (feedback.classList.contains('error')) setFeedback(feedback, '');
       apply();
       if (view === 'songs') void music?.();
+      if (view === 'messages') void messages?.();
     } catch {
       if (version === refreshCount) setFeedback(feedback, 'Connection lost. Check again when you’re back online.', true);
     }

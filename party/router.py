@@ -15,10 +15,11 @@ from party.access import (
     COOKIE, check_browser_write, cookie_path, digest, get_event, get_session, issue_session, limit, public_origin, utc,
     verify_host,
 )
-from party.models import PartyEvent, PartyMusic, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartySession, utcnow
+from party.models import PartyEvent, PartyMusic, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartyProfile, PartySession, utcnow
 from party.orders import (
     ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view,
 )
+from party.social import google_client_id, router as social_router
 from party.stats import menu_with_alcohols, order_stats
 from party.music import can_request, music_enabled, router as music_router
 from party.screen import router as screen_router, screen_view
@@ -139,13 +140,18 @@ async def guest_view(public_id: str, request: Request):
         event = await get_event(db, public_id, public=True)
         guest = await get_session(db, request, event, "guest", required=False)
         orders = list(await db.scalars(select(PartyOrder).where(
-            PartyOrder.event_id == event.id, PartyOrder.guest == guest.digest
+            PartyOrder.event_id == event.id, PartyOrder.guest == guest.guest_key
         ).order_by(PartyOrder.number.desc()).limit(30))) if guest else []
         settings = DisplaySettings.model_validate(event.settings)
+        profile = (await db.execute(select(PartyProfile.id, PartyProfile.name).where(
+            PartyProfile.id == guest.profile_id
+        ))).one_or_none() if guest and guest.profile_id else None
         return {
             "name": event.name, "state": event.state, "menuVersion": event.menu_version,
             "menu": event.menu, "orders": [order_view(order) for order in orders],
             "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
+            "signIn": bool(google_client_id()) and event.state != "closed",
+            "profile": {"id": profile.id, "name": profile.name} if profile else None,
         }
 
 
@@ -155,8 +161,9 @@ async def guest_order(public_id: str, draft: OrderRequest, request: Request):
     limit(request, "order", 150)
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, public_id, public=True)
+        event = await lock_event(db, event.id)
         guest = await get_session(db, request, event, "guest")
-        order = await create_order(db, event.id, guest.digest, draft)
+        order = await create_order(db, event.id, guest.guest_key, draft)
         return order_view(order)
 
 
@@ -166,9 +173,9 @@ async def guest_edit(public_id: str, order_id: str, draft: OrderEdit, request: R
     limit(request, "order", 150)
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, public_id, public=True)
-        guest = await get_session(db, request, event, "guest")
         event = await lock_event(db, event.id)
-        order = await edit_order(db, event, order_id, guest.digest, draft)
+        guest = await get_session(db, request, event, "guest")
+        order = await edit_order(db, event, order_id, guest.guest_key, draft)
         return order_view(order)
 
 
@@ -178,9 +185,9 @@ async def guest_cancel(public_id: str, order_id: str, change: OrderAction, reque
     limit(request, "order", 150)
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, public_id, public=True)
-        guest = await get_session(db, request, event, "guest")
         event = await lock_event(db, event.id)
-        order = await change_order(db, event, order_id, change, guest.digest)
+        guest = await get_session(db, request, event, "guest")
+        order = await change_order(db, event, order_id, change, guest.guest_key)
         return order_view(order)
 
 
@@ -226,6 +233,7 @@ async def host_view(event_id: str, request: Request):
         notices = await active_notices(db, event_id)
         return {
             "name": event.name, "state": event.state, "guestUrl": guest_url(request, event), "screen": screen_view(event),
+            "messagesEnabled": event.messages_enabled,
             "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
@@ -455,6 +463,7 @@ async def display_view(event_id: str, request: Request):
 router.include_router(api)
 router.include_router(music_router)
 router.include_router(screen_router)
+router.include_router(social_router)
 legacy_router.include_router(api)
 legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
 legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])

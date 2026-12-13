@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -27,6 +27,7 @@ class PartyEvent(Base):
     open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_order: Mapped[int] = mapped_column(Integer, default=1)
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    messages_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
 class PartySession(Base):
@@ -37,6 +38,13 @@ class PartySession(Base):
     role: Mapped[str] = mapped_column(String(12))
     expires: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    profile_id: Mapped[str | None] = mapped_column(ForeignKey("party_profiles.id", ondelete="CASCADE"))
+    google_challenge: Mapped[str | None] = mapped_column(String(64))
+    google_expires: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    @property
+    def guest_key(self) -> str:
+        return self.profile_id or self.digest
 
 
 class PartyPairing(Base):
@@ -117,3 +125,39 @@ class PartySong(Base):
     queue_departed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PartyProfile(Base):
+    __tablename__ = "party_profiles"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    google_sub: Mapped[str] = mapped_column(String(255), unique=True)
+    name: Mapped[str] = mapped_column(String(30))
+    avatar: Mapped[str] = mapped_column(String(16), default="initial")
+    photo: Mapped[bytes | None] = mapped_column(LargeBinary)
+    photo_version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PartyMember(Base):
+    __tablename__ = "party_members"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
+    profile_id: Mapped[str] = mapped_column(ForeignKey("party_profiles.id", ondelete="CASCADE"), primary_key=True)
+    accepts_messages: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PartyMessage(Base):
+    __tablename__ = "party_messages"
+    __table_args__ = (
+        UniqueConstraint("event_id", "sender", "key", name="uq_party_message_intent"),
+        Index("ix_party_message_recipient", "event_id", "recipient", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"))
+    sender: Mapped[str] = mapped_column(ForeignKey("party_profiles.id", ondelete="CASCADE"))
+    recipient: Mapped[str] = mapped_column(ForeignKey("party_profiles.id", ondelete="CASCADE"))
+    key: Mapped[str] = mapped_column(String(36))
+    body: Mapped[str] = mapped_column(String(500))
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    read: Mapped[bool] = mapped_column(Boolean, default=False)

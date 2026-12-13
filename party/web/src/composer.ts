@@ -21,6 +21,7 @@ export function isActive(order: Order) {
 
 export class Composer {
   lines: Line[] = [];
+  defaultName = '';
   private menu: Drink[] = [];
   private version = 1;
   private max = 3;
@@ -132,7 +133,7 @@ export class Composer {
         <h2 id="dialog-title">${this.pending ? 'Check your order' : this.edit ? 'Update your order' : 'Review your order'}</h2>
         <ul class="order-list stack">${lines || '<li>Choose a drink from the menu.</li>'}</ul>
         ${this.total > 0 ? `
-          <label>Name for the order <input name="label" maxlength="30" autocomplete="nickname" value="${escape(this.label)}" required ${this.pending ? 'readonly' : ''}></label>
+          <label>Name for the order <input name="label" maxlength="30" autocomplete="nickname" value="${escape(this.label || this.defaultName)}" required ${this.pending ? 'readonly' : ''}></label>
           <label>Quick note <span class="small">Optional · shared with the host</span>
             <textarea name="note" rows="2" maxlength="200" ${this.pending ? 'readonly' : ''}>${escape(this.note)}</textarea>
           </label>

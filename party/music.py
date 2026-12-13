@@ -114,7 +114,7 @@ async def guest_music(public_id: str, request: Request):
         guest = await get_session(db, request, event, "guest", required=False)
         music = await db.get(PartyMusic, event.id)
         songs = await db.scalars(select(PartySong).where(
-            PartySong.event_id == event.id, PartySong.guest == guest.digest, PartySong.state != "failed"
+            PartySong.event_id == event.id, PartySong.guest == guest.guest_key, PartySong.state != "failed"
         ).order_by(PartySong.created.desc()).limit(20)) if guest else []
         return {
             "accepting": bool(guest and can_request(event, music)), "search": connection(music, event.id),
@@ -158,10 +158,10 @@ async def submit_song(public_id: str, draft: SongDraft, request: Request, *, dir
         raise HTTPException(422, "Choose a Spotify track to add.")
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, public_id, public=True)
-        guest = await get_session(db, request, event, "guest")
         event = await lock_event(db, event.id)
+        guest = await get_session(db, request, event, "guest")
         prior = await db.scalar(select(PartySong).where(
-            PartySong.event_id == event.id, PartySong.guest == guest.digest, PartySong.key == str(draft.key),
+            PartySong.event_id == event.id, PartySong.guest == guest.guest_key, PartySong.key == str(draft.key),
         ))
         if prior:
             if (prior.title, prior.label, prior.track_id) != (draft.title, draft.label, identifier):
@@ -174,7 +174,7 @@ async def submit_song(public_id: str, draft: SongDraft, request: Request, *, dir
         if direct and not connection(music, event.id):
             raise HTTPException(409, "The host needs to connect Spotify first.")
         count = await db.scalar(select(func.count()).select_from(PartySong).where(
-            PartySong.event_id == event.id, PartySong.guest == guest.digest, PartySong.state != "failed"
+            PartySong.event_id == event.id, PartySong.guest == guest.guest_key, PartySong.state != "failed"
         ))
         if count >= 3:
             raise HTTPException(409, "You’ve used your three song requests.")
@@ -193,7 +193,7 @@ async def submit_song(public_id: str, draft: SongDraft, request: Request, *, dir
             ).limit(1))
             if recent:
                 raise HTTPException(409, "This track was just added to the queue.")
-        song = prior or PartySong(id=str(uuid4()), event_id=event.id, guest=guest.digest, key=str(draft.key),
+        song = prior or PartySong(id=str(uuid4()), event_id=event.id, guest=guest.guest_key, key=str(draft.key),
                                    title=draft.title, label=draft.label, track_id=identifier)
         song.state, song.updated = ("sending" if direct else "pending"), utcnow()
         if prior is None:

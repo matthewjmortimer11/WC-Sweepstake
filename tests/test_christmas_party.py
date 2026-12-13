@@ -392,3 +392,119 @@ async def test_guest_can_add_a_track_directly_and_retry_only_known_failures(clie
             **draft, "key": str(uuid4()), "link": "spotify:track:4iV5W9uYEdYUVa79Axb7Rh",
         })).status_code == 409
         assert writes == [(track, "iphone")]
+
+
+@pytest.mark.asyncio
+async def test_screen_controls_require_host_and_survive_display_reconnect(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as tv, browser() as guest:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(guest)
+        host_path = "/christmas/api/host/christmas"
+        screen = host_path + "/screen"
+        display = "/christmas/api/display/christmas"
+        card = {"title": "House rules", "lines": ["Call last card."]}
+        assert (await guest.put(screen + "/rules", json={"card": card})).status_code == 401
+        assert (await host.put(screen + "/rules", json={"card": card})).status_code == 200
+        assert (await host.put(screen + "/timer", json={"label": "Round one", "seconds": 90})).status_code == 200
+        paused = (await host.post(screen + "/timer/pause")).json()["timer"]
+        assert paused["endsAt"] is None and 0 < paused["remaining"] <= 90
+        resumed = (await host.post(screen + "/timer/resume")).json()["timer"]
+        assert resumed["endsAt"]
+        restarted = (await host.post(screen + "/timer/restart")).json()["timer"]
+        assert restarted["remaining"] == 90
+        screenshot = (await tv.get(display)).json()
+        assert screenshot["screen"] == {"rules": card, "timer": restarted}
+        host_snapshot = (await host.get(host_path)).json()
+        settings = host_snapshot["settings"]
+        settings["widgets"]["clock"] = False
+        assert (await host.put(host_path + "/settings", json={
+            "revision": host_snapshot["settingsVersion"], "settings": settings,
+        })).status_code == 200
+        assert (await tv.get(display)).json()["settings"]["widgets"]["clock"] is False
+        assert (await host.put(screen + "/rules", json={"card": None})).json()["rules"] is None
+        assert (await host.post(screen + "/timer/clear")).json()["timer"] is None
+        assert (await host.put(host_path + "/state", json={"state": "closed"})).status_code == 200
+        assert (await host.put(screen + "/rules", json={"card": card})).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_account_claims_existing_orders_and_keeps_messages_private(client, monkeypatch):
+    import base64
+    from io import BytesIO
+
+    from PIL import Image
+    from party import social
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_GOOGLE_CLIENT_ID", "test-google-client")
+
+    async def verify(credential, client_id):
+        assert client_id == "test-google-client"
+        sub, nonce = credential.split(".")
+        return {"sub": sub, "nonce": nonce, "given_name": sub.capitalize()}
+
+    monkeypatch.setattr(social, "verified_google", verify)
+    path = "/christmas/api/guest/guest-link"
+
+    async def sign_in_as(visitor, sub):
+        challenge = await visitor.post(path + "/account/challenge")
+        assert challenge.status_code == 200, challenge.text
+        login = await visitor.post(path + "/account/login", json={"credential": sub + "." + challenge.json()["nonce"]})
+        assert login.status_code == 200, login.text
+        return login.json()["profile"]["id"]
+
+    async with browser() as host, browser() as alice, browser() as bob, browser() as other, browser() as second_device:
+        await sign_in(host)
+        for visitor in (alice, bob, other, second_device):
+            await join(visitor)
+        placed = await alice.post(path + "/orders", json=draft())
+        assert placed.status_code == 201
+        old_cookie = alice.cookies["wheesht_party_guest"]
+        assert (await alice.get(path + "/messages")).status_code == 401
+        nonce = (await alice.post(path + "/account/challenge")).json()["nonce"]
+        assert (await alice.post(path + "/account/login", json={"credential": "alice.wrong"})).status_code == 401
+        assert (await other.post(path + "/account/login", json={"credential": "alice." + nonce})).status_code == 401
+        alice_id = await sign_in_as(alice, "alice")
+        assert old_cookie != alice.cookies["wheesht_party_guest"]
+        assert (await alice.post(path + "/account/login", json={"credential": "alice." + nonce})).status_code == 401
+        assert (await alice.get(path + "/account")).json()["stats"]["orders"] == 1
+        assert await sign_in_as(second_device, "alice") == alice_id
+        assert (await second_device.get(path)).json()["orders"][0]["id"] == placed.json()["id"]
+        assert (await second_device.post(path + "/orders", json=draft())).status_code == 409
+        bob_id = await sign_in_as(bob, "bob")
+        other_id = await sign_in_as(other, "other")
+        assert (await bob.get(path)).json()["orders"] == []
+        for visitor, label in ((alice, "Alice"), (bob, "Bob")):
+            response = await visitor.put(path + "/account", json={"name": label, "avatar": "star", "acceptsMessages": True})
+            assert response.status_code == 200, response.text
+        png = BytesIO()
+        Image.new("RGB", (8, 8)).save(png, format="PNG")
+        photo = await alice.put(path + "/account/photo", json={"data": base64.b64encode(png.getvalue()).decode()})
+        assert photo.status_code == 200 and photo.json()["profile"]["avatar"] == "photo"
+        photo_url = path + "/account/photo/" + alice_id
+        assert (await bob.get(photo_url)).headers["content-type"] == "image/jpeg"
+        assert (await other.get(photo_url)).status_code == 404
+        payload = {"body": "<b>Hello there</b>", "key": str(uuid4())}
+        assert (await alice.post(path + "/messages/" + other_id, json=payload)).status_code == 404
+        thread = path + "/messages/" + bob_id
+        sent = await alice.post(thread, json=payload)
+        assert sent.status_code == 201, sent.text
+        assert (await alice.post(thread, json=payload)).json()["id"] == sent.json()["id"]
+        assert (await other.get(thread)).status_code == 404
+        inbound = path + "/messages/" + alice_id
+        assert (await bob.get(inbound)).json()["messages"][0]["body"] == payload["body"]
+        assert (await bob.get(path + "/messages")).json()["guests"][0]["unread"] == 1
+        assert (await bob.post(inbound + f"/read/{sent.json()['id']}")).status_code == 200
+        assert (await bob.get(path + "/messages")).json()["guests"][0]["unread"] == 0
+        host_settings = "/christmas/api/host/christmas/messages"
+        assert (await bob.put(host_settings, json={"enabled": False})).status_code == 401
+        assert (await host.put(host_settings, json={"enabled": False})).status_code == 200
+        assert (await bob.get(inbound)).status_code == 409
+        assert (await bob.get(photo_url)).status_code == 404
+        assert (await alice.post(path + "/account/logout")).status_code == 200
+        assert (await alice.get(path)).json()["orders"] == []
+        assert (await alice.get(path + "/account")).status_code == 401
+        assert await sign_in_as(alice, "alice") == alice_id
+        assert (await alice.get(path + "/account")).json()["stats"]["orders"] == 1

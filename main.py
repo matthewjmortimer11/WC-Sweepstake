@@ -1449,10 +1449,18 @@ async def _security_headers(request: Request, call_next):
         response.headers.setdefault("Cache-Control", "no-store")
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        google_guest = request.url.path.startswith("/christmas/e/") and bool(
+            os.environ.get("PARTY_GOOGLE_CLIENT_ID") or _GOOGLE_CLIENT_ID
+        )
+        google = " https://accounts.google.com/gsi/" if google_guest else ""
+        google_frame = google.strip() or "'none'"
+        if google_guest:
+            response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; img-src 'self' data: blob:; "
-            "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+            f"style-src 'self' 'unsafe-inline'{google}; script-src 'self'{google}; "
+            f"connect-src 'self'{google}; frame-src {google_frame}; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
         )
     else:
