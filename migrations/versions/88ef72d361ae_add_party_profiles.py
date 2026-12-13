@@ -26,16 +26,16 @@ def upgrade():
     op.add_column("party_events", sa.Column("messages_enabled", sa.Boolean(), nullable=False, server_default=sa.true()))
     op.create_table(
         "party_members",
-        sa.Column("event_id", sa.ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("profile_id", sa.ForeignKey("party_profiles.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("event_id", sa.String(48), sa.ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True),
+        sa.Column("profile_id", sa.String(36), sa.ForeignKey("party_profiles.id", ondelete="CASCADE"), primary_key=True),
         sa.Column("accepts_messages", sa.Boolean(), nullable=False),
     )
     op.create_table(
         "party_messages",
         sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("event_id", sa.ForeignKey("party_events.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("sender", sa.ForeignKey("party_profiles.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("recipient", sa.ForeignKey("party_profiles.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("event_id", sa.String(48), sa.ForeignKey("party_events.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("sender", sa.String(36), sa.ForeignKey("party_profiles.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("recipient", sa.String(36), sa.ForeignKey("party_profiles.id", ondelete="CASCADE"), nullable=False),
         sa.Column("key", sa.String(36), nullable=False),
         sa.Column("body", sa.String(500), nullable=False),
         sa.Column("created", sa.DateTime(timezone=True), nullable=False),

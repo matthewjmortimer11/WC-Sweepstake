@@ -1455,6 +1455,7 @@ async def _security_headers(request: Request, call_next):
         google = " https://accounts.google.com/gsi/" if google_guest else ""
         google_frame = google.strip() or "'none'"
         if google_guest:
+            response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
         response.headers.setdefault(
             "Content-Security-Policy",

@@ -239,7 +239,7 @@ export async function host(app: HTMLElement, id: string) {
   }
 
   function updateDisplayStatus() {
-    syncScreen?.(data.screen, data.state === 'closed');
+    syncScreen?.(data.screen, data.state === 'closed', data.serverNow);
     element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
       ? 'Menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })

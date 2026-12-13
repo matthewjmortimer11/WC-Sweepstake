@@ -195,6 +195,7 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   box-shadow: 0 1rem 4rem #0009;
 }
 .tv-rules {
+  box-sizing: border-box;
   z-index: 5;
   top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: min(62rem, 72vw); max-height: 76vh; overflow: auto;

@@ -82,14 +82,13 @@ def snapshot(order: PartyOrder, menu_version: int) -> dict:
             "label": order.label, "note": order.note, "items": order.items}
 
 
-async def create_order(db: AsyncSession, event_id: str, guest: str, draft: OrderRequest,
+async def create_order(db: AsyncSession, event: PartyEvent, guest: str, draft: OrderRequest,
                        actor: str = "guest") -> PartyOrder:
-    event = await lock_event(db, event_id)
     key = str(draft.key)
     body = json.dumps(draft.model_dump(mode="json", exclude={"key", "menuVersion"}), sort_keys=True)
     payload_hash = hashlib.sha256(body.encode()).hexdigest()
     existing = await db.scalar(select(PartyOrder).where(
-        PartyOrder.event_id == event_id, PartyOrder.guest == guest, PartyOrder.idempotency_key == key
+        PartyOrder.event_id == event.id, PartyOrder.guest == guest, PartyOrder.idempotency_key == key
     ))
     if existing is not None:
         if existing.payload_hash != payload_hash:

@@ -163,7 +163,7 @@ async def guest_order(public_id: str, draft: OrderRequest, request: Request):
         event = await get_event(db, public_id, public=True)
         event = await lock_event(db, event.id)
         guest = await get_session(db, request, event, "guest")
-        order = await create_order(db, event.id, guest.guest_key, draft)
+        order = await create_order(db, event, guest.guest_key, draft)
         return order_view(order)
 
 
@@ -233,7 +233,7 @@ async def host_view(event_id: str, request: Request):
         notices = await active_notices(db, event_id)
         return {
             "name": event.name, "state": event.state, "guestUrl": guest_url(request, event), "screen": screen_view(event),
-            "messagesEnabled": event.messages_enabled,
+            "messagesEnabled": event.messages_enabled, "serverNow": utcnow(),
             "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
@@ -273,7 +273,8 @@ async def host_order(event_id: str, draft: OrderRequest, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, event_id)
         await get_session(db, request, event, "host")
-        order = await create_order(db, event_id, "host", draft, actor="host")
+        event = await lock_event(db, event_id)
+        order = await create_order(db, event, "host", draft, actor="host")
         return order_view(order)
 
 
@@ -451,7 +452,7 @@ async def display_view(event_id: str, request: Request):
                 "items": [{key: item[key] for key in ("name", "quantity", "selected")} for item in order.items],
             })
         return {
-            "state": event.state, "settings": event.settings, "screen": screen_view(event),
+            "state": event.state, "settings": event.settings, "screen": screen_view(event), "serverNow": utcnow(),
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
             "menu": event.menu, "menuVersion": event.menu_version,

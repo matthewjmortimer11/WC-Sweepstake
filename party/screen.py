@@ -29,7 +29,7 @@ class RulesUpdate(Payload):
 
 class TimerStart(Payload):
     label: Short
-    seconds: int = Field(ge=1, le=10_800)
+    seconds: int = Field(ge=5, le=10_800)
 
 
 def screen_view(event: PartyEvent) -> dict:

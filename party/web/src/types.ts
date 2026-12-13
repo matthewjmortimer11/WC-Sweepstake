@@ -42,12 +42,12 @@ export type GuestData = {
   signIn: boolean; profile: { id: string; name: string } | null;
 };
 export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined' | 'signIn' | 'profile'> & {
-  guestUrl: string; screen: ScreenState; settings: Settings; settingsVersion: number;
+  guestUrl: string; screen: ScreenState; serverNow: string; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean; messagesEnabled: boolean;
 };
 export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 'name' | 'quantity' | 'selected'>[] };
 
 export type DisplayData = {
   state: EventState; guestUrl: string; menu: Drink[]; menuVersion: number;
-  screen: ScreenState; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
+  screen: ScreenState; serverNow: string; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
 };

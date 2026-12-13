@@ -37,6 +37,7 @@ const snow = createSnow(element(stage, '#snow'));
 
 let screen: ScreenState = { rules: null, timer: null };
 let rulesKey = '';
+let timerOffset = 0;
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
 type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available'>;
 let drinks: DisplayDrink[] = previewMode
@@ -239,7 +240,7 @@ function renderTimer(now = Date.now()) {
   const timer = screen.timer;
   timerPanel.hidden = !timer;
   if (!timer) return;
-  const remaining = secondsLeft(timer, now);
+  const remaining = secondsLeft(timer, now + timerOffset);
   const status = remaining === 0 ? 'Time’s up' : timer.endsAt ? '' : 'Paused';
   if (timerStatus.textContent !== status) timerStatus.textContent = status;
   timerLabel.textContent = timer.label;
@@ -329,6 +330,7 @@ async function refresh() {
       }).catch(() => { qr.hidden = true; qrUrl = ''; });
     }
     qr.hidden = !settings.showQr || data.state === 'closed';
+    timerOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
     screen = data.screen ?? { rules: null, timer: null };
     renderRules();
     renderTimer();

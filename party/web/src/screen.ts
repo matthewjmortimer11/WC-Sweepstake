@@ -45,8 +45,10 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
   let initial = true;
   let current: ScreenState = { rules: null, timer: null };
   let closed = false;
+  let timerOffset = 0;
 
-  function sync(state: ScreenState, ended: boolean) {
+  function sync(state: ScreenState, ended: boolean, serverNow?: string) {
+    if (serverNow) timerOffset = Date.parse(serverNow) - Date.now();
     current = state;
     closed = ended;
     if (initial && state.rules) {
@@ -54,7 +56,7 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
       lines.value = state.rules.lines.join('\n');
     }
     initial = false;
-    const remaining = state.timer ? secondsLeft(state.timer) : 0;
+    const remaining = state.timer ? secondsLeft(state.timer, Date.now() + timerOffset) : 0;
     element(root, '[data-rules-state]').textContent = state.rules ? 'On TV' : 'Hidden';
     element(root, '[data-timer-state]').textContent = state.timer
       ? `${state.timer.label} · ${timerText(remaining)}${remaining && !state.timer.endsAt ? ' · paused' : ''}` : 'Hidden';
@@ -98,8 +100,8 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
     event.preventDefault();
     const data = new FormData(timerForm);
     const seconds = Number(data.get('minutes')) * 60 + Number(data.get('seconds'));
-    if (seconds < 1 || seconds > 10800) {
-      setFeedback(feedback, 'Set a duration from one second to three hours.', true);
+    if (seconds < 5 || seconds > 10800) {
+      setFeedback(feedback, 'Set a duration from five seconds to three hours.', true);
       return;
     }
     void send('/timer', 'PUT', element(timerForm, 'button[type=submit]'), { label: data.get('label'), seconds });

@@ -6,10 +6,14 @@ import hmac
 import io
 import os
 import secrets
+from functools import partial
 from datetime import timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+import requests
+from cachecontrol import CacheControl
+from cachecontrol.cache import DictCache
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from google.auth import exceptions as google_errors
@@ -27,6 +31,7 @@ from party.orders import lock_event
 from party.schema import Label, Payload
 
 router = APIRouter(prefix="/api")
+_google_certs = DictCache()
 
 
 class GoogleCredential(Payload):
@@ -56,9 +61,15 @@ def google_client_id() -> str:
     return os.environ.get("PARTY_GOOGLE_CLIENT_ID") or os.environ.get("WC_GOOGLE_CLIENT_ID", "")
 
 
+def verify_google_credential(credential: str, client_id: str) -> dict:
+    with CacheControl(requests.Session(), cache=_google_certs) as session:
+        transport = partial(GoogleRequest(session=session), timeout=5)
+        return id_token.verify_oauth2_token(credential, transport, client_id)
+
+
 async def verified_google(credential: str, client_id: str) -> dict:
     try:
-        return await run_in_threadpool(id_token.verify_oauth2_token, credential, GoogleRequest(), client_id)
+        return await run_in_threadpool(verify_google_credential, credential, client_id)
     except google_errors.TransportError:
         raise HTTPException(502, "Google sign-in could not be reached. Try again.") from None
     except (google_errors.GoogleAuthError, ValueError):
@@ -228,7 +239,7 @@ async def read_photo(public_id: str, profile_id: UUID, request: Request):
         event, own, member = await account(db, request, public_id)
         if own.id == str(profile_id):
             profile = own
-        elif event.messages_enabled and member.accepts_messages:
+        elif event.messages_enabled and event.state != "closed" and member.accepts_messages:
             their_membership = await db.get(PartyMember, (event.id, str(profile_id)))
             profile = await db.get(PartyProfile, str(profile_id)) if their_membership and their_membership.accepts_messages else None
         else:

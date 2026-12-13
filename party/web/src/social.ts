@@ -110,9 +110,9 @@ export function guestProfile(root: HTMLElement, endpoint: string, signedIn: bool
     content.innerHTML = `
       <div class="profile-summary">${avatarMarkup(profile, endpoint)}<div><strong>${escape(profile.name)}</strong><p class="muted">Christmas party guest</p></div></div>
       <dl class="profile-stats">
-        <div><dt>Orders placed</dt><dd>${profile.stats.orders}</dd></div>
-        <div><dt>Drinks served</dt><dd>${profile.stats.drinksServed}</dd></div>
-        <div><dt>Songs queued</dt><dd>${profile.stats.songsQueued}</dd></div>
+        <div><dt>Orders placed</dt><dd data-stat="orders">${profile.stats.orders}</dd></div>
+        <div><dt>Drinks served</dt><dd data-stat="drinksServed">${profile.stats.drinksServed}</dd></div>
+        <div><dt>Songs queued</dt><dd data-stat="songsQueued">${profile.stats.songsQueued}</dd></div>
       </dl>
       <form class="panel stack">
         <label>Party name <input name="name" value="${escape(profile.name)}" maxlength="30" autocomplete="nickname" required></label>
@@ -153,8 +153,13 @@ export function guestProfile(root: HTMLElement, endpoint: string, signedIn: bool
         let data: string;
         try { data = await encodeImage(file); }
         catch { setFeedback(feedback, 'Choose a readable image under 12 MB.', true); return; }
-        await api(endpoint + '/account/photo', 'PUT', { data });
-        await signedInProfile();
+        const result = await api<{ profile: Guest }>(endpoint + '/account/photo', 'PUT', { data });
+        element(content, '.profile-summary .guest-avatar').outerHTML = avatarMarkup(result.profile, endpoint);
+        const avatars = element<HTMLSelectElement>(form, '[name=avatar]');
+        if (!Array.from(avatars.options).some(option => option.value === 'photo')) {
+          avatars.add(new Option('My photo', 'photo'));
+        }
+        avatars.value = 'photo';
         setFeedback(feedback, 'Photo updated.');
       } catch (error) { setFeedback(feedback, message(error), true); }
       finally { photo.disabled = false; photo.value = ''; }
@@ -173,7 +178,17 @@ export function guestProfile(root: HTMLElement, endpoint: string, signedIn: bool
   }
 
   async function open() {
-    if (opened) return;
+    if (opened) {
+      if (signedIn && content.querySelector('[data-stat]')) {
+        try {
+          const profile = await api<Profile>(endpoint + '/account');
+          for (const node of content.querySelectorAll<HTMLElement>('[data-stat]')) {
+            node.textContent = String(profile.stats[node.dataset.stat as keyof Profile['stats']]);
+          }
+        } catch (error) { setFeedback(feedback, message(error), true); }
+      }
+      return;
+    }
     opened = true;
     if (signedIn) await signedInProfile();
     else if (canSignIn) await signIn();
