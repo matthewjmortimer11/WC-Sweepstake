@@ -26,10 +26,10 @@ from party.stats import menu_with_alcohols, order_stats
 from party.stock import effective_menu, ingredients_for, initialize_stock, recipe_revision, recipes_for, unavailable_stock
 from party.music import can_request, music_enabled, router as music_router
 from party.polls import clear_poll, poll_view, router as poll_router
-from party.screen import router as screen_router, screen_view
+from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
     DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
-    OrderRequest, PairCode, SettingsUpdate, StockUpdate,
+    OrderRequest, PairCode, SettingsUpdate, SnowRequest, StockUpdate,
 )
 
 ROOT = Path(__file__).resolve().parents[1] / "static" / "party"
@@ -168,7 +168,26 @@ async def guest_view(public_id: str, request: Request):
             "profile": {"id": profile.id, "name": profile.name} if profile else None,
             "screen": screen_view(event),
             "poll": await poll_view(db, event, guest.vote_key if guest else None),
+            "snowRequests": {"enabled": settings.guestSnow.enabled and event.state != "closed",
+                             "cooldown": settings.guestSnow.cooldown},
         }
+
+
+@api.post("/guest/{public_id}/snow")
+async def guest_snow(public_id: str, body: SnowRequest, request: Request):
+    check_browser_write(request)
+    limit(request, "snow", 12)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, public_id, public=True)
+        event = await lock_event(db, event.id)
+        await get_session(db, request, event, "guest")
+        if event.state == "closed":
+            raise HTTPException(409, "The party has ended.")
+        settings = DisplaySettings.model_validate(event.settings)
+        if not settings.guestSnow.enabled:
+            raise HTTPException(409, "The host has switched this off for now.")
+        return {"snow": start_snow(event, body.label, settings.guestSnow.cooldown, utcnow()),
+                "cooldown": settings.guestSnow.cooldown}
 
 
 @api.post("/guest/{public_id}/orders", status_code=201)

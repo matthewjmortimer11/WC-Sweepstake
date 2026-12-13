@@ -1,13 +1,14 @@
 import { api, element, escape, message, setBusy, setFeedback, useStorage } from './common';
 import { icon } from './icons';
-import { trackLength, trackVersion } from './party-ui';
+import { clockTime, trackLength, trackVersion } from './party-ui';
 import spotifyLogo from './spotify-white.png';
 
 type SongState = 'pending' | 'sending' | 'queued' | 'uncertain' | 'handled' | 'declined';
 type Song = { id: string; title: string; trackId: string | null; state: SongState; label?: string };
 type Track = { id: string; name: string; artists: string; album: string; explicit: boolean; year?: string; durationMs?: number | null };
 type Device = { id: string; name: string; active: boolean };
-type GuestMusic = { accepting: boolean; search: boolean; songs: Song[] };
+type Quota = { limit: number; used: number; resetMinutes: number; nextAt: string | null };
+type GuestMusic = { accepting: boolean; search: boolean; songs: Song[]; quota?: Quota };
 type HostMusic = { accepting: boolean; closed: boolean; configured: boolean; connected: boolean; songs: Song[] };
 const states: Record<SongState, string> = {
   pending: 'Waiting for the host', sending: 'Sending to Spotify', uncertain: 'Needs a queue check',
@@ -39,6 +40,7 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       <p class="feedback" role="status"></p>
     </form>
     <div class="songs-closed" id="music-closed" hidden>${icon('music')}<p></p></div>
+    <p class="small" id="music-quota" hidden></p>
     <p class="feedback" id="music-feedback" role="status"></p>
     <div id="song-results" class="stack"></div>
     <section id="your-songs" class="stack" aria-label="Your song requests" hidden>
@@ -77,18 +79,25 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       const data = await api<GuestMusic>(endpoint);
       if (call !== revision) return;
       songs = data.songs;
-      const remaining = Math.max(0, 3 - songs.length);
+      const quota = data.quota ?? { limit: 3, used: songs.length, resetMinutes: 0, nextAt: null };
+      const remaining = Math.max(0, quota.limit - quota.used);
+      const back = quota.nextAt ? clockTime(quota.nextAt) : '';
       available = data.accepting && data.search && remaining > 0;
       searchForm.hidden = results.hidden = !available;
       const closed = element<HTMLElement>(root, '#music-closed');
       closed.hidden = available;
-      element(closed, 'p').textContent = !remaining ? 'You’ve used your 3 song requests for tonight.'
+      element(closed, 'p').textContent = !remaining ? (back ? `You’ve used your ${quota.limit} song requests for now. Another comes back at ${back}.`
+          : `You’ve used your ${quota.limit} song requests for tonight.`)
         : !data.accepting ? 'Song requests are paused for now. Check back in a bit.'
         : 'Spotify isn’t connected right now. Try again later.';
       state.hidden = false;
-      state.textContent = !remaining ? 'All 3 requests used' : !data.accepting
+      const note = element<HTMLElement>(root, '#music-quota');
+      note.hidden = !available || !quota.resetMinutes;
+      note.textContent = quota.used && back ? `Each request comes back ${quota.resetMinutes} minutes after you use it. Next one back at ${back}.`
+        : `Each request comes back ${quota.resetMinutes} minutes after you use it.`;
+      state.textContent = !remaining ? (back ? 'Next request at ' + back : 'All requests used') : !data.accepting
         ? 'Queue paused' : !data.search ? 'Spotify offline'
-        : `${remaining} ${remaining === 1 ? 'add' : 'adds'} left`;
+        : `${remaining} of ${quota.limit} left`;
       const key = JSON.stringify(songs);
       if (key !== previous) {
         previous = key;

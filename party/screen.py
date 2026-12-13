@@ -37,9 +37,32 @@ def new_timer(label: str, seconds: int, now: datetime) -> dict:
     return {"label": label, "seconds": seconds, "remaining": seconds, "endsAt": (now + timedelta(seconds=seconds)).isoformat()}
 
 
+SNOW_SECONDS = 20
+
+
 def screen_view(event: PartyEvent) -> dict:
     state = event.screen or {}
-    return {"rules": state.get("rules"), "timer": state.get("timer")}
+    view = {"rules": state.get("rules"), "timer": state.get("timer")}
+    if state.get("snow"):
+        view["snow"] = state["snow"]
+    return view
+
+
+def start_snow(event: PartyEvent, label: str, cooldown: int, now: datetime) -> dict:
+    """Record a guest's snow burst for the TV, unless the last one is still cooling down."""
+    state = screen_view(event)
+    last = state.get("snow")
+    if last:
+        ready = utc(datetime.fromisoformat(last["at"])) + timedelta(seconds=cooldown)
+        if ready > now:
+            wait = ceil((ready - now).total_seconds())
+            raise HTTPException(409, f"It’s already snowing. Try again in {wait} seconds.")
+    snow = {
+        "id": int((last or {}).get("id", 0)) + 1, "label": label, "at": now.isoformat(),
+        "until": (now + timedelta(seconds=SNOW_SECONDS)).isoformat(),
+    }
+    event.screen = {**state, "snow": snow}
+    return snow
 
 
 async def screen_event(db, request: Request, event_id: str):

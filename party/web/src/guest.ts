@@ -6,7 +6,7 @@ import { guestGamePoll } from './game-poll';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
-import type { Drink, GuestData, Order } from './types';
+import type { Drink, GuestData, Order, SnowBurst } from './types';
 
 type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table';
 
@@ -57,6 +57,7 @@ export async function guest(app: HTMLElement, publicId: string) {
           <a class="welcome-action" id="welcome-browse" href="#menu">${icon('menu', 'welcome-icon')}<strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
           ${data.music ? `<a class="welcome-action" href="#songs">${icon('music', 'welcome-icon')}<strong>Add a song</strong><span aria-hidden="true">→</span></a>` : ''}
+          <button type="button" class="welcome-action welcome-snow" id="welcome-snow" hidden>${icon('snow', 'welcome-icon')}<span><strong>Make it snow</strong><small id="snow-status"></small></span></button>
         </nav>
         <section class="welcome-other" aria-labelledby="guest-other-title">
           <h2 class="eyebrow" id="guest-other-title">Other</h2>
@@ -361,7 +362,54 @@ export async function guest(app: HTMLElement, publicId: string) {
     }
     renderReceipts();
     drawOrdering();
+    drawSnow();
   }
+
+  const snowButton = element<HTMLButtonElement>(app, '#welcome-snow');
+  let snowBusy = false;
+  function drawSnow() {
+    const rules = data.snowRequests;
+    snowButton.hidden = !rules?.enabled;
+    if (snowButton.hidden || !rules) return;
+    const now = Date.now() + timerOffset;
+    const last = data.screen?.snow;
+    const wait = last ? Math.max(0, Math.ceil((Date.parse(last.at) + rules.cooldown * 1000 - now) / 1000)) : 0;
+    const falling = Boolean(last && Date.parse(last.until) > now);
+    snowButton.disabled = snowBusy || wait > 0;
+    element(snowButton, '#snow-status').textContent = snowBusy ? 'Sending snow to the TV…'
+      : falling ? 'It’s snowing on the TV' : wait ? `Ready again in ${wait}s` : 'Snow falls on the TV for everyone';
+  }
+
+  function phoneFlurry() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas = document.createElement('canvas');
+    canvas.className = 'phone-snow';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.append(canvas);
+    void import('./snow').then(({ createSnow }) => {
+      const fall = createSnow(canvas);
+      fall.start({ enabled: true, style: 'gentle', density: 70 });
+      window.setTimeout(() => canvas.classList.add('melting'), 3200);
+      window.setTimeout(() => { fall.stop(); canvas.remove(); }, 4700);
+    }).catch(() => canvas.remove());
+  }
+
+  snowButton.addEventListener('click', async () => {
+    if (snowButton.disabled) return;
+    snowBusy = true;
+    drawSnow();
+    try {
+      const label = (data.profile?.name || rememberedName || '').slice(0, 30);
+      const result = await api<{ snow: SnowBurst }>(endpoint + '/snow', 'POST', { label });
+      data.screen = { ...data.screen, snow: result.snow };
+      phoneFlurry();
+      setFeedback(feedback, 'It’s snowing on the TV.');
+    } catch (error) { setFeedback(feedback, message(error), true); }
+    finally {
+      snowBusy = false;
+      drawSnow();
+    }
+  });
 
   function drawOrdering() {
     const clock = lastCall();
@@ -439,7 +487,10 @@ export async function guest(app: HTMLElement, publicId: string) {
   apply();
   showGuestView();
   poll(refresh);
-  window.setInterval(() => { if (data.lastOrdersUntil) drawOrdering(); }, 1000);
+  window.setInterval(() => {
+    if (data.lastOrdersUntil) drawOrdering();
+    if (view === 'home') drawSnow();
+  }, 1000);
 }
 
 function card(drink: Drink, canOrder: boolean): string {

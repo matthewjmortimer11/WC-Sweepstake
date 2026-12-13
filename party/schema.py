@@ -117,6 +117,22 @@ class LookSettings(Payload):
     transition: Literal["crystal", "iris", "slices", "blur", "crossfade"] = "crystal"
 
 
+class SongSettings(Payload):
+    """How many songs each guest can request, and how long before a used request comes back (0 means never)."""
+    perGuest: int = Field(default=5, ge=1, le=20)
+    resetMinutes: int = Field(default=30, ge=0, le=240, multiple_of=5)
+
+
+class SnowRequest(Payload):
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)] = ""
+
+
+class GuestSnowSettings(Payload):
+    """Guests can set off a snow burst on the TV from their phones."""
+    enabled: bool = True
+    cooldown: int = Field(default=45, ge=15, le=600, multiple_of=5)
+
+
 class DisplaySettings(Payload):
     menu: MenuSettings = Field(default_factory=MenuSettings)
     snow: SnowSettings = Field(default_factory=SnowSettings)
@@ -126,6 +142,8 @@ class DisplaySettings(Payload):
     showQr: bool = True
     widgets: ScreenWidgets = Field(default_factory=ScreenWidgets)
     look: LookSettings = Field(default_factory=LookSettings)
+    guestSnow: GuestSnowSettings = Field(default_factory=GuestSnowSettings)
+    songs: SongSettings = Field(default_factory=SongSettings)
     spotifyDisplay: Literal["off", "current", "2", "3", "5"] = "5"
     tvOrderLimit: int = Field(default=1, ge=1, le=4)
     maxPerOrder: int = Field(default=3, ge=1, le=8)

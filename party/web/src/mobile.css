@@ -397,3 +397,14 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
   .host-tabs .host-order-count { position: absolute; top: .3rem; left: calc(50% + .45rem); margin: 0; }
 }
 .stock-row small.stock-warning { color: var(--error); }
+
+/* Make it snow */
+.welcome-snow { width: 100%; border: 0; border-bottom: 1px solid #e9d1a440; background: none; font: inherit; text-align: left; cursor: pointer; }
+.welcome-snow small { display: block; margin-top: .24rem; color: var(--muted); font-size: .83rem; }
+.welcome-snow:disabled { opacity: 1; cursor: default; }
+.welcome-snow:disabled strong, .welcome-snow:disabled .welcome-icon { color: var(--muted); }
+.phone-snow { position: fixed; z-index: 5; inset: 0; width: 100%; height: 100%; pointer-events: none;
+  animation: phone-snow-in .9s ease both; transition: opacity 1.4s ease; }
+.phone-snow.melting { opacity: 0; }
+@keyframes phone-snow-in { from { opacity: 0; } }
+#music-quota { margin-top: -.4rem; }

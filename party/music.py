@@ -6,7 +6,8 @@ import os
 import re
 import secrets
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
+from math import ceil
 from time import monotonic
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
@@ -15,13 +16,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, StringConstraints
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 
 from db import AsyncSessionLocal
 from party import spotify
 from party.access import check_browser_write, get_event, get_session, limit, public_origin, utc
 from party.models import PartyMusic, PartySession, PartySong, utcnow
 from party.orders import lock_event
+from party.schema import DisplaySettings
 
 OAUTH_COOKIE = "wheesht_spotify_oauth"
 UNRESOLVED = ("pending", "sending", "uncertain")
@@ -99,6 +101,20 @@ def can_request(event, music: PartyMusic | None) -> bool:
     return event.state != "closed" and bool(music and music.accepting)
 
 
+async def song_quota(db, event, guest_key: str) -> dict:
+    """Requests this guest has used inside the reset window, and when the oldest one comes back."""
+    rules = DisplaySettings.model_validate(event.settings).songs
+    counted = select(PartySong.created).where(
+        PartySong.event_id == event.id, PartySong.guest == guest_key, PartySong.state != "failed",
+    )
+    if rules.resetMinutes:
+        counted = counted.where(PartySong.created >= utcnow() - timedelta(minutes=rules.resetMinutes))
+    used = list(await db.scalars(counted.order_by(PartySong.created.asc())))
+    next_at = utc(used[0]) + timedelta(minutes=rules.resetMinutes) if used and rules.resetMinutes else None
+    return {"limit": rules.perGuest, "used": len(used), "resetMinutes": rules.resetMinutes,
+            "nextAt": next_at.isoformat() if next_at else None}
+
+
 async def get_or_create_music(db, event_id: str) -> PartyMusic:
     music = await db.get(PartyMusic, event_id)
     if music is None:
@@ -116,9 +132,13 @@ async def guest_music(public_id: str, request: Request):
         songs = await db.scalars(select(PartySong).where(
             PartySong.event_id == event.id, PartySong.guest == guest.guest_key, PartySong.state != "failed"
         ).order_by(PartySong.created.desc()).limit(20)) if guest else []
+        rules = DisplaySettings.model_validate(event.settings).songs
         return {
             "accepting": bool(guest and can_request(event, music)), "search": connection(music, event.id),
             "songs": [view(song) for song in songs],
+            "quota": await song_quota(db, event, guest.guest_key) if guest else {
+                "limit": rules.perGuest, "used": 0, "resetMinutes": rules.resetMinutes, "nextAt": None,
+            },
         }
 
 
@@ -173,11 +193,13 @@ async def submit_song(public_id: str, draft: SongDraft, request: Request, *, dir
             raise HTTPException(409, "Song requests are paused.")
         if direct and not connection(music, event.id):
             raise HTTPException(409, "The host needs to connect Spotify first.")
-        count = await db.scalar(select(func.count()).select_from(PartySong).where(
-            PartySong.event_id == event.id, PartySong.guest == guest.guest_key, PartySong.state != "failed"
-        ))
-        if count >= 3:
-            raise HTTPException(409, "You’ve used your three song requests.")
+        quota = await song_quota(db, event, guest.guest_key)
+        if quota["used"] >= quota["limit"]:
+            if quota["nextAt"]:
+                wait = max(1, ceil((utc(datetime.fromisoformat(quota["nextAt"])) - utcnow()).total_seconds() / 60))
+                raise HTTPException(409, f"You’ve used your song requests for now. Another comes back in {wait} "
+                                         f"{'minute' if wait == 1 else 'minutes'}.")
+            raise HTTPException(409, "You’ve used all your song requests.")
         active = list(await db.scalars(select(PartySong).where(
             PartySong.event_id == event.id, PartySong.state.in_(UNRESOLVED)
         ).limit(25)))

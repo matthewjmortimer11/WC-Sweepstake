@@ -15,6 +15,9 @@ const styles = ['gentle', 'flurry', 'bokeh', 'crystal'] as const;
 const modes = ['schedule', 'always', 'off'] as const;
 const spotifyModes = { off: 'Hidden', current: 'Current song only', '2': 'Current song + 2', '3': 'Current song + 3', '5': 'Current song + 5' } as const;
 const spotifyValues = ['off', 'current', '2', '3', '5'] as const;
+const snowWaits = [15, 30, 45, 60, 120, 300] as const;
+const songResets = [0, 15, 30, 45, 60, 90, 120] as const;
+const waitLabel = (seconds: number) => seconds < 60 ? seconds + ' seconds' : seconds / 60 + (seconds === 60 ? ' minute' : ' minutes');
 // Each design choice keeps the earlier design as an option, so nothing is lost by switching.
 const lookLabels = {
   rules: { presentation: 'Presentation · paged, large type', spotlight: 'Spotlight · everything, one step lit', card: 'Card · the original quick-reference card' },
@@ -62,6 +65,14 @@ export function validateSettings(candidate: unknown): Settings {
       rules: enumValue(record(source.look).rules, rulesLooks, defaults.look.rules),
       intro: enumValue(record(source.look).intro, introLooks, defaults.look.intro),
       transition: enumValue(record(source.look).transition, transitionLooks, defaults.look.transition),
+    },
+    guestSnow: {
+      enabled: boolean(record(source.guestSnow).enabled, defaults.guestSnow.enabled),
+      cooldown: integer(record(source.guestSnow).cooldown, 15, 600, 5, defaults.guestSnow.cooldown),
+    },
+    songs: {
+      perGuest: integer(record(source.songs).perGuest, 1, 20, 1, defaults.songs.perGuest),
+      resetMinutes: integer(record(source.songs).resetMinutes, 0, 240, 5, defaults.songs.resetMinutes),
     },
     showQr: boolean(source.showQr, defaults.showQr),
     spotifyDisplay: enumValue(source.spotifyDisplay, spotifyValues, defaults.spotifyDisplay),
@@ -163,6 +174,16 @@ export function createSettingsForm(
           <div class="flow">${['#e7c27d', '#e8a0a0', '#a9d3c4', '#c9b6f2'].map(color =>
             `<button type="button" class="swatch" data-colour="${color}" style="--swatch:${color}" aria-label="Accent ${color}"></button>`).join('')}</div>
         </fieldset>
+        <fieldset class="stack"><legend>Song requests</legend><div class="form-grid">
+          <label>Requests per guest ${number('songs-per-guest', settings.songs.perGuest, 1, 20)}</label>
+          <label>A used request comes back after <select name="songs-reset">${[...new Set([...songResets, settings.songs.resetMinutes])].sort((a, b) => a - b).map(value =>
+            `<option value="${value}" ${value === settings.songs.resetMinutes ? 'selected' : ''}>${value ? value + ' minutes' : 'Never'}</option>`).join('')}</select></label>
+        </div></fieldset>
+        <fieldset class="stack"><legend>Make it snow</legend>
+          <label class="check"><input type="checkbox" name="guest-snow" ${checked(settings.guestSnow.enabled)}>Guests can make it snow on the TV</label>
+          <label>Wait between snowfalls <select name="snow-wait">${[...new Set([...snowWaits, settings.guestSnow.cooldown])].sort((a, b) => a - b).map(value =>
+            `<option value="${value}" ${value === settings.guestSnow.cooldown ? 'selected' : ''}>${waitLabel(value)}</option>`).join('')}</select></label>
+        </fieldset>
         <fieldset><legend>Order limits</legend><div class="form-grid">
           <label>Drinks per order ${number('per-order', settings.maxPerOrder, 1, 8)}</label>
           <label>Active orders per guest ${number('per-guest', settings.maxPerGuest, 1, 4)}</label>
@@ -225,6 +246,8 @@ export function createSettingsForm(
           intro: enumValue(values.get('look-intro'), introLooks, defaults.look.intro),
           transition: enumValue(values.get('look-transition'), transitionLooks, defaults.look.transition),
         },
+        guestSnow: { enabled: values.has('guest-snow'), cooldown: n('snow-wait') },
+        songs: { perGuest: n('songs-per-guest'), resetMinutes: n('songs-reset') },
         spotifyDisplay: enumValue(values.get('spotifyDisplay'), spotifyValues, defaults.spotifyDisplay),
         tvOrderLimit: n('tv-order-limit'),
         maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),

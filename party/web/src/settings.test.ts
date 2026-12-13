@@ -35,6 +35,12 @@ describe('display settings', () => {
     expect(result.showQr).toBe(false);
     expect(result.spotifyDisplay).toBe('5');
   });
+  it('keeps song and snow limits in range', () => {
+    expect(validateSettings({}).songs).toEqual({ perGuest: 5, resetMinutes: 30 });
+    expect(validateSettings({ songs: { perGuest: 12, resetMinutes: 0 } }).songs).toEqual({ perGuest: 12, resetMinutes: 0 });
+    expect(validateSettings({ songs: { perGuest: 50, resetMinutes: 7 } }).songs).toEqual({ perGuest: 5, resetMinutes: 30 });
+    expect(validateSettings({ guestSnow: { enabled: false, cooldown: 7 } }).guestSnow).toEqual({ enabled: false, cooldown: 45 });
+  });
   it('defaults older screens to one order and accepts up to four', () => {
     expect(validateSettings({}).tvOrderLimit).toBe(1);
     expect(validateSettings({ tvOrderLimit: 4 }).tvOrderLimit).toBe(4);

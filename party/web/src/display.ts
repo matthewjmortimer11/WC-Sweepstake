@@ -12,6 +12,7 @@ import { pageMarkup, presentationMarkup } from './rules-present';
 import { createSnow } from './snow';
 import { createClock } from './clock-snow';
 import { removeGently, reveal, settleText } from './motion';
+import { createSnowBurst } from './snow-burst';
 import { playIntro } from './intro';
 import { createCrystals } from './stage-fx';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
@@ -46,8 +47,12 @@ const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const saved = useStorage<Pick<DisplayData, 'settings' | 'menu'>>('localStorage', storageKey);
 const snow = createSnow(element(stage, '#snow'));
 const crystals = createCrystals(element<HTMLCanvasElement>(stage, '#stage-fx'));
-const clockFace = createClock(element(stage, '#time'), element<HTMLCanvasElement>(stage, '#clock-snow'), () =>
-  settings.snow.enabled ? (snow as { cfg?: { wind?: number } | null }).cfg?.wind ?? 14 : 14);
+const snowWind = () => settings.snow.enabled ? (snow as { cfg?: { wind?: number } | null }).cfg?.wind ?? 14 : 14;
+const snowBurst = createSnowBurst(element<HTMLCanvasElement>(stage, '#snow-burst'), snowWind);
+let snowSeen: number | null = null;
+let snowNoteTimer = 0;
+let snowFrostTimer = 0;
+const clockFace = createClock(element(stage, '#time'), element<HTMLCanvasElement>(stage, '#clock-snow'), snowWind);
 let changingPhoto = false;
 
 let screen: ScreenState = { rules: null, timer: null };
@@ -588,6 +593,24 @@ function showAlerts(notices: DisplayNotice[]) {
   if (waiting) pending.textContent = `${waiting} more ${waiting === 1 ? 'order' : 'orders'} waiting`;
 }
 
+// A guest pressed "Make it snow". Play each burst once, and only while it is still meant to be falling.
+function showSnowBurst(burst: ScreenState['snow']) {
+  if (!burst || burst.id === snowSeen) return;
+  const firstLook = snowSeen === null;
+  snowSeen = burst.id;
+  const left = Date.parse(burst.until) - (Date.now() + timerOffset);
+  if (left <= 1500 || (firstLook && left > 25_000)) return;
+  snowBurst.start(left);
+  stage.classList.add('snow-burst');
+  const note = element<HTMLElement>(stage, '#snow-note');
+  element(note, 'strong').textContent = burst.label ? `${burst.label} made it snow` : 'Somebody made it snow';
+  reveal(note, true);
+  window.clearTimeout(snowNoteTimer);
+  snowNoteTimer = window.setTimeout(() => reveal(note, false), Math.min(left, 9000));
+  window.clearTimeout(snowFrostTimer);
+  snowFrostTimer = window.setTimeout(() => stage.classList.remove('snow-burst'), left);
+}
+
 async function refresh() {
   const generation = ++refreshGeneration;
   try {
@@ -619,6 +642,7 @@ async function refresh() {
     orderService = data;
     renderLastOrders();
     screen = data.screen ?? { rules: null, timer: null };
+    showSnowBurst(screen.snow);
     gamePoll = data.poll ?? null;
     renderPresentation();
     renderTimer();

@@ -33,7 +33,8 @@ export type GamePoll = {
 export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 'switch' | 'rummy';
 export type RulesCard = { title: string; lines: string[]; illustration?: RulesIllustration };
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
-export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null };
+export type SnowBurst = { id: number; label: string; at: string; until: string };
+export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null; snow?: SnowBurst };
 export type ScreenWidgets = { clock: boolean; title: boolean; countdown: boolean; captions: boolean; orders: boolean };
 export const rulesLooks = ['presentation', 'spotlight', 'card'] as const;
 export const introLooks = ['crystal', 'frost', 'none'] as const;
@@ -48,6 +49,8 @@ export type Settings = {
   showQr: boolean;
   widgets: ScreenWidgets;
   look: LookSettings;
+  guestSnow: { enabled: boolean; cooldown: number };
+  songs: { perGuest: number; resetMinutes: number };
   spotifyDisplay: 'off' | 'current' | '2' | '3' | '5';
   tvOrderLimit: number;
   maxPerOrder: number;
@@ -59,6 +62,7 @@ export type GuestData = OrderService & {
   orders: Order[]; maxPerOrder: number; joined: boolean; orderScope: string | null; music: boolean;
   signIn: boolean; profile: { id: string; name: string } | null;
   screen: ScreenState; poll: GamePoll | null;
+  snowRequests?: { enabled: boolean; cooldown: number };
 };
 export type StockMenu = {
   menu: Drink[]; recipeMenu: Drink[]; ingredients: Ingredient[];

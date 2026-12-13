@@ -7,6 +7,8 @@
   "showQr": true,
   "widgets": {"clock": true, "title": true, "countdown": true, "captions": true, "orders": true},
   "look": {"rules": "presentation", "intro": "crystal", "transition": "crystal"},
+  "guestSnow": {"enabled": true, "cooldown": 45},
+  "songs": {"perGuest": 5, "resetMinutes": 30},
   "spotifyDisplay": "5",
   "tvOrderLimit": 1,
   "maxPerOrder": 3,

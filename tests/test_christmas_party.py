@@ -804,3 +804,88 @@ async def test_next_game_poll_reveals_results_on_close_and_preserves_ballots(cli
         next_poll = await host.post(polls, json={"options": options[:2]})
         assert next_poll.status_code == 201 and next_poll.json()["total"] == 0
         assert (await alice.put(vote, json={"game": "rummy"})).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_guests_make_it_snow_with_a_cooldown_the_host_controls(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest, browser() as stranger, browser() as tv:
+        path = "/christmas/api/guest/guest-link"
+        await sign_in(host)
+        await pair(host, tv)
+        assert (await stranger.post(path + "/snow", json={"label": "Nobody"})).status_code == 401
+        await join(guest)
+        view = (await guest.get(path)).json()
+        assert view["snowRequests"] == {"enabled": True, "cooldown": 45}
+        assert "snow" not in view["screen"]
+
+        result = await guest.post(path + "/snow", json={"label": "  Isla  "})
+        assert result.status_code == 200, result.text
+        snow = result.json()["snow"]
+        assert snow["id"] == 1 and snow["label"] == "Isla"
+        assert (await tv.get("/christmas/api/display/christmas")).json()["screen"]["snow"] == snow
+
+        again = await guest.post(path + "/snow", json={"label": "Isla"})
+        assert again.status_code == 409 and "Try again in" in again.json()["detail"]
+
+        # Rules changes on the TV keep the snow record, so the cooldown still holds.
+        card = {"title": "Coup", "lines": ["Bluff well"]}
+        assert (await host.put("/christmas/api/host/christmas/screen/rules", json={"card": card})).status_code == 200
+        assert (await guest.get(path)).json()["screen"]["snow"]["id"] == 1
+
+        settings = DisplaySettings(guestSnow={"enabled": False, "cooldown": 15}).model_dump()
+        result = await host.put("/christmas/api/host/christmas/settings", json={"settings": settings, "revision": 1})
+        assert result.status_code == 200, result.text
+        assert (await guest.get(path)).json()["snowRequests"] == {"enabled": False, "cooldown": 15}
+        off = await guest.post(path + "/snow", json={})
+        assert off.status_code == 409 and "switched this off" in off.json()["detail"]
+        invalid = {**DisplaySettings().model_dump(), "guestSnow": {"enabled": True, "cooldown": 7}}
+        assert (await host.put("/christmas/api/host/christmas/settings", json={
+            "settings": invalid, "revision": 2,
+        })).status_code == 422
+
+        await host.put("/christmas/api/host/christmas/state", json={"state": "closed"})
+        assert (await guest.get(path)).json()["snowRequests"]["enabled"] is False
+        assert (await guest.post(path + "/snow", json={})).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_song_requests_follow_the_host_limit_and_come_back_after_the_reset(client, monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy import update as sql_update
+
+    from party.models import PartySong, utcnow
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_MUSIC_ENABLED", "1")
+    guest_path = "/christmas/api/guest/guest-link/music"
+
+    def song(title):
+        return {"key": str(uuid4()), "label": "Holly", "title": title, "link": ""}
+
+    async with browser() as host, browser() as guest:
+        await sign_in(host)
+        assert (await host.put("/christmas/api/host/christmas/music", json={"accepting": True})).is_success
+        settings = DisplaySettings(songs={"perGuest": 2, "resetMinutes": 30}).model_dump()
+        assert (await host.put("/christmas/api/host/christmas/settings", json={"settings": settings, "revision": 1})).is_success
+        await join(guest)
+        assert (await guest.get(guest_path)).json()["quota"] == {"limit": 2, "used": 0, "resetMinutes": 30, "nextAt": None}
+        for title in ("First song", "Second song"):
+            assert (await guest.post(guest_path, json=song(title))).status_code == 201
+        quota = (await guest.get(guest_path)).json()["quota"]
+        assert quota["used"] == 2 and quota["nextAt"]
+        full = await guest.post(guest_path, json=song("Third song"))
+        assert full.status_code == 409 and "comes back in 30 minutes" in full.json()["detail"]
+
+        async with AsyncSessionLocal.begin() as db:
+            await db.execute(sql_update(PartySong).where(PartySong.title == "First song")
+                             .values(created=utcnow() - timedelta(minutes=31)))
+        assert (await guest.get(guest_path)).json()["quota"]["used"] == 1
+        assert (await guest.post(guest_path, json=song("Third song"))).status_code == 201
+
+        never = DisplaySettings(songs={"perGuest": 3, "resetMinutes": 0}).model_dump()
+        assert (await host.put("/christmas/api/host/christmas/settings", json={"settings": never, "revision": 2})).is_success
+        assert (await guest.get(guest_path)).json()["quota"]["used"] == 3
+        done = await guest.post(guest_path, json=song("Fourth song"))
+        assert done.status_code == 409 and done.json()["detail"] == "You’ve used all your song requests."

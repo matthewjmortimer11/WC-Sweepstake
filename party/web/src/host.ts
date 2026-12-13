@@ -223,7 +223,7 @@ export async function host(app: HTMLElement, id: string) {
         <p class="small" id="menu-override" role="status"></p></div>
         <section id="host-game-poll" class="panel stack"></section>
         <div id="tv-live" class="stack"></div>
-        <details class="panel"><summary>TV appearance and widgets</summary><div id="tv-settings" class="section"></div></details>`;
+        <details class="panel"><summary>Settings · TV, songs and snow</summary><div id="tv-settings" class="section"></div></details>`;
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();
