@@ -1,6 +1,18 @@
-import { api, element, escape, message, setBusy, setFeedback } from './common';
+import { active, api, element, escape, message, setBusy, setFeedback } from './common';
 import { alcoholTypes } from './types';
-import type { Choice, Drink, StockMenu } from './types';
+import type { Choice, Drink, Order, StockMenu } from './types';
+
+/** Open orders that a sold-out drink or ingredient would touch. */
+export function ordersUsing(orders: Order[], menu: Drink[], kind: 'drinks' | 'ingredients', id: string): Order[] {
+  return orders.filter(order => active.has(order.state) && order.items.some(item => {
+    if (kind === 'drinks') return item.drink === id;
+    const drink = menu.find(row => row.id === item.drink);
+    if (!drink) return false;
+    if (drink.stockIds?.includes(id)) return true;
+    return Object.entries(item.choices).some(([group, choice]) =>
+      drink.groups.find(row => row.id === group)?.choices.find(row => row.id === choice)?.stockIds?.includes(id));
+  }));
+}
 
 const key = () => crypto.randomUUID().slice(0, 16);
 
@@ -19,10 +31,14 @@ export class MenuEditor {
   private stockOptionsKey = '';
   private ingredientQuery = '';
   private form?: HTMLFormElement;
+  private orders: Order[] = [];
+  private armed = '';
+  private armedNote = '';
 
   constructor(private root: HTMLElement, private endpoint: string, data: StockMenu,
               private refresh: () => Promise<void>) {
     this.stock = data;
+    this.orders = ordersOf(data);
     this.draft = structuredClone(data.recipeMenu);
     this.revision = data.recipeRevision;
     this.render();
@@ -31,6 +47,7 @@ export class MenuEditor {
   sync(data: StockMenu) {
     if (this.publishing || this.stockBusy) return;
     this.stock = data;
+    if ('orders' in data) this.orders = ordersOf(data);
     if (data.recipeRevision === this.revision) {
       this.paintStock();
     } else if (this.changed) {
@@ -76,16 +93,17 @@ export class MenuEditor {
     }
     const list = element(this.root, '[data-stock-list]');
     const query = this.ingredientQuery.trim().toLowerCase();
-    const key = JSON.stringify([ingredients, [...usage], query]);
+    const key = JSON.stringify([ingredients, [...usage], query, this.armed]);
     if (this.stockListKey !== key) {
       this.stockListKey = key;
       list.innerHTML = ingredients.filter(item => item.label.toLowerCase().includes(query)).map(item => {
         const count = usage.get(item.id) ?? 0;
         return `<div class="stock-row">
           <div><strong>${escape(item.label)}</strong>
-          <small>${item.available ? 'In stock' : 'Sold out'} · ${count ? count + (count === 1 ? ' drink' : ' drinks') : 'No linked drinks'}</small></div>
-          <button class="btn${item.available ? ' quiet' : ''}" type="button" data-stock-toggle="ingredients" data-stock-id="${escape(item.id)}"
-            aria-label="${item.available ? 'Mark ' + escape(item.label) + ' sold out' : 'Restore ' + escape(item.label)}">${item.available ? 'Mark sold out' : 'Restore'}</button>
+          <small${this.armed === 'ingredients:' + item.id ? ' class="stock-warning"' : ''}>${this.armed === 'ingredients:' + item.id ? escape(this.armedNote)
+            : (item.available ? 'In stock' : 'Sold out') + ' · ' + (count ? count + (count === 1 ? ' drink' : ' drinks') : 'No linked drinks')}</small></div>
+          <button class="btn${item.available && this.armed !== 'ingredients:' + item.id ? ' quiet' : ''}" type="button" data-stock-toggle="ingredients" data-stock-id="${escape(item.id)}"
+            aria-label="${item.available ? 'Mark ' + escape(item.label) + ' sold out' : 'Restore ' + escape(item.label)}">${!item.available ? 'Restore' : this.armed === 'ingredients:' + item.id ? 'Confirm sold out' : 'Mark sold out'}</button>
         </div>`;
       }).join('') || (query ? '<p class="small">No ingredients match that search.</p>'
         : '<p class="small">Add a bottle or mixer to start tracking stock.</p>');
@@ -108,11 +126,12 @@ export class MenuEditor {
       button.hidden = !recipe;
       if (!recipe) continue;
       button.disabled = this.stockBusy || this.publishing;
-      button.textContent = recipe.available ? 'Mark sold out' : 'Restore';
-      button.classList.toggle('quiet', recipe.available);
+      const armed = recipe.available && this.armed === 'drinks:' + recipe.id;
+      button.textContent = armed ? 'Confirm sold out' : recipe.available ? 'Mark sold out' : 'Restore';
+      button.classList.toggle('quiet', recipe.available && !armed);
       button.setAttribute('aria-label', recipe.available ? 'Mark ' + recipe.name + ' sold out' : 'Restore ' + recipe.name);
-      element(row, '[data-drink-stock-label]').textContent =
-        recipe.available ? (available ? '' : 'Ingredient unavailable') : 'Sold out';
+      element(row, '[data-drink-stock-label]').textContent = armed ? this.armedNote
+        : recipe.available ? (available ? '' : 'Ingredient unavailable') : 'Sold out';
     }
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-stock-list] button, [data-new-ingredient] button')) {
       button.disabled = this.stockBusy || this.publishing;
@@ -179,6 +198,24 @@ export class MenuEditor {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-stock-toggle]');
       if (!button || button.disabled) return;
       const id = button.dataset.stockId;
+      const kind = button.dataset.stockToggle === 'ingredients' ? 'ingredients' : 'drinks';
+      const current = kind === 'ingredients' ? this.stock.ingredients.find(row => row.id === id)?.available
+        : this.stock.recipeMenu.find(row => row.id === id)?.available;
+      const touched = current && id ? ordersUsing(this.orders, this.stock.recipeMenu, kind, id) : [];
+      const armKey = kind + ':' + id;
+      if (touched.length && this.armed !== armKey) {
+        this.armed = armKey;
+        const name = kind === 'ingredients' ? this.stock.ingredients.find(row => row.id === id)?.label
+          : this.stock.recipeMenu.find(row => row.id === id)?.name;
+        const list = touched.slice(0, 4).map(order => `#${order.number} ${order.label}`).join(', ') + (touched.length > 4 ? ' and more' : '');
+        this.armedNote = `In ${touched.length === 1 ? 'an open order' : touched.length + ' open orders'}: ${list}`;
+        setFeedback(element(this.root, '[data-stock-feedback]'), `${name} is ${this.armedNote.charAt(0).toLowerCase()}${this.armedNote.slice(1)}. Tap Confirm sold out to go ahead.`, true);
+        this.stockListKey = '';
+        this.paintStock();
+        return;
+      }
+      this.armed = '';
+      this.armedNote = '';
       if (button.dataset.stockToggle === 'ingredients') {
         const item = this.stock.ingredients.find(row => row.id === id);
         if (item) void this.changeStock('ingredients/' + item.id, 'PUT', { available: !item.available, expected: item.available },
@@ -453,4 +490,8 @@ export class MenuEditor {
     <button class="btn quiet" type="button" data-stock-toggle="drinks" data-stock-id="${escape(drink.id)}" hidden></button>
     </div>`;
   }
+}
+
+function ordersOf(data: StockMenu): Order[] {
+  return 'orders' in data && Array.isArray((data as { orders?: unknown }).orders) ? (data as { orders: Order[] }).orders : [];
 }

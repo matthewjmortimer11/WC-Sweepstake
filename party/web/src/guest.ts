@@ -1,5 +1,7 @@
 import { api, ApiError, element, escape, message, poll, setFeedback, useStorage } from './common';
-import { Composer, isActive, receiptItems, statePill } from './composer';
+import { Composer, isActive, orderProgress, receiptItems, statePill } from './composer';
+import { icon } from './icons';
+import { clockTime } from './party-ui';
 import { guestGamePoll } from './game-poll';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
@@ -50,19 +52,19 @@ export async function guest(app: HTMLElement, publicId: string) {
       <div class="guest-welcome-actions">
         <nav class="welcome-menu" aria-label="Party menu">
           <a class="welcome-action welcome-order" id="welcome-order" href="#drinks">
-            <span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
+            ${icon('glass', 'welcome-icon')}<span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
           </a>
-          <a class="welcome-action" id="welcome-browse" href="#menu"><strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
-          <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden><strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
-          ${data.music ? '<a class="welcome-action" href="#songs"><strong>Add a song</strong><span aria-hidden="true">→</span></a>' : ''}
+          <a class="welcome-action" id="welcome-browse" href="#menu">${icon('menu', 'welcome-icon')}<strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
+          <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
+          ${data.music ? `<a class="welcome-action" href="#songs">${icon('music', 'welcome-icon')}<strong>Add a song</strong><span aria-hidden="true">→</span></a>` : ''}
         </nav>
         <section class="welcome-other" aria-labelledby="guest-other-title">
           <h2 class="eyebrow" id="guest-other-title">Other</h2>
-          <a href="#table" id="welcome-table" hidden>At the table<span aria-hidden="true">→</span></a>
-          <a href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span><span aria-hidden="true">→</span></a>
-          ${data.profile ? '' : '<button type="button" id="change-guest-name" hidden>Change name<span aria-hidden="true">→</span></button>'}
-          ${data.profile ? '<a href="#messages">Messages<span aria-hidden="true">→</span></a>' : ''}
-          ${data.signIn || data.profile ? '<a href="#profile" id="welcome-profile"><span></span><span aria-hidden="true">→</span></a>' : ''}
+          <a href="#table" id="welcome-table" hidden>${icon('cards')}At the table<span aria-hidden="true">→</span></a>
+          <a href="#receipts">${icon('receipt')}Your orders<span id="order-indicator" hidden aria-hidden="true"></span><span aria-hidden="true">→</span></a>
+          ${data.profile ? '' : `<button type="button" id="change-guest-name" hidden>${icon('pencil')}Change name<span aria-hidden="true">→</span></button>`}
+          ${data.profile ? `<a href="#messages">${icon('chat')}Messages<span aria-hidden="true">→</span></a>` : ''}
+          ${data.signIn || data.profile ? `<a href="#profile" id="welcome-profile">${icon('user')}<span></span><span aria-hidden="true">→</span></a>` : ''}
         </section>
       </div>
     </section>
@@ -287,14 +289,20 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#order-indicator').hidden = !data.orders.some(isActive);
     receipts.innerHTML = data.orders.slice(0, 10).map(order => {
       const editable = order.state === 'new' || order.state === 'needs_change';
+      const change = order.state === 'needs_change';
+      const placed = clockTime(order.created);
       return `
-        <article class="panel receipt" aria-label="Order ${order.number}">
+        <article class="panel receipt${change ? ' needs-change' : ''}" aria-label="Order ${order.number}">
           <div class="split"><h3>Order #${order.number}</h3>${statePill(order)}</div>
+          ${placed ? `<p class="small receipt-time">Placed ${placed}</p>` : ''}
+          ${orderProgress(order)}
+          ${change ? `<div class="change-callout">${icon('note')}<div><strong>The host asked for a change</strong>
+            ${order.reason ? `<p>${escape(order.reason)}</p>` : ''}</div></div>` : ''}
           ${receiptItems(order)}
           ${order.state === 'ready' ? '<p class="small">We’ll bring your drinks to you.</p>' : ''}
-          ${order.reason ? `<p class="reason">${escape(order.reason)}</p>` : ''}
+          ${order.reason && !change ? `<p class="reason">${escape(order.reason)}</p>` : ''}
           ${editable ? `<div class="flow">
-            ${data.state !== 'closed' ? `<button class="btn" data-edit="${order.id}">Edit order</button>` : ''}
+            ${data.state !== 'closed' ? `<button class="btn${change ? ' primary' : ''}" data-edit="${order.id}">${icon('pencil')}Edit order</button>` : ''}
             <button class="btn quiet" data-cancel="${order.id}">Cancel order</button>
           </div>` : ''}
         </article>`;

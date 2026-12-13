@@ -1,4 +1,6 @@
 import { ApiError, active, element, escape, labels, message, setBusy, setFeedback, useStorage } from './common';
+import { icon } from './icons';
+import { progressIndex, progressSteps } from './party-ui';
 import type { Draft, Drink, Line, Order } from './types';
 
 type Pending = { key: string; path: string; draft: Draft; scope?: string | null };
@@ -10,6 +12,15 @@ export function receiptItems(order: Order): string {
     <li>${line.quantity} × ${escape(line.name)}
       ${line.selected.length ? `<div class="small">${escape(line.selected.join(' · '))}</div>` : ''}
     </li>`).join('')}</ul>`;
+}
+
+export function orderProgress(order: Order): string {
+  const current = progressIndex(order.state);
+  if (current < 0) return '';
+  return `<ol class="order-progress" aria-label="Order progress">${progressSteps.map(([, label], index) => {
+    const state = index < current ? 'done' : index === current ? 'now' : '';
+    return `<li class="${state}"${state === 'now' ? ' aria-current="step"' : ''}><span class="step-dot">${index < current ? icon('check') : ''}</span><span>${label}</span></li>`;
+  }).join('')}</ol>`;
 }
 
 export function statePill(order: Order): string {
@@ -117,24 +128,61 @@ export class Composer {
     if (!drink.available) return;
     const line = index === undefined ? undefined : this.lines[index];
     const remaining = this.max - this.total + (line?.quantity ?? 0);
-    const options = drink.groups.map(group => `
-      <label>${escape(group.label)}
-        <select name="${escape(group.id)}" ${group.required ? 'required' : ''}>
-          <option value="">${group.required ? 'Choose an option' : 'No preference'}</option>
-          ${group.choices.filter(choice => choice.available).map(choice =>
-            `<option value="${escape(choice.id)}" ${line?.choices[group.id] === choice.id ? 'selected' : ''}>${escape(choice.label)}</option>`).join('')}
-        </select>
-      </label>`).join('');
+    const options = drink.groups.map(group => {
+      const open = group.choices.filter(choice => choice.available);
+      const picked = line?.choices[group.id] ?? (group.required && open.length === 1 ? open[0].id : '');
+      const chip = (value: string, label: string, available = true, note = '') => `
+        <label class="choice-chip${available ? '' : ' unavailable'}">
+          <input type="radio" name="${escape(group.id)}" value="${escape(value)}" ${picked === value ? 'checked' : ''}
+            ${available ? '' : 'disabled'} ${group.required ? 'required' : ''}>
+          <span>${escape(label)}${note ? ` <small>${note}</small>` : ''}</span>
+        </label>`;
+      return `<fieldset class="choice-group">
+        <legend>${escape(group.label)} <small>${group.required ? 'Choose one' : 'Optional'}</small></legend>
+        <div class="choice-chips">
+          ${group.required ? '' : chip('', 'No preference')}
+          ${group.choices.map(choice => chip(choice.id, choice.label, choice.available, choice.available ? '' : 'Sold out')).join('')}
+        </div>
+      </fieldset>`;
+    }).join('');
+    const quantity = Math.max(1, Math.min(line?.quantity ?? 1, remaining));
+    const stepper = `<div class="quantity-field">
+        <span id="quantity-label">Quantity</span>
+        <div class="stepper" role="group" aria-labelledby="quantity-label">
+          <button type="button" class="step" data-step="-1" aria-label="One fewer">${icon('minus')}</button>
+          <output aria-live="polite">${quantity}</output>
+          <button type="button" class="step" data-step="1" aria-label="One more">${icon('plus')}</button>
+        </div>
+        <input type="hidden" name="quantity" value="${quantity}">
+      </div>
+      <p class="small quantity-limit" hidden>Up to ${this.max} ${this.max === 1 ? 'drink' : 'drinks'} per order.</p>`;
     this.show(`
       <form class="stack">
         <div class="split"><p class="eyebrow">${escape(drink.category)}</p><button type="button" class="btn icon" data-close aria-label="Close">×</button></div>
         <h2 id="dialog-title">${escape(drink.name)}</h2>
         <p class="muted">${escape(drink.description)}</p>
-        ${remaining > 0 ? `${options}<label>Quantity <input name="quantity" type="number" inputmode="numeric" min="1" max="${remaining}" value="${Math.min(line?.quantity ?? 1, remaining)}" required></label>
+        ${remaining > 0 ? `${options}${stepper}
           <button class="btn primary">${line ? 'Save item' : 'Add to order'}</button>` : `<p>You can order up to ${this.max} drinks at a time.</p><button type="button" class="btn" data-cart>Review order</button>`}
         ${line && remaining > 0 ? '<button class="btn quiet" type="button" data-cart>Back to order</button>' : ''}
       </form>`);
     this.dialog.querySelector('[data-cart]')?.addEventListener('click', () => this.cart());
+    const amount = this.dialog.querySelector<HTMLInputElement>('input[name=quantity]');
+    const drawAmount = () => {
+      if (!amount) return;
+      const value = Number(amount.value);
+      element(this.dialog, '.stepper output').textContent = String(value);
+      element<HTMLButtonElement>(this.dialog, '[data-step="-1"]').disabled = value <= 1;
+      element<HTMLButtonElement>(this.dialog, '[data-step="1"]').disabled = value >= remaining;
+      element<HTMLElement>(this.dialog, '.quantity-limit').hidden = value < remaining;
+    };
+    for (const step of this.dialog.querySelectorAll<HTMLButtonElement>('[data-step]')) {
+      step.addEventListener('click', () => {
+        if (!amount) return;
+        amount.value = String(Math.max(1, Math.min(remaining, Number(amount.value) + Number(step.dataset.step))));
+        drawAmount();
+      });
+    }
+    drawAmount();
     if (line) element(this.dialog, '[data-close]').addEventListener('click', () => this.cart());
     element(this.dialog, 'form').addEventListener('submit', event => {
       event.preventDefault();
@@ -166,8 +214,8 @@ export class Composer {
       return `<li class="row"><div>${line.quantity} × ${escape(drink?.name ?? line.drink)}
         <div class="small">${escape([...choices, unavailable].filter(Boolean).join(' · '))}</div></div>
         ${this.pending ? '' : `<div class="flow item-actions">
-          ${drink?.available ? `<button type="button" class="btn quiet" data-edit-line="${i}" aria-label="Edit ${escape(drink.name)}">Edit</button>` : ''}
-          <button type="button" class="btn quiet" data-remove="${i}" aria-label="Remove ${escape(drink?.name ?? 'drink')}">Remove</button></div>`}</li>`;
+          ${drink?.available ? `<button type="button" class="btn quiet" data-edit-line="${i}" aria-label="Edit ${escape(drink.name)}">${icon('pencil')}Edit</button>` : ''}
+          <button type="button" class="btn quiet" data-remove="${i}" aria-label="Remove ${escape(drink?.name ?? 'drink')}">${icon('trash')}Remove</button></div>`}</li>`;
     }).join('');
     const name = this.pending?.draft.label || (this.edit ? this.label : this.defaultName || this.label);
     const nameField = this.hideKnownName && name && (this.defaultName || this.pending || this.edit)

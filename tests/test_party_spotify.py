@@ -62,3 +62,15 @@ async def test_playback_sample_handles_pause_and_missing_progress(monkeypatch):
 
     monkeypatch.setattr(spotify, "playback_state", disconnected)
     assert await music.playback_sample("test-token") is None
+
+
+def test_track_view_carries_what_tells_versions_apart():
+    view = spotify._track_view({
+        "id": TRACK, "name": "Silver Lanterns - Live", "explicit": False,
+        "artists": [{"name": "The Northern Lights"}],
+        "album": {"name": "Live at the Usher Hall", "release_date": "2021-12-03"}, "duration_ms": 250000,
+    })
+    assert view == {"id": TRACK, "name": "Silver Lanterns - Live", "explicit": False, "artists": "The Northern Lights",
+                    "album": "Live at the Usher Hall", "year": "2021", "durationMs": 250000}
+    bare = spotify._track_view({"id": TRACK, "name": "Song", "artists": [], "album": {"name": "A", "release_date": None}})
+    assert bare["year"] == "" and bare["durationMs"] is None

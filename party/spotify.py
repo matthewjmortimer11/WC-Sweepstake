@@ -152,6 +152,20 @@ async def devices(token: str) -> list[dict]:
             for row in data.get("devices", []) if row.get("id") and not row.get("is_restricted")]
 
 
+def _track_view(data: dict) -> dict:
+    """The fields guests see when picking a track, including what tells versions apart."""
+    album = data.get("album") or {}
+    released = album.get("release_date")
+    duration = data.get("duration_ms")
+    return {
+        "id": data["id"], "name": data["name"], "explicit": bool(data.get("explicit")),
+        "artists": ", ".join(artist["name"] for artist in data["artists"]),
+        "album": album.get("name", ""),
+        "year": released[:4] if isinstance(released, str) and released[:4].isdigit() else "",
+        "durationMs": duration if type(duration) is int and duration > 0 else None,
+    }
+
+
 async def search(token: str, query: str) -> list[dict]:
     key = (hashlib.sha256(token.encode()).hexdigest(), query.strip())
     expires, tracks = _search_cache.get(key, (0, []))
@@ -159,10 +173,8 @@ async def search(token: str, query: str) -> list[dict]:
     if expires > now:
         return tracks
     data = await _call(token, "/search", {"q": query, "type": "track", "limit": 8})
-    tracks = [{"id": track["id"], "name": track["name"], "explicit": bool(track.get("explicit")),
-             "artists": ", ".join(artist["name"] for artist in track["artists"]),
-             "album": track["album"]["name"]}
-            for track in data["tracks"]["items"] if track and track.get("id") and track.get("is_playable", True)]
+    tracks = [_track_view(track)
+              for track in data["tracks"]["items"] if track and track.get("id") and track.get("is_playable", True)]
     if len(_search_cache) >= 64:
         _search_cache.pop(next(iter(_search_cache)))
     _search_cache[key] = (now + 60, tracks)
@@ -171,11 +183,7 @@ async def search(token: str, query: str) -> list[dict]:
 
 async def track(token: str, identifier: str) -> dict:
     data = await _call(token, f"/tracks/{identifier}")
-    return {
-        "id": data["id"], "name": data["name"], "explicit": bool(data.get("explicit")),
-        "artists": ", ".join(artist["name"] for artist in data["artists"]),
-        "album": data["album"]["name"],
-    }
+    return _track_view(data)
 
 
 async def playback_state(token: str) -> dict | None:

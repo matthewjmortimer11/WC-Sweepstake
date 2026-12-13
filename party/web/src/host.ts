@@ -1,7 +1,9 @@
 import QRCode from 'qrcode';
 import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
+import { icon, type IconName } from './icons';
 import { MenuEditor } from './menu-editor';
+import { longestWaiting, waitText } from './party-ui';
 import { HostStats } from './host-stats';
 import { hostMusic } from './music';
 import { createSettingsForm, defaults } from './settings';
@@ -15,6 +17,9 @@ const next: Partial<Record<State, [State, string]>> = {
   making: ['ready', 'Send to guest'], ready: ['served', 'Mark served'],
 };
 const tabs = [['orders', 'Orders'], ['menu', 'Drinks'], ['screen', 'TV'], ['music', 'Music'], ['stats', 'Stats'], ['event', 'Party']] as const;
+const tabIcons: Record<typeof tabs[number][0], IconName> = {
+  orders: 'receipt', menu: 'glass', screen: 'tv', music: 'music', stats: 'stats', event: 'sliders',
+};
 type Tab = typeof tabs[number][0];
 
 export async function host(app: HTMLElement, id: string) {
@@ -48,7 +53,7 @@ export async function host(app: HTMLElement, id: string) {
       <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill service-state"></span></div>
       <h1>Behind the bar</h1>
       <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.filter(([key]) => key !== 'music' || data.music).map(([key, text]) =>
-        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${text}${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}</button>`).join('')}</nav>
+        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${icon(tabIcons[key], 'tab-icon')}<span class="tab-label">${text}</span>${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}</button>`).join('')}</nav>
     </div></header>
     <section class="shell section host-panel">
       <p id="host-feedback" role="status" class="feedback"></p>
@@ -128,6 +133,11 @@ export async function host(app: HTMLElement, id: string) {
       pending.delete(order.id);
     }
     for (const order of pending.values()) current.append(makeCard(order));
+    const longest = longestWaiting(activeOrders);
+    for (const card of current.querySelectorAll<HTMLElement>('[data-order]')) {
+      card.classList.toggle('longest-wait', card.dataset.order === longest);
+    }
+    drawWaits();
     element<HTMLElement>(body, '#no-orders').hidden = activeOrders.length > 0;
 
     const history = data.orders.filter(order => !isActive(order));
@@ -167,6 +177,14 @@ export async function host(app: HTMLElement, id: string) {
     updateManual();
   }
 
+  function drawWaits() {
+    const now = Date.now() + serverOffset;
+    for (const wait of body.querySelectorAll<HTMLElement>('#active-orders [data-created]')) {
+      const longest = wait.closest('.longest-wait');
+      element(wait, 'span').textContent = waitText(wait.dataset.created ?? '', now) + (longest ? ' · longest wait' : '');
+    }
+  }
+
   function renderTab() {
     stats = undefined;
     refreshMusic = undefined;
@@ -178,7 +196,7 @@ export async function host(app: HTMLElement, id: string) {
       body.innerHTML = `
         <div class="split"><h2>Order queue</h2><span class="pill" id="current-count"></span></div>
         <p class="small" id="alert-count" aria-live="polite"></p>
-        <details class="panel tv-alerts" id="alert-area" open hidden><summary>TV alerts</summary><div id="host-alerts" class="stack section"></div></details>
+        <details class="panel tv-alerts" id="alert-area" open hidden><summary>${icon('tv')}TV alerts</summary><div id="host-alerts" class="stack section"></div></details>
         <div id="active-orders" class="host-grid"></div><p id="no-orders" class="subtle">Waiting for the first order.</p>
         <details class="panel"><summary>Add a manual order</summary>
           <div class="stack section"><label>Drink <select id="manual-drink"></select></label>
@@ -463,6 +481,7 @@ export async function host(app: HTMLElement, id: string) {
   announce();
   renderTab();
   poll(refresh);
+  window.setInterval(() => { if (tab === 'orders') drawWaits(); }, 20000);
   window.setInterval(() => {
     if (!data.lastOrdersUntil) return;
     announce();
@@ -484,6 +503,7 @@ function makeCard(order: Order): HTMLElement {
   card.innerHTML = `
     <div class="host-card-heading"><div><p class="eyebrow">Order #${order.number}</p>
     <h3>${escape(order.label)}</h3></div>${statePill(order)}</div>
+    ${isActive(order) && order.state !== 'needs_change' ? `<p class="host-wait" data-created="${escape(order.created)}">${icon('clock')}<span></span></p>` : ''}
     ${receiptItems(order)}
     ${order.note ? `<p class="small">Note · ${escape(order.note)}</p>` : ''}
     ${order.reason ? `<p class="reason">${escape(order.reason)}</p>` : ''}

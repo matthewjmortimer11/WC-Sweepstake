@@ -1,9 +1,11 @@
 import { api, element, escape, message, setBusy, setFeedback, useStorage } from './common';
+import { icon } from './icons';
+import { trackLength, trackVersion } from './party-ui';
 import spotifyLogo from './spotify-white.png';
 
 type SongState = 'pending' | 'sending' | 'queued' | 'uncertain' | 'handled' | 'declined';
 type Song = { id: string; title: string; trackId: string | null; state: SongState; label?: string };
-type Track = { id: string; name: string; artists: string; album: string; explicit: boolean };
+type Track = { id: string; name: string; artists: string; album: string; explicit: boolean; year?: string; durationMs?: number | null };
 type Device = { id: string; name: string; active: boolean };
 type GuestMusic = { accepting: boolean; search: boolean; songs: Song[] };
 type HostMusic = { accepting: boolean; closed: boolean; configured: boolean; connected: boolean; songs: Song[] };
@@ -36,6 +38,7 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       <button class="btn primary" type="submit">Find songs</button>
       <p class="feedback" role="status"></p>
     </form>
+    <div class="songs-closed" id="music-closed" hidden>${icon('music')}<p></p></div>
     <p class="feedback" id="music-feedback" role="status"></p>
     <div id="song-results" class="stack"></div>
     <section id="your-songs" class="stack" aria-label="Your song requests" hidden>
@@ -77,6 +80,11 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       const remaining = Math.max(0, 3 - songs.length);
       available = data.accepting && data.search && remaining > 0;
       searchForm.hidden = results.hidden = !available;
+      const closed = element<HTMLElement>(root, '#music-closed');
+      closed.hidden = available;
+      element(closed, 'p').textContent = !remaining ? 'You’ve used your 3 song requests for tonight.'
+        : !data.accepting ? 'Song requests are paused for now. Check back in a bit.'
+        : 'Spotify isn’t connected right now. Try again later.';
       state.hidden = false;
       state.textContent = !remaining ? 'All 3 requests used' : !data.accepting
         ? 'Queue paused' : !data.search ? 'Spotify offline'
@@ -105,13 +113,19 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
     try {
       const found = await api<{ tracks: Track[] }>(endpoint + '/search?q=' + encodeURIComponent(query));
       tracks = [...new Map(found.tracks.map(track => [track.id, track])).values()];
-      results.innerHTML = tracks.map((track, index) => `<article class="song-result">
+      results.innerHTML = tracks.map((track, index) => {
+        const versions = trackVersion(track.name, track.album);
+        const details = [track.artists, track.album, track.year, trackLength(track.durationMs), track.explicit ? 'Explicit' : '']
+          .filter(Boolean).map(value => escape(value)).join(' · ');
+        return `<article class="song-result">
         <div class="song-result-info">
           <a class="song-name" href="${trackUrl(track.id)}" target="_blank" rel="noopener">${escape(track.name)}</a>
-          <p class="small">${escape(track.artists)} · ${escape(track.album)}${track.explicit ? ' · Explicit' : ''}</p>
+          <p class="small">${details}</p>
+          ${versions.length ? `<p class="song-versions">${versions.map(label => `<span>${escape(label)}</span>`).join('')}</p>` : ''}
         </div>
         <button type="button" class="btn primary" data-track="${index}">Add to queue</button>
-      </article>`).join('');
+      </article>`;
+      }).join('');
       showTrackButtons();
       setFeedback(status, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'match' : 'matches'}` : 'No tracks found. Try another song or artist.');
     } catch (error) { setFeedback(status, message(error), true); }

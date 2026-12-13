@@ -34,6 +34,11 @@ The starting menu is `party/menu.json`, based on the current Christmas drinks li
 
 For a quick look without the host phone, add `?preview=1&menu=off` with `rules=`, `intro=` or `transition=` to the TV URL, for example `&intro=frost&transition=slices&photoMinutes=1`. Reduced-motion displays skip the opening and use the crossfade.
 
+## Guest and host phones
+
+- **Guests** pick drink options by tapping (required groups say *Choose one*; sold-out choices stay visible but can't be picked) and set the quantity with − and +, capped at the per-order limit. Each order shows a four-step tracker (Received, Accepted, Making, On its way) with the time it was placed. When the host asks for a change, the order shows the reason in a highlighted box and *Edit order* becomes the main button. The songs page explains when requests are paused, used up or Spotify is offline, and search results show year, length and version words such as *Live* or *Acoustic*.
+- **Hosts** get icons on the tab bar. Each waiting order shows how long it has waited, and with two or more waiting the oldest is outlined and marked *longest wait*. Marking a drink or ingredient sold out while it is in an open order asks for a second tap and names the orders it touches.
+
 ## Railway preview and live checks
 
 1. Confirm the Wheesht service and custom domain in Railway. Verify the existing root, `/healthz`, and `/readyz`. Use a staging environment with its own database for rehearsal.
