@@ -408,3 +408,12 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .phone-snow.melting { opacity: 0; }
 @keyframes phone-snow-in { from { opacity: 0; } }
 #music-quota { margin-top: -.4rem; }
+
+/* House menu updates on the host Drinks tab */
+.house-updates { border-color: #e7c27d73; }
+.house-updates h3 { font-size: 1.7rem; }
+.house-drinks { display: grid; gap: .15rem; }
+.house-drinks .check { align-items: flex-start; padding-block: .35rem; }
+.house-drinks .check input { margin-top: .2rem; }
+.house-drinks .check span { display: grid; gap: .1rem; }
+.house-drinks small { color: var(--muted); font-size: .8rem; }

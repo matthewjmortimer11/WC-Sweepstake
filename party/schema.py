@@ -70,6 +70,12 @@ class MenuUpdate(Payload):
         return self
 
 
+class StarterApply(Payload):
+    revision: int = Field(ge=1)
+    drinks: list[Key] = Field(default_factory=list, max_length=90)
+    options: bool = True
+
+
 class IngredientCreate(Payload):
     label: Short
 

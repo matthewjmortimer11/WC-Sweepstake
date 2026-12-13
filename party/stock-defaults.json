@@ -6,12 +6,15 @@
     "elderflower-gin": "Elderflower gin",
     "honey-jack": "Honey Jack",
     "lemonade": "Lemonade",
+    "lemons": "Lemons",
+    "limes": "Limes",
     "orange-juice": "Orange juice",
     "pepsi": "Pepsi",
     "pink-gin": "Pink gin",
     "prosecco": "Prosecco",
     "red-wine": "Red wine",
     "spiced-rum": "Spiced rum",
+    "squirty-cream": "Squirty cream",
     "tonic": "Tonic",
     "vodka": "Vodka"
   },
@@ -23,6 +26,7 @@
     "vodka-fruit-punch": ["vodka", "cranberry", "orange-juice", "lemonade"],
     "elderflower-apple-cooler": ["elderflower-gin", "cloudy-apple", "lemonade"],
     "honey-cranberry-cooler": ["honey-jack", "cranberry", "lemonade"],
+    "honey-jack-sour": ["honey-jack", "lemons", "lemonade"],
     "honey-jack-hot-toddy": ["honey-jack"],
     "elderflower-spritz": ["elderflower-gin", "prosecco", "lemonade"],
     "pink-gin-spritz": ["pink-gin", "prosecco", "lemonade"],
@@ -34,6 +38,7 @@
     "vodka-cranberry": ["vodka", "cranberry"],
     "vodka-orange": ["vodka", "orange-juice"],
     "vodka-pepsi": ["vodka", "pepsi"],
+    "vodka-lime-lemonade": ["vodka", "lemonade", "limes"],
     "spiced-rum-pepsi": ["spiced-rum", "pepsi"],
     "pink-gin-tonic": ["pink-gin", "tonic"],
     "elderflower-gin-tonic": ["elderflower-gin", "tonic"],
@@ -43,10 +48,12 @@
     "baileys-mocha": ["baileys"],
     "baileys-coffee": ["baileys"],
     "baileys-espresso-martini": ["baileys", "vodka"],
+    "baileys-over-ice": ["baileys"],
     "spiced-rum-hot-chocolate": ["spiced-rum"],
     "honey-jack-hot-chocolate": ["honey-jack"],
     "baileys-iced-coffee": ["baileys"],
     "baileys-iced-chocolate": ["baileys"],
+    "hot-chocolate": [],
     "prosecco": ["prosecco"],
     "red-wine": ["red-wine"]
   },
@@ -55,6 +62,128 @@
       "gin": {
         "pink": ["pink-gin"],
         "elderflower": ["elderflower-gin"]
+      },
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "pink-gin-cranberry": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "honey-jack-apple": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "elderflower-apple-cooler": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "honey-cranberry-cooler": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "elderflower-spritz": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "cranberry-vodka-fizz": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "elderflower-cranberry": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "vodka-cranberry": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "vodka-pepsi": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "spiced-rum-pepsi": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "pink-gin-tonic": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "elderflower-gin-tonic": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "honey-jack-pepsi": {
+      "garnish": {
+        "lime": ["limes"],
+        "lemon": ["lemons"]
+      }
+    },
+    "baileys-hot-chocolate": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "baileys-mocha": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "baileys-coffee": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "spiced-rum-hot-chocolate": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "honey-jack-hot-chocolate": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "baileys-iced-coffee": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "baileys-iced-chocolate": {
+      "cream": {
+        "cream": ["squirty-cream"]
+      }
+    },
+    "hot-chocolate": {
+      "cream": {
+        "cream": ["squirty-cream"]
       }
     }
   }

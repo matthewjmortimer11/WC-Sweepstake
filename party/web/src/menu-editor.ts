@@ -15,6 +15,12 @@ export function ordersUsing(orders: Order[], menu: Drink[], kind: 'drinks' | 'in
 }
 
 const key = () => crypto.randomUUID().slice(0, 16);
+type HouseUpdates = {
+  revision: number; ingredients: string[];
+  drinks: { id: string; name: string; category: string; description: string }[];
+  options: { label: string; drinks: string[] }[];
+};
+const listWords = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
 
 export class MenuEditor {
   private draft: Drink[];
@@ -32,6 +38,9 @@ export class MenuEditor {
   private ingredientQuery = '';
   private form?: HTMLFormElement;
   private orders: Order[] = [];
+  private house: HouseUpdates | null = null;
+  private houseDismissed = false;
+  private houseLoaded = -1;
   private armed = '';
   private armedNote = '';
 
@@ -42,11 +51,66 @@ export class MenuEditor {
     this.draft = structuredClone(data.recipeMenu);
     this.revision = data.recipeRevision;
     this.render();
+    void this.loadHouse();
+  }
+
+  private async loadHouse() {
+    if (this.houseLoaded === this.stock.recipeRevision) return;
+    this.houseLoaded = this.stock.recipeRevision;
+    try { this.house = await api<HouseUpdates>(this.endpoint + '/menu/house-updates'); }
+    catch { this.house = null; }
+    this.paintHouse();
+  }
+
+  private paintHouse() {
+    const panel = this.root.querySelector<HTMLElement>('[data-house-updates]');
+    if (!panel) return;
+    const house = this.house;
+    const empty = !house || (!house.ingredients.length && !house.drinks.length && !house.options.length);
+    panel.hidden = empty || this.houseDismissed;
+    if (panel.hidden || !house) return;
+    const options = house.options.map(row => `the ${row.label} choice to ${row.drinks.length} ${row.drinks.length === 1 ? 'drink' : 'drinks'}`);
+    panel.innerHTML = `
+      <div class="split"><h3>New on the house menu</h3></div>
+      ${house.ingredients.length ? `<p class="small">Adds ${escape(listWords(house.ingredients))} to your stock list.</p>` : ''}
+      ${house.drinks.length ? `<fieldset class="house-drinks"><legend>Drinks to add</legend>${house.drinks.map(drink => `
+        <label class="check"><input type="checkbox" name="house-drink" value="${escape(drink.id)}" checked>
+          <span><strong>${escape(drink.name)}</strong><small>${escape(drink.category)}${drink.description ? ' · ' + escape(drink.description) : ''}</small></span></label>`).join('')}
+      </fieldset>` : ''}
+      ${options.length ? `<label class="check"><input type="checkbox" name="house-options" checked>Add ${escape(listWords(options))}</label>` : ''}
+      <p class="small" data-house-blocked ${this.changed ? '' : 'hidden'}>Publish or reload your recipe edits first.</p>
+      <p class="feedback" data-house-feedback role="status"></p>
+      <div class="flow"><button class="btn primary" type="button" data-house-apply ${this.changed ? 'disabled' : ''}>Add to the menu</button>
+      <button class="btn quiet" type="button" data-house-dismiss>Not now</button></div>`;
+  }
+
+  private async applyHouse(button: HTMLButtonElement) {
+    const panel = button.closest<HTMLElement>('[data-house-updates]');
+    if (!panel || !this.house || this.publishing || this.stockBusy) return;
+    if (this.changed) {
+      setFeedback(element(panel, '[data-house-feedback]'), 'Publish or reload your recipe edits first.', true);
+      return;
+    }
+    const drinks = [...panel.querySelectorAll<HTMLInputElement>('input[name=house-drink]:checked')].map(input => input.value);
+    const options = panel.querySelector<HTMLInputElement>('input[name=house-options]')?.checked ?? false;
+    setBusy(button, true);
+    try {
+      const result = await api<StockMenu>(this.endpoint + '/menu/house-updates', 'POST', { revision: this.house.revision, drinks, options });
+      const added = drinks.length;
+      this.sync(result);
+      setFeedback(element(this.root, '[data-stock-feedback]'), added
+        ? `Added ${added} ${added === 1 ? 'drink' : 'drinks'} from the house menu.` : 'House menu updates added.');
+      await this.refresh();
+    } catch (error) {
+      setFeedback(element(panel, '[data-house-feedback]'), message(error), true);
+      setBusy(button, false);
+    }
   }
 
   sync(data: StockMenu) {
     if (this.publishing || this.stockBusy) return;
     this.stock = data;
+    void this.loadHouse();
     if ('orders' in data) this.orders = ordersOf(data);
     if (data.recipeRevision === this.revision) {
       this.paintStock();
@@ -147,6 +211,7 @@ export class MenuEditor {
     this.stockListKey = '';
     this.stockOptionsKey = '';
     this.root.innerHTML = `
+      <section class="panel stack house-updates" data-house-updates hidden></section>
       <details class="panel ingredient-stock" data-ingredient-stock ${stockOpen ? 'open' : ''}>
         <summary>Ingredient stock</summary>
         <div class="stack">
@@ -175,6 +240,13 @@ export class MenuEditor {
       </form>`;
     const form = element<HTMLFormElement>(this.root, '.menu-editor');
     this.form = form;
+    this.paintHouse();
+    element(this.root, '[data-house-updates]').addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!button) return;
+      if ('houseDismiss' in button.dataset) { this.houseDismissed = true; this.paintHouse(); }
+      else if ('houseApply' in button.dataset) void this.applyHouse(button);
+    });
     setFeedback(element(this.root, '[data-stock-feedback]'), stockFeedback, stockError);
     this.paintStock();
     const ingredientPanel = element(this.root, '[data-ingredient-stock]');

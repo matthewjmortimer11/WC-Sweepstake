@@ -1,0 +1,97 @@
+"""Bring additions to the house menu (menu.json and stock-defaults.json) into a party that already exists.
+
+Only ever adds. It never renames, removes or relinks anything the host already has, so a menu the host
+has edited stays as they left it. The host chooses which new drinks to take.
+"""
+
+from party.models import PartyEvent
+from party.stock import ingredients_for, recipes_for, starter_stock
+
+MAX_DRINKS = 90
+MAX_INGREDIENTS = 100
+
+
+def _ingredient_map(event: PartyEvent) -> tuple[dict[str, str], list[dict]]:
+    """Map each house ingredient to the party's own ingredient ID, listing the ones the party lacks."""
+    stock, _ = starter_stock()
+    have = ingredients_for(event)
+    by_id = {item["id"] for item in have}
+    by_label = {item["label"].casefold(): item["id"] for item in have}
+    mapping, missing = {}, []
+    for key, label in stock["ingredients"].items():
+        if key in by_id:
+            mapping[key] = key
+        elif label.casefold() in by_label:
+            mapping[key] = by_label[label.casefold()]
+        else:
+            mapping[key] = key
+            missing.append({"id": key, "label": label, "available": True})
+    return mapping, missing
+
+
+def _linked_group(drink_id: str, group: dict, mapping: dict[str, str]) -> dict:
+    stock, _ = starter_stock()
+    links = stock["choices"].get(drink_id, {}).get(group["id"], {})
+    return {"required": False, **group, "choices": [
+        {"available": True, **choice, "stockIds": [mapping[key] for key in links.get(choice["id"], [])]}
+        for choice in group["choices"]
+    ]}
+
+
+def _new_groups(recipe: dict, original: dict) -> list[dict]:
+    ids = {group["id"] for group in recipe.get("groups", [])}
+    labels = {group["label"].casefold() for group in recipe.get("groups", [])}
+    return [group for group in original.get("groups", [])
+            if group["id"] not in ids and group["label"].casefold() not in labels]
+
+
+def starter_updates(event: PartyEvent) -> dict:
+    """What the house menu has that this party doesn't yet."""
+    _, originals = starter_stock()
+    _, missing = _ingredient_map(event)
+    recipes = {drink["id"]: drink for drink in recipes_for(event)}
+    drinks = [{"id": key, "name": drink["name"], "category": drink["category"], "description": drink.get("description", "")}
+              for key, drink in originals.items() if key not in recipes]
+    options: dict[str, list[str]] = {}
+    for key, recipe in recipes.items():
+        if key in originals:
+            for group in _new_groups(recipe, originals[key]):
+                options.setdefault(group["label"], []).append(recipe["name"])
+    return {
+        "ingredients": [item["label"] for item in missing],
+        "drinks": drinks,
+        "options": [{"label": label, "drinks": names} for label, names in options.items()],
+    }
+
+
+def apply_starter_updates(event: PartyEvent, drink_ids: list[str], options: bool) -> None:
+    """Add the house ingredients, the chosen new drinks and (optionally) new option groups. Call after initialize_stock."""
+    _, originals = starter_stock()
+    stock, _ = starter_stock()
+    mapping, missing = _ingredient_map(event)
+    if len(event.ingredients or []) + len(missing) > MAX_INGREDIENTS:
+        raise ValueError("The stock list is full.")
+    recipes = [dict(drink) for drink in recipes_for(event)]
+    present = {drink["id"] for drink in recipes}
+    if options:
+        for recipe in recipes:
+            original = originals.get(recipe["id"])
+            if original:
+                added = _new_groups(recipe, original)
+                if added and len(recipe.get("groups", [])) + len(added) <= 8:
+                    recipe["groups"] = [*recipe.get("groups", []),
+                                        *(_linked_group(recipe["id"], group, mapping) for group in added)]
+    for key in [key for key in originals if key in set(drink_ids) and key not in present]:
+        original = originals[key]
+        drink = {
+            "available": True, **original,
+            "stockIds": [mapping[item] for item in stock["drinks"].get(key, [])],
+            "groups": [_linked_group(key, group, mapping) for group in original.get("groups", [])],
+        }
+        # Sit the new drink after the last drink in its section, or at the end.
+        position = max((index for index, row in enumerate(recipes) if row.get("category") == drink["category"]), default=len(recipes) - 1)
+        recipes.insert(position + 1, drink)
+    if len(recipes) > MAX_DRINKS:
+        raise ValueError("The menu is full.")
+    event.ingredients = [*(event.ingredients or []), *missing]
+    event.menu = recipes

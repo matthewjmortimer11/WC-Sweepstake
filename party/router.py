@@ -29,8 +29,9 @@ from party.polls import clear_poll, poll_view, router as poll_router
 from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
     DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
-    OrderRequest, PairCode, SettingsUpdate, SnowRequest, StockUpdate,
+    OrderRequest, PairCode, SettingsUpdate, SnowRequest, StarterApply, StockUpdate,
 )
+from party.starter import apply_starter_updates, starter_updates
 
 ROOT = Path(__file__).resolve().parents[1] / "static" / "party"
 
@@ -385,6 +386,29 @@ async def publish_recipes(event_id: str, change: MenuUpdate, request: Request, *
                 raise HTTPException(422, "Link an ingredient from the stock list.")
             recipes.append(recipe)
         event.menu = recipes
+        event.recipe_revision = recipe_revision(event) + 1
+        event.menu_version += 1
+        return stock_snapshot(event)
+
+
+@api.get("/host/{event_id}/menu/house-updates")
+async def house_updates(event_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        return {**starter_updates(event), "revision": recipe_revision(event)}
+
+
+@api.post("/host/{event_id}/menu/house-updates")
+async def apply_house_updates(event_id: str, change: StarterApply, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        event = await stock_event(db, event_id, request)
+        if recipe_revision(event) != change.revision:
+            raise HTTPException(409, "The menu changed in another tab. Refresh before adding the new drinks.")
+        try:
+            apply_starter_updates(event, change.drinks, change.options)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
         event.recipe_revision = recipe_revision(event) + 1
         event.menu_version += 1
         return stock_snapshot(event)

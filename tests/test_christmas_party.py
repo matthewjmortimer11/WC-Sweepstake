@@ -889,3 +889,62 @@ async def test_song_requests_follow_the_host_limit_and_come_back_after_the_reset
         assert (await guest.get(guest_path)).json()["quota"]["used"] == 3
         done = await guest.post(guest_path, json=song("Fourth song"))
         assert done.status_code == 409 and done.json()["detail"] == "You’ve used all your song requests."
+
+
+@pytest.mark.asyncio
+async def test_house_menu_additions_only_add_and_the_host_chooses_the_drinks(client, monkeypatch):
+    import json
+    from pathlib import Path
+
+    await provision(monkeypatch)
+    root = Path(__file__).resolve().parents[1] / "party"
+    starter = json.loads((root / "menu.json").read_text())["drinks"]
+    added = {"honey-jack-sour", "vodka-lime-lemonade", "baileys-over-ice", "hot-chocolate"}
+    # A party set up from the earlier house menu, whose host already keeps "limes" on their own stock list.
+    earlier = [{**drink, "groups": [g for g in drink.get("groups", []) if g["id"] not in ("garnish", "cream")]}
+               for drink in starter if drink["id"] not in added]
+    stock = json.loads((root / "stock-defaults.json").read_text())
+    own = [{"id": key, "label": label, "available": True} for key, label in stock["ingredients"].items()
+           if key not in ("limes", "lemons", "squirty-cream")] + [{"id": "abc123", "label": "limes", "available": True}]
+    async with AsyncSessionLocal.begin() as db:
+        event = await db.get(PartyEvent, "christmas")
+        event.menu = [{"available": True, "stockIds": stock["drinks"].get(drink["id"], []), **drink,
+                       "groups": [{"required": False, **g, "choices": [{"available": True, "stockIds": [], **c} for c in g["choices"]]}
+                                  for g in drink.get("groups", [])]} for drink in earlier]
+        event.ingredients = own
+    async with browser() as host, browser() as stranger:
+        path = "/christmas/api/host/christmas"
+        assert (await stranger.get(path + "/menu/house-updates")).status_code == 401
+        await sign_in(host)
+        preview = (await host.get(path + "/menu/house-updates")).json()
+        assert preview["ingredients"] == ["Lemons", "Squirty cream"]
+        assert {drink["id"] for drink in preview["drinks"]} == added
+        assert {row["label"]: len(row["drinks"]) for row in preview["options"]} == {"Garnish": 14, "Squirty cream": 7}
+
+        stale = await host.post(path + "/menu/house-updates", json={"revision": preview["revision"] + 1, "drinks": []})
+        assert stale.status_code == 409
+        result = await host.post(path + "/menu/house-updates", json={
+            "revision": preview["revision"], "drinks": ["honey-jack-sour", "hot-chocolate"], "options": True,
+        })
+        assert result.status_code == 200, result.text
+        snapshot = result.json()
+        labels = [item["label"] for item in snapshot["ingredients"]]
+        assert labels.count("limes") == 1 and "Limes" not in labels and "Lemons" in labels
+        recipes = {drink["id"]: drink for drink in snapshot["recipeMenu"]}
+        assert "honey-jack-sour" in recipes and "hot-chocolate" in recipes and "vodka-lime-lemonade" not in recipes
+        ids = [drink["id"] for drink in snapshot["recipeMenu"]]
+        assert ids.index("honey-jack-sour") < ids.index("vodka-cranberry")  # sits with the other cocktails
+        garnish = next(g for g in recipes["pink-gin-tonic"]["groups"] if g["id"] == "garnish")
+        assert [c["stockIds"] for c in garnish["choices"]] == [["abc123"], ["lemons"], []]
+        assert recipes["honey-jack-sour"]["stockIds"] == ["honey-jack", "lemons", "lemonade"]
+
+        after = (await host.get(path + "/menu/house-updates")).json()
+        assert after["ingredients"] == [] and after["options"] == []
+        assert {drink["id"] for drink in after["drinks"]} == {"vodka-lime-lemonade", "baileys-over-ice"}
+
+        menu = (await host.put(path + "/stock/ingredients/lemons", json={"available": False, "expected": True})).json()["menu"]
+        drinks = {drink["id"]: drink for drink in menu}
+        assert drinks["honey-jack-sour"]["available"] is False
+        assert drinks["elderflower-gin-tonic"]["available"] is True
+        lemon = next(c for g in drinks["elderflower-gin-tonic"]["groups"] if g["id"] == "garnish" for c in g["choices"] if c["id"] == "lemon")
+        assert lemon["available"] is False

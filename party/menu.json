@@ -1,5 +1,5 @@
 {
-  "revision": 1,
+  "revision": 2,
   "drinks": [
     {
       "id": "cranberry-fizz",
@@ -45,6 +45,24 @@
             {
               "id": "no-ice",
               "label": "No ice"
+            }
+          ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
             }
           ]
         }
@@ -99,6 +117,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -151,6 +187,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -162,6 +216,50 @@
       "name": "Honey Cranberry Cooler",
       "category": "Cocktails & long drinks",
       "description": "Honey Jack, cranberry, lemonade & lemon",
+      "serve": "Chilled",
+      "groups": [
+        {
+          "id": "ice",
+          "label": "Ice",
+          "choices": [
+            {
+              "id": "with-ice",
+              "label": "With ice"
+            },
+            {
+              "id": "no-ice",
+              "label": "No ice"
+            }
+          ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
+        }
+      ],
+      "alcohols": [
+        "Whisky"
+      ]
+    },
+    {
+      "id": "honey-jack-sour",
+      "name": "Honey Jack Sour",
+      "category": "Cocktails & long drinks",
+      "description": "Honey Jack, fresh lemon & a splash of lemonade",
       "serve": "Chilled",
       "groups": [
         {
@@ -212,6 +310,24 @@
             {
               "id": "no-ice",
               "label": "No ice"
+            }
+          ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
             }
           ]
         }
@@ -320,6 +436,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -344,6 +478,24 @@
             {
               "id": "no-ice",
               "label": "No ice"
+            }
+          ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
             }
           ]
         }
@@ -409,6 +561,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -461,6 +631,50 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
+        }
+      ],
+      "alcohols": [
+        "Vodka"
+      ]
+    },
+    {
+      "id": "vodka-lime-lemonade",
+      "name": "Vodka, Lime & Lemonade",
+      "category": "Simple mixes",
+      "description": "Vodka, lemonade & fresh lime",
+      "serve": "Chilled",
+      "groups": [
+        {
+          "id": "ice",
+          "label": "Ice",
+          "choices": [
+            {
+              "id": "with-ice",
+              "label": "With ice"
+            },
+            {
+              "id": "no-ice",
+              "label": "No ice"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -485,6 +699,24 @@
             {
               "id": "no-ice",
               "label": "No ice"
+            }
+          ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
             }
           ]
         }
@@ -513,6 +745,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -537,6 +787,24 @@
             {
               "id": "no-ice",
               "label": "No ice"
+            }
+          ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
             }
           ]
         }
@@ -580,6 +848,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -606,6 +892,24 @@
               "label": "No ice"
             }
           ]
+        },
+        {
+          "id": "garnish",
+          "label": "Garnish",
+          "choices": [
+            {
+              "id": "lime",
+              "label": "Lime"
+            },
+            {
+              "id": "lemon",
+              "label": "Lemon"
+            },
+            {
+              "id": "none",
+              "label": "No garnish"
+            }
+          ]
         }
       ],
       "alcohols": [
@@ -618,7 +922,23 @@
       "category": "Coffee & chocolate",
       "description": "Hot chocolate, Baileys & squirty cream",
       "serve": "Hot",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Irish cream"
       ]
@@ -629,7 +949,23 @@
       "category": "Coffee & chocolate",
       "description": "Coffee, chocolate, milk & Baileys",
       "serve": "Hot",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Irish cream"
       ]
@@ -640,7 +976,23 @@
       "category": "Coffee & chocolate",
       "description": "Hot coffee & Baileys with cream if you fancy",
       "serve": "Hot",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Irish cream"
       ]
@@ -658,12 +1010,39 @@
       ]
     },
     {
+      "id": "baileys-over-ice",
+      "name": "Baileys over Ice",
+      "category": "Coffee & chocolate",
+      "description": "Baileys poured over ice",
+      "serve": "Chilled",
+      "groups": [],
+      "alcohols": [
+        "Irish cream"
+      ]
+    },
+    {
       "id": "spiced-rum-hot-chocolate",
       "name": "Spiced Rum Hot Chocolate",
       "category": "Coffee & chocolate",
       "description": "Hot chocolate, spiced rum & squirty cream",
       "serve": "Hot",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Rum"
       ]
@@ -674,7 +1053,23 @@
       "category": "Coffee & chocolate",
       "description": "Hot chocolate, Honey Jack & squirty cream",
       "serve": "Hot",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Whisky"
       ]
@@ -685,7 +1080,23 @@
       "category": "Coffee & chocolate",
       "description": "Baileys, cooled coffee, milk & ice",
       "serve": "Chilled",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Irish cream"
       ]
@@ -696,10 +1107,51 @@
       "category": "Coffee & chocolate",
       "description": "Baileys, cooled hot chocolate & ice",
       "serve": "Chilled",
-      "groups": [],
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
       "alcohols": [
         "Irish cream"
       ]
+    },
+    {
+      "id": "hot-chocolate",
+      "name": "Hot Chocolate",
+      "category": "Coffee & chocolate",
+      "description": "Rich hot chocolate, no alcohol",
+      "serve": "Hot",
+      "groups": [
+        {
+          "id": "cream",
+          "label": "Squirty cream",
+          "required": true,
+          "choices": [
+            {
+              "id": "cream",
+              "label": "Squirty cream on top"
+            },
+            {
+              "id": "none",
+              "label": "No cream"
+            }
+          ]
+        }
+      ],
+      "alcohols": []
     },
     {
       "id": "prosecco",
