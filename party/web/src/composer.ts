@@ -22,6 +22,8 @@ export function isActive(order: Order) {
 export class Composer {
   lines: Line[] = [];
   defaultName = '';
+  hideKnownName = false;
+  rememberName?: (name: string) => void;
   private menu: Drink[] = [];
   private version = 1;
   private max = 3;
@@ -127,13 +129,17 @@ export class Composer {
         <div class="small">${escape(choices.join(' · '))}${drink?.available === false || !drink ? ' · Unavailable' : ''}</div></div>
         ${this.pending ? '' : `<button type="button" class="btn quiet" data-remove="${i}">Remove</button>`}</li>`;
     }).join('');
+    const name = this.pending?.draft.label || (this.edit ? this.label : this.defaultName || this.label);
+    const nameField = this.hideKnownName && name && (this.defaultName || this.pending || this.edit)
+      ? `<input type="hidden" name="label" value="${escape(name)}">`
+      : `<label>Name for the order <input name="label" maxlength="30" autocomplete="nickname" value="${escape(name)}" required ${this.pending ? 'readonly' : ''}></label>`;
     this.show(`
       <form class="stack">
         <div class="split"><p class="eyebrow">Your order</p><button type="button" class="btn icon" data-close aria-label="Close">×</button></div>
         <h2 id="dialog-title">${this.pending ? 'Check your order' : this.edit ? 'Update your order' : 'Review your order'}</h2>
         <ul class="order-list stack">${lines || '<li>Choose a drink from the menu.</li>'}</ul>
         ${this.total > 0 ? `
-          <label>Name for the order <input name="label" maxlength="30" autocomplete="nickname" value="${escape(this.label || this.defaultName)}" required ${this.pending ? 'readonly' : ''}></label>
+          ${nameField}
           <label>Quick note <span class="small">Optional · shared with the host</span>
             <textarea name="note" rows="2" maxlength="200" ${this.pending ? 'readonly' : ''}>${escape(this.note)}</textarea>
           </label>
@@ -162,6 +168,12 @@ export class Composer {
       capture();
       const button = element<HTMLButtonElement>(form, 'button[type=submit]');
       const feedback = element<HTMLElement>(form, '.feedback');
+      this.label = this.label.trim();
+      if (!this.label) {
+        setFeedback(feedback, 'Enter your name for this order.', true);
+        return;
+      }
+      if (!this.edit && !this.pending) this.rememberName?.(this.label);
       const draft = { menuVersion: this.version, label: this.label, note: this.note, items: this.lines };
       if (!this.edit && !this.pending) {
         this.pending = { key: crypto.randomUUID(), path: this.endpoint, draft };

@@ -1,7 +1,7 @@
 {
   "menu": {"mode": "schedule", "everyMinutes": 30, "openForMinutes": 2.5},
   "snow": {"enabled": true, "style": "gentle", "density": 100},
-  "photos": {"everyMinutes": 10},
+  "photos": {"everyMinutes": 10, "hidden": []},
   "accent": "#e7c27d",
   "showDrinksButton": true,
   "showQr": true,

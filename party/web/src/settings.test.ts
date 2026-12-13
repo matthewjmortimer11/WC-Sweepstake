@@ -35,6 +35,11 @@ describe('display settings', () => {
     expect(result.showQr).toBe(false);
     expect(result.spotifyDisplay).toBe('5');
   });
+  it('persists disabled carousel photos and ignores stale and duplicate IDs', () => {
+    expect(validateSettings({ photos: { everyMinutes: 5, hidden: ['calton-hill-snow', 'bad', 'calton-hill-snow'] } }).photos)
+      .toEqual({ everyMinutes: 5, hidden: ['calton-hill-snow'] });
+  });
+
   it('applies only recognised query overrides', () => {
     const query = new URLSearchParams('menu=off&snow=off&snowStyle=crystal&photoMinutes=1&accent=%23a9d3c4&button=off');
     expect(withQuery(defaults, query)).toMatchObject({

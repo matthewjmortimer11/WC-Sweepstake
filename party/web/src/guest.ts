@@ -2,9 +2,10 @@ import { api, ApiError, element, escape, message, poll, setFeedback, useStorage 
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
+import { secondsLeft, timerText } from './timer';
 import type { Drink, GuestData, Order } from './types';
 
-type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages';
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table';
 
 function guestView(hasMusic: boolean, data: GuestData): GuestView {
   switch (location.hash) {
@@ -12,6 +13,7 @@ function guestView(hasMusic: boolean, data: GuestData): GuestView {
     case '#menu': return 'menu';
     case '#receipts': return 'receipts';
     case '#profile': return data.signIn || data.profile ? 'profile' : 'home';
+    case '#table': return 'table';
     case '#messages': return data.profile ? 'messages' : 'home';
     case '#songs': return hasMusic ? 'songs' : 'home';
     default: return 'home';
@@ -39,7 +41,6 @@ export async function guest(app: HTMLElement, publicId: string) {
     <section class="guest-welcome" id="guest-home" aria-labelledby="welcome-title">
       <header class="guest-welcome-cover">
         <div class="guest-welcome-title">
-          <p class="eyebrow">Welcome to the party</p>
           <h1 id="welcome-title" tabindex="-1">Christmas <em>in Edinburgh</em></h1>
         </div>
       </header>
@@ -53,7 +54,9 @@ export async function guest(app: HTMLElement, publicId: string) {
         </nav>
         <section class="welcome-other" aria-labelledby="guest-other-title">
           <h2 class="eyebrow" id="guest-other-title">Other</h2>
+          <a href="#table" id="welcome-table" hidden>At the table<span aria-hidden="true">→</span></a>
           <a href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span><span aria-hidden="true">→</span></a>
+          ${data.profile ? '' : '<button type="button" id="change-guest-name" hidden>Change name<span aria-hidden="true">→</span></button>'}
           ${data.profile ? '<a href="#messages">Messages<span aria-hidden="true">→</span></a>' : ''}
           ${data.signIn || data.profile ? '<a href="#profile" id="welcome-profile"><span></span><span aria-hidden="true">→</span></a>' : ''}
         </section>
@@ -66,8 +69,15 @@ export async function guest(app: HTMLElement, publicId: string) {
         <div class="split"><h2 id="drinks-title" tabindex="-1">Drinks menu</h2><span class="pill" id="guest-state"></span></div>
         <p class="subtle" id="guest-availability" hidden></p>
         <a class="btn primary guest-browse-order" href="#drinks" hidden>Order a drink</a>
+        <input id="drink-search" type="search" maxlength="80" aria-label="Find a drink" placeholder="Find a drink">
         <div class="tabs guest-tabs" id="drink-tabs" role="group" aria-label="Drink categories"></div>
         <div class="drink-grid" id="guest-menu"></div>
+      </section>
+      <section id="table" class="section stack" aria-labelledby="table-title" hidden>
+        <h2 id="table-title" tabindex="-1">At the table</h2>
+        <div id="guest-timer" class="guest-table-timer" hidden><span></span><strong></strong></div>
+        <div id="guest-rules"></div>
+        <p id="table-empty" class="muted">Check back when a game starts.</p>
       </section>
       <section id="receipts" class="section" aria-labelledby="receipts-title" hidden>
         <h2 id="receipts-title" tabindex="-1">Your orders</h2>
@@ -98,7 +108,16 @@ export async function guest(app: HTMLElement, publicId: string) {
     <aside class="cart-bar" id="cart-bar" hidden>
       <div class="shell"><button class="btn primary" id="view-cart"><span id="cart-label">Review order</span><span id="cart-size"></span></button></div>
     </aside>
-    <dialog class="mobile-sheet" id="order-dialog" aria-labelledby="dialog-title"></dialog>`;
+    <dialog class="mobile-sheet" id="order-dialog" aria-labelledby="dialog-title"></dialog>
+    <dialog class="mobile-sheet" id="guest-name-dialog" aria-labelledby="guest-name-title">
+      <form class="stack" method="dialog">
+        <h2 id="guest-name-title">What should we call you?</h2>
+        <p class="small">We’ll show this name with your orders and songs.</p>
+        <label>Your name <input name="label" autocomplete="nickname" maxlength="30" required autofocus></label>
+        <div class="flow"><button class="btn primary" value="save">Continue</button>
+        <button class="btn quiet" value="cancel" formnovalidate>Cancel</button></div>
+      </form>
+    </dialog>`;
 
   const menu = element(app, '#guest-menu');
   const tabs = element(app, '#drink-tabs');
@@ -106,7 +125,46 @@ export async function guest(app: HTMLElement, publicId: string) {
   const feedback = element<HTMLElement>(app, '#guest-feedback');
   const cartButton = element<HTMLButtonElement>(app, '#view-cart');
   const availability = element<HTMLElement>(app, '#guest-availability');
-  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music', data.profile?.name ?? data.orders[0]?.label) : undefined;
+  const nameKey = 'wheesht-party-name:' + publicId;
+  let rememberedName = useStorage<string>('localStorage', nameKey)
+    || (!data.profile && (data.orders[0]?.label || useStorage<string>('sessionStorage', 'wheesht-party-song:' + endpoint + '/music:name'))) || '';
+  const nameDialog = element<HTMLDialogElement>(app, '#guest-name-dialog');
+  const nameInput = element<HTMLInputElement>(nameDialog, 'input');
+  const changeName = app.querySelector<HTMLButtonElement>('#change-guest-name');
+
+  function saveName(value: string) {
+    if (data.profile) return;
+    rememberedName = value.trim().slice(0, 30);
+    useStorage('localStorage', nameKey, rememberedName);
+    composer.defaultName = rememberedName;
+    if (changeName) changeName.hidden = !rememberedName;
+  }
+
+  function askName() {
+    return new Promise<string>(resolve => {
+      nameInput.setCustomValidity('');
+      nameInput.value = rememberedName;
+      nameDialog.returnValue = '';
+      nameDialog.addEventListener('close', () => {
+        const name = nameDialog.returnValue === 'save' ? nameInput.value.trim() : '';
+        if (name) saveName(name);
+        resolve(name);
+      }, { once: true });
+      nameDialog.showModal();
+    });
+  }
+
+  element(nameDialog, 'form').addEventListener('submit', event => {
+    if ((event as SubmitEvent).submitter?.getAttribute('value') !== 'cancel' && !nameInput.value.trim()) {
+      event.preventDefault();
+      nameInput.setCustomValidity('Enter your name.');
+      nameInput.reportValidity();
+    }
+  });
+  nameInput.addEventListener('input', () => nameInput.setCustomValidity(''));
+  changeName?.addEventListener('click', () => { void askName(); });
+  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music', async () =>
+    data.profile?.name || rememberedName || await askName()) : undefined;
   const accountPanel = app.querySelector<HTMLElement>('#profile');
   const messagesPanel = app.querySelector<HTMLElement>('#messages');
   const profile = accountPanel ? guestProfile(accountPanel, endpoint, Boolean(data.profile), data.signIn, refresh) : undefined;
@@ -127,10 +185,41 @@ export async function guest(app: HTMLElement, publicId: string) {
       void refresh();
     },
   );
+  composer.hideKnownName = true;
+  composer.rememberName = saveName;
+  if (rememberedName && !data.profile) saveName(rememberedName);
   let category = '';
+  let drinkQuery = '';
   let receiptState = '';
   let menuState = '';
   let refreshCount = 0;
+  let timerOffset = 0;
+  let tableKey = '';
+  let tableTick = 0;
+  const tableTimer = element<HTMLElement>(app, '#guest-timer');
+  function drawTimer() {
+    const timer = data.screen?.timer;
+    tableTimer.hidden = !timer;
+    if (!timer) return;
+    const remaining = secondsLeft(timer, Date.now() + timerOffset);
+    element(tableTimer, 'span').textContent = timer.label;
+    element(tableTimer, 'strong').textContent = !remaining ? 'Time’s up'
+      : timerText(remaining) + (timer.endsAt ? '' : ' · paused');
+  }
+  function drawTable() {
+    const rules = data.screen?.rules;
+    const hasContent = Boolean(rules || data.screen?.timer);
+    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent;
+    element<HTMLElement>(app, '#table-empty').hidden = hasContent;
+    if (view !== 'table') return;
+    const key = JSON.stringify(rules);
+    if (tableKey !== key) {
+      tableKey = key;
+      element(app, '#guest-rules').innerHTML = rules
+        ? `<h3>${escape(rules.title)}</h3><ul>${rules.lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '';
+    }
+    drawTimer();
+  }
 
   function showGuestView(focus = false) {
     view = guestView(Boolean(music), data);
@@ -138,6 +227,10 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#guest-home').hidden = view !== 'home';
     element<HTMLElement>(app, '#guest-detail').hidden = view === 'home';
     element<HTMLElement>(app, '#drinks').hidden = !drinks;
+    element<HTMLElement>(app, '#table').hidden = view !== 'table';
+    window.clearInterval(tableTick);
+    drawTable();
+    if (view === 'table') tableTick = window.setInterval(drawTimer, 1000);
     element<HTMLElement>(app, '#receipts').hidden = view !== 'receipts';
     if (music) element<HTMLElement>(app, '#songs').hidden = view !== 'songs';
     if (accountPanel) accountPanel.hidden = view !== 'profile';
@@ -187,12 +280,14 @@ export async function guest(app: HTMLElement, publicId: string) {
 
   function renderMenu(force = false) {
     const browsing = view === 'menu';
-    const key = `${data.menuVersion}:${data.state}:${category}:${browsing}`;
+    const key = `${data.menuVersion}:${data.state}:${category}:${browsing}:${drinkQuery}`;
     if (!force && key === menuState) return;
     menuState = key;
     const categories = [...new Set(data.menu.map(drink => drink.category))];
     if (!categories.includes(category)) category = '';
-    const visible = data.menu.filter(drink => !category || drink.category === category);
+    const matches = data.menu.filter(drink => !drinkQuery ||
+      [drink.name, drink.category, drink.description].some(value => value.toLowerCase().includes(drinkQuery)));
+    const groups = (category ? [category] : categories).filter(group => matches.some(drink => drink.category === group));
     tabs.replaceChildren(...['', ...categories].map(value => {
       const button = document.createElement('button');
       button.className = 'btn';
@@ -213,12 +308,17 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '.guest-browse-order').hidden = !browsing || data.state !== 'open';
     availability.hidden = data.state === 'open' || browsing;
     availability.textContent = data.state === 'closed' ? 'That’s all for tonight.' : 'You can browse the menu while orders are paused.';
-    menu.innerHTML = visible.map(drink => card(drink, !browsing && data.state === 'open')).join('') || '<p>The menu is being prepared.</p>';
+    menu.innerHTML = groups.map(group => `<section class="drink-section" aria-label="${escape(group)}">
+      ${category ? '' : `<h3>${escape(group)}</h3>`}
+      ${matches.filter(drink => drink.category === group).map(drink => card(drink, !browsing && data.state === 'open')).join('')}
+    </section>`).join('') || (drinkQuery ? '<p>No drinks match that search.</p>' : '<p>The menu is being prepared.</p>');
   }
 
   function apply() {
     composer.sync(data.menu, data.menuVersion, data.maxPerOrder);
-    composer.defaultName = data.profile?.name ?? '';
+    composer.defaultName = data.profile?.name ?? rememberedName;
+    timerOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
+    drawTable();
     const profileLink = app.querySelector<HTMLElement>('#welcome-profile');
     if (profileLink) {
       element(profileLink, 'span').textContent = data.profile ? 'Your profile' : 'Sign in';
@@ -274,6 +374,17 @@ export async function guest(app: HTMLElement, publicId: string) {
       } catch (error) { setFeedback(feedback, message(error), true); button.disabled = false; }
     }
   });
+  const drinkSearch = element<HTMLInputElement>(app, '#drink-search');
+  drinkSearch.addEventListener('input', () => {
+    drinkQuery = drinkSearch.value.trim().toLowerCase();
+    renderMenu();
+  });
+  window.addEventListener('storage', event => {
+    if (event.key !== nameKey || data.profile) return;
+    rememberedName = useStorage<string>('localStorage', nameKey) ?? '';
+    apply();
+    if (changeName) changeName.hidden = !rememberedName;
+  });
   cartButton.addEventListener('click', () => composer.cart());
   window.addEventListener('hashchange', () => showGuestView(true));
   apply();
@@ -286,7 +397,7 @@ function card(drink: Drink, canOrder: boolean): string {
     group.required && group.choices.every(choice => !choice.available));
   const details = `<span class="drink-copy">
     <span class="drink-name">${escape(drink.name)}</span>
-    <span class="muted">${escape(drink.description)}</span>
+    ${drink.description ? `<span class="muted">${escape(drink.description)}</span>` : ''}
     ${drink.serve ? `<span class="drink-serve">${escape(drink.serve)}</span>` : ''}
   </span>`;
   return soldOut || !canOrder

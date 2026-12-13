@@ -152,6 +152,7 @@ async def guest_view(public_id: str, request: Request):
             "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
             "signIn": bool(google_client_id()) and event.state != "closed",
             "profile": {"id": profile.id, "name": profile.name} if profile else None,
+            "screen": screen_view(event), "serverNow": utcnow(),
         }
 
 

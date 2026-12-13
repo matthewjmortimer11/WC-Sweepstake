@@ -508,3 +508,22 @@ async def test_account_claims_existing_orders_and_keeps_messages_private(client,
         assert (await alice.get(path + "/account")).status_code == 401
         assert await sign_in_as(alice, "alice") == alice_id
         assert (await alice.get(path + "/account")).json()["stats"]["orders"] == 1
+
+
+@pytest.mark.asyncio
+async def test_custom_spirit_survives_publish_and_counts_in_stats(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest:
+        await sign_in(host)
+        await join(guest)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        menu = (await host.get(host_path)).json()["menu"]
+        menu[0]["alcohols"] = ["Tequila", "tequila", "Amontillado"]
+        result = await host.put(host_path + "/menu", json={"revision": 1, "drinks": menu})
+        assert result.status_code == 200, result.text
+        assert (await guest.get(guest_path)).json()["menu"][0]["alcohols"] == ["Tequila", "Amontillado"]
+        placed = await guest.post(guest_path + "/orders", json=draft(menuVersion=2))
+        assert placed.status_code == 201, placed.text
+        stats = (await host.get(host_path + "/stats")).json()
+        assert stats["byAlcohol"] == [{"label": "Amontillado", "count": 1}, {"label": "Tequila", "count": 1}]

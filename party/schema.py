@@ -9,7 +9,7 @@ Key = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,47}$")]
 Short = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 Note = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
-Alcohol = Literal["Prosecco", "Gin", "Rum", "Whisky", "Vodka", "Red wine", "Irish cream", "Other"]
+Alcohol = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
 class Payload(BaseModel):
@@ -49,7 +49,10 @@ class Drink(Payload):
     def unique_groups(self):
         if len({item.id for item in self.groups}) != len(self.groups):
             raise ValueError("Option group IDs must be unique")
-        self.alcohols = list(dict.fromkeys(self.alcohols))
+        unique_alcohols: dict[str, str] = {}
+        for alcohol in self.alcohols:
+            unique_alcohols.setdefault(alcohol.casefold(), alcohol)
+        self.alcohols = list(unique_alcohols.values())
         return self
 
 
@@ -84,6 +87,7 @@ class SnowSettings(Payload):
 
 class PhotoSettings(Payload):
     everyMinutes: int = Field(default=10, ge=1, le=30)
+    hidden: list[Key] = Field(default_factory=list, max_length=50)
 
 
 class ScreenWidgets(Payload):

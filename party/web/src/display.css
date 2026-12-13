@@ -228,8 +228,11 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   }
 }
 
-.music-progress { margin-top: .7rem; }
-.music-wave { display: flex; align-items: center; gap: .16rem; height: 1.32rem; }
-.music-wave span { flex: 1 1 0; height: var(--bar); border-radius: .12rem; background: #c7d3da50; }
+.music-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .55rem; margin-top: .75rem; }
+.music-wave { display: flex; align-items: center; justify-content: space-between; gap: 1px; height: .9rem; }
+.music-wave span { flex: 1 1 0; height: var(--bar); min-width: 1px; max-width: 2px; border-radius: 2px; background: #d5dedb53; }
 .music-wave span.played { background: var(--accent); }
-.music-remaining { display: block; margin-top: .15rem; color: var(--muted); font-size: .78rem; font-variant-numeric: tabular-nums; }
+.music-wave span.near-playhead { background: #f5d89e; animation: wave-playhead 820ms var(--phase) ease-in-out infinite alternate; }
+.music-remaining { color: var(--ink); font-size: .87rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@keyframes wave-playhead { from { transform: scaleY(.63); opacity: .65; } to { transform: scaleY(1.25); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .music-wave span.near-playhead { animation: none; } }

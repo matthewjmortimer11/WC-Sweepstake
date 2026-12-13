@@ -1,6 +1,7 @@
 import { element, escape, message, setBusy, setFeedback } from './common';
 import type { Settings } from './types';
 
+import { photos as gallery } from './photos';
 import config from '../public/config.json';
 
 export const defaults: Settings = config as Settings;
@@ -44,7 +45,10 @@ export function validateSettings(candidate: unknown): Settings {
       style: enumValue(snow.style, styles, defaults.snow.style),
       density: integer(snow.density, 20, 200, 10, defaults.snow.density),
     },
-    photos: { everyMinutes: integer(photos.everyMinutes, 1, 30, 1, defaults.photos.everyMinutes) },
+    photos: {
+      everyMinutes: integer(photos.everyMinutes, 1, 30, 1, defaults.photos.everyMinutes),
+      hidden: Array.isArray(photos.hidden) ? gallery.filter(photo => (photos.hidden as unknown[]).includes(photo.id)).map(photo => photo.id) : [],
+    },
     accent: typeof source.accent === 'string' && /^#[0-9a-f]{6}$/i.test(source.accent) ? source.accent : defaults.accent,
     showDrinksButton: boolean(source.showDrinksButton, defaults.showDrinksButton),
     widgets: Object.fromEntries(widgetKeys.map(key => [key, boolean(record(source.widgets)[key], defaults.widgets[key])])) as Settings['widgets'],
@@ -119,6 +123,12 @@ export function createSettingsForm(
             `<button type="button" class="snow-choice" data-style="${style}" aria-pressed="${style === settings.snow.style}">
             <canvas data-snow-preview="${style}" width="160" height="76" aria-hidden="true"></canvas><span>${style}</span></button>`).join('')}</div>
         </fieldset>
+        <fieldset class="stack"><legend>Photos in rotation</legend>
+          <div class="carousel-picks">${gallery.map(photo => `<label class="check carousel-pick">
+            <img src="${escape(photo.src)}" alt="" width="86" height="50" loading="lazy">
+            <span>${escape(photo.caption)}</span>
+            <input type="checkbox" name="photo-${photo.id}" ${checked(!settings.photos.hidden.includes(photo.id))}></label>`).join('')}</div>
+        </fieldset>
         <fieldset class="stack"><legend>On-screen elements</legend>
           <label class="check"><input type="checkbox" name="qr" ${checked(settings.showQr)}>Guest QR code</label>
           ${widgetKeys.map(key => `<label class="check"><input type="checkbox" name="widget-${key}" ${checked(settings.widgets[key])}>${widgetLabels[key]}</label>`).join('')}
@@ -182,7 +192,7 @@ export function createSettingsForm(
         menu: { mode: enumValue(values.get('mode'), modes, defaults.menu.mode),
           everyMinutes: n('every'), openForMinutes: n('duration') },
         snow: { enabled: values.has('snow'), style: enumValue(values.get('style'), styles, defaults.snow.style), density: n('density') },
-        photos: { everyMinutes: n('photos') }, accent: String(values.get('accent')),
+        photos: { everyMinutes: n('photos'), hidden: gallery.filter(photo => !values.has('photo-' + photo.id)).map(photo => photo.id) }, accent: String(values.get('accent')),
         showQr: values.has('qr'), showDrinksButton: false,
         widgets: Object.fromEntries(widgetKeys.map(key => [key, values.has('widget-' + key)])) as Settings['widgets'],
         spotifyDisplay: enumValue(values.get('spotifyDisplay'), spotifyValues, defaults.spotifyDisplay),

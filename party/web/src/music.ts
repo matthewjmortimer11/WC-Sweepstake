@@ -25,14 +25,11 @@ function songCard(song: Song, actions = '') {
   </article>`;
 }
 
-export function guestMusic(root: HTMLElement, endpoint: string, initialName = '') {
+export function guestMusic(root: HTMLElement, endpoint: string, getName: () => Promise<string>) {
   root.innerHTML = `
     <div class="split"><h2 id="songs-title" tabindex="-1">Add a song</h2><span class="pill" id="music-state" hidden></span></div>
     <form class="panel stack" id="song-search" hidden>
       ${logo}
-      <label>Your name <span class="small">Shown on the TV with your track</span>
-        <input name="label" maxlength="30" autocomplete="nickname" required>
-      </label>
       <label>Search Spotify or paste a link
         <input name="query" type="search" minlength="2" maxlength="400" placeholder="Song, artist or Spotify link" required>
       </label>
@@ -46,12 +43,10 @@ export function guestMusic(root: HTMLElement, endpoint: string, initialName = ''
     </section>`;
 
   const searchForm = element<HTMLFormElement>(root, '#song-search');
-  const name = element<HTMLInputElement>(searchForm, '[name=label]');
   const results = element(root, '#song-results');
   const feedback = element<HTMLElement>(root, '#music-feedback');
   const state = element<HTMLElement>(root, '#music-state');
   const localKey = 'wheesht-party-song:' + endpoint;
-  name.value = useStorage<string>('sessionStorage', localKey + ':name') ?? initialName;
   let tracks: Track[] = [];
   let songs: Song[] = [];
   let available = false;
@@ -104,11 +99,6 @@ export function guestMusic(root: HTMLElement, endpoint: string, initialName = ''
     const status = element<HTMLElement>(searchForm, '.feedback');
     const query = String(new FormData(searchForm).get('query')).trim();
     if (query.length < 2 || control.disabled || !available) return;
-    if (!name.value.trim()) {
-      setFeedback(status, 'Enter the name you want to show on the TV.', true);
-      name.focus();
-      return;
-    }
     setBusy(control, true);
     setFeedback(status, 'Searching Spotify…');
     setFeedback(feedback, '');
@@ -137,23 +127,18 @@ export function guestMusic(root: HTMLElement, endpoint: string, initialName = ''
     if (!control || control.disabled || !available || busyTrack) return;
     const track = tracks[Number(control.dataset.track)];
     if (!track) return;
-    const label = name.value.trim();
-    if (!label) {
-      setFeedback(feedback, 'Enter the name you want to show on the TV.', true);
-      name.focus();
-      return;
-    }
-    const payload = { label, title: (track.name + ' · ' + track.artists).slice(0, 160), link: trackUrl(track.id) };
-    const intent = JSON.stringify(payload);
-    const intentKey = `${localKey}:add:${track.id}`;
-    const cached = useStorage<{ intent: string; key: string }>('sessionStorage', intentKey);
-    const key = cached?.intent === intent ? cached.key : crypto.randomUUID();
-    useStorage('sessionStorage', intentKey, { intent, key });
-    useStorage('sessionStorage', localKey + ':name', label);
     busyTrack = track.id;
     showTrackButtons();
     setFeedback(feedback, '');
     try {
+      const label = await getName();
+      if (!label) return;
+      const payload = { label, title: (track.name + ' · ' + track.artists).slice(0, 160), link: trackUrl(track.id) };
+      const intent = JSON.stringify(payload);
+      const intentKey = `${localKey}:add:${track.id}`;
+      const cached = useStorage<{ intent: string; key: string }>('sessionStorage', intentKey);
+      const key = cached?.intent === intent ? cached.key : crypto.randomUUID();
+      useStorage('sessionStorage', intentKey, { intent, key });
       const song = await api<Song>(endpoint + '/queue', 'POST', { ...payload, key });
       if (song.state === 'queued') {
         setFeedback(feedback, `${track.name} is in the party queue.`);

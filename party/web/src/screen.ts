@@ -21,6 +21,12 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
       <div class="split"><h3>Party timer</h3><span class="pill" data-timer-state>Hidden</span></div>
       <form class="stack" id="timer-form">
         <label>Label <input name="label" maxlength="80" required value="Game timer"></label>
+        <div class="flow" aria-label="Quick durations" role="group">
+          <button class="btn" type="button" data-duration="30">30 sec</button>
+          <button class="btn" type="button" data-duration="60">1 min</button>
+          <button class="btn" type="button" data-duration="180">3 min</button>
+          <button class="btn" type="button" data-duration="300">5 min</button>
+        </div>
         <div class="form-grid">
           <label>Minutes <input name="minutes" type="number" min="0" max="180" value="5" required></label>
           <label>Seconds <input name="seconds" type="number" min="0" max="59" value="0" required></label>
@@ -96,6 +102,13 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
     void send('/rules', 'PUT', element(rulesForm, 'button[type=submit]'), { card: { title: title.value, lines: rows } });
   });
   clearRules.addEventListener('click', () => void send('/rules', 'PUT', clearRules, { card: null }));
+  timerForm.addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-duration]');
+    if (!button) return;
+    const seconds = Number(button.dataset.duration);
+    element<HTMLInputElement>(timerForm, '[name=minutes]').value = String(Math.floor(seconds / 60));
+    element<HTMLInputElement>(timerForm, '[name=seconds]').value = String(seconds % 60);
+  });
   timerForm.addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(timerForm);

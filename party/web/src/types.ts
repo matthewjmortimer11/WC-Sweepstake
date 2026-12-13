@@ -1,10 +1,9 @@
 export type Choice = { id: string; label: string; available: boolean };
 export type Group = { id: string; label: string; required: boolean; choices: Choice[] };
 export const alcoholTypes = ["Prosecco", "Gin", "Rum", "Whisky", "Vodka", "Red wine", "Irish cream", "Other"] as const;
-export type Alcohol = typeof alcoholTypes[number];
 export type Drink = {
   id: string; name: string; category: string; description: string;
-  serve: string; available: boolean; groups: Group[]; alcohols?: Alcohol[];
+  serve: string; available: boolean; groups: Group[]; alcohols?: string[];
 };
 export type State = 'new' | 'accepted' | 'making' | 'ready' | 'served' | 'rejected' | 'cancelled' | 'needs_change';
 export type EventState = 'open' | 'paused' | 'closed';
@@ -26,7 +25,7 @@ export type ScreenWidgets = { clock: boolean; title: boolean; countdown: boolean
 export type Settings = {
   menu: { mode: 'schedule' | 'always' | 'off'; everyMinutes: number; openForMinutes: number };
   snow: { enabled: boolean; style: 'gentle' | 'flurry' | 'bokeh' | 'crystal'; density: number };
-  photos: { everyMinutes: number };
+  photos: { everyMinutes: number; hidden: string[] };
   accent: string;
   showDrinksButton: boolean;
   showQr: boolean;
@@ -40,8 +39,9 @@ export type GuestData = {
   name: string; state: EventState; menuVersion: number; menu: Drink[];
   orders: Order[]; maxPerOrder: number; joined: boolean; music: boolean;
   signIn: boolean; profile: { id: string; name: string } | null;
+  screen: ScreenState; serverNow: string;
 };
-export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined' | 'signIn' | 'profile'> & {
+export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined' | 'signIn' | 'profile' | 'screen' | 'serverNow'> & {
   guestUrl: string; screen: ScreenState; serverNow: string; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean; messagesEnabled: boolean;
 };

@@ -56,6 +56,7 @@ def order_stats(orders: Iterable[PartyOrder]) -> dict:
     drinks: Counter[str] = Counter()
     alcohols: Counter[str] = Counter()
     names: dict[str, str] = {}
+    alcohol_names: dict[str, str] = {}
     people: dict[tuple[str, str], dict] = {}
     total = served = 0
     for order in orders:
@@ -78,15 +79,16 @@ def order_stats(orders: Iterable[PartyOrder]) -> dict:
             person["drinks"] += quantity
             if order.state == "served":
                 served += quantity
-            for alcohol in set(drink_alcohols(item)):
-                alcohols[alcohol] += quantity
+            for key, alcohol in {label.casefold(): label for label in drink_alcohols(item)}.items():
+                alcohol_names.setdefault(key, alcohol)
+                alcohols[key] += quantity
 
     return {
         "orders": len(orders), "drinks": total, "served": served,
         "declined": sum(order.state == "rejected" for order in orders),
         "cancelled": sum(order.state == "cancelled" for order in orders),
         "byDrink": [{"label": names[key], "count": count} for key, count in drinks.most_common()],
-        "byAlcohol": [{"label": label, "count": count} for label, count in sorted(alcohols.items(), key=lambda item: (-item[1], item[0]))],
+        "byAlcohol": [{"label": alcohol_names[label], "count": count} for label, count in sorted(alcohols.items(), key=lambda item: (-item[1], item[0]))],
         "guests": sorted(people.values(), key=lambda entry: (-entry["drinks"], entry["label"].casefold())),
         "timeline": timeline_for(orders),
     }

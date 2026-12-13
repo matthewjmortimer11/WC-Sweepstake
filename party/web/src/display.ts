@@ -45,6 +45,7 @@ let drinks: DisplayDrink[] = previewMode
   : saved?.menu ?? [];
 let menuVersion = 0;
 let photoIndex = 0;
+let activePhotos = photos;
 let photoTimer = 0;
 let manual: boolean | undefined;
 let scheduled: boolean | undefined;
@@ -70,7 +71,7 @@ let musicKey = '';
 let musicUntil = 0;
 type PlaybackProgress = { positionMs: number; durationMs: number; playing: boolean };
 let progress: (PlaybackProgress & { received: number }) | null = null;
-const waveHeights = [26, 39, 55, 32, 62, 84, 44, 69, 96, 62, 36, 57, 82, 98, 66, 43, 78, 56, 88, 67, 33, 74, 58, 42, 71, 49, 29, 55, 40, 24];
+const waveHeights = [22, 34, 48, 31, 68, 42, 83, 55, 36, 63, 97, 71, 47, 34, 64, 88, 57, 35, 68, 89, 62, 31, 54, 72, 94, 57, 38, 65, 42, 80, 46, 69, 42, 30, 62, 38, 51, 29, 42, 21];
 type DisplayTrack = { title: string; artists: string; url: string; requestedBy?: string };
 type DisplayMusic = { state: 'off' | 'unavailable' } | {
   state: 'ready'; current: DisplayTrack | null; upcoming: DisplayTrack[]; remaining: number; progress?: PlaybackProgress | null;
@@ -102,12 +103,24 @@ function showPhoto(index: number) {
   }
 }
 
+function renderPhotos() {
+  const current = activePhotos[photoIndex]?.id;
+  activePhotos = photos.filter(photo => !settings.photos.hidden.includes(photo.id));
+  photoIndex = Math.max(0, activePhotos.findIndex(photo => photo.id === current));
+  element(stage, '#photos').innerHTML = activePhotos.map(photo =>
+    `<div class="slide"><img alt="${escape(photo.alt)}" src="${photo.src}" style="object-position:${photo.position};transform-origin:${photo.origin}"></div>`).join('');
+  element(stage, '#bars').innerHTML = activePhotos.map(() => '<span class="bar"><i></i></span>').join('');
+  element(stage, '#caption').innerHTML = activePhotos.map(photo => '<span>' + escape(photo.caption) + '</span>').join('');
+}
+
 function startPhotos() {
   const ms = settings.photos.everyMinutes * 60_000;
   document.documentElement.style.setProperty('--photo-ms', ms + 'ms');
   showPhoto(photoIndex);
   clearInterval(photoTimer);
-  photoTimer = window.setInterval(() => showPhoto((photoIndex + 1) % photos.length), ms);
+  if (activePhotos.length > 1) {
+    photoTimer = window.setInterval(() => showPhoto((photoIndex + 1) % activePhotos.length), ms);
+  }
 }
 
 function resetScroll(freshOpen = false) {
@@ -176,7 +189,8 @@ function tickMenu(now: Date) {
 
 function apply(next: Settings) {
   const restartSnow = JSON.stringify(settings.snow) !== JSON.stringify(next.snow);
-  const restartPhotos = settings.photos.everyMinutes !== next.photos.everyMinutes;
+  const photoSelectionChanged = settings.photos.hidden.join(',') !== next.photos.hidden.join(',');
+  const restartPhotos = photoSelectionChanged || settings.photos.everyMinutes !== next.photos.everyMinutes;
   const changeSpotify = settings.spotifyDisplay !== next.spotifyDisplay;
   if (JSON.stringify(settings.menu) !== JSON.stringify(next.menu)) { scheduled = undefined; manual = undefined; }
   settings = next;
@@ -188,6 +202,7 @@ function apply(next: Settings) {
     element<HTMLElement>(stage, selector).hidden = !settings.widgets[key as keyof Settings['widgets']];
   }
   if (restartSnow) snow.start(settings.snow);
+  if (photoSelectionChanged) renderPhotos();
   if (restartPhotos) startPhotos();
   tickMenu(new Date());
 }
@@ -214,7 +229,10 @@ function renderMusicProgress() {
   wave.setAttribute('aria-valuenow', String(percent));
   wave.setAttribute('aria-valuetext', left);
   const played = Math.floor(position / progress.durationMs * waveHeights.length);
-  Array.from(wave.children).forEach((bar, index) => bar.classList.toggle('played', index < played));
+  Array.from(wave.children).forEach((bar, index) => {
+    bar.classList.toggle('played', index < played);
+    bar.classList.toggle('near-playhead', progress?.playing === true && played < waveHeights.length && Math.abs(index - played) < 3);
+  });
   element(meter, '.music-remaining').textContent = left + (progress.playing ? '' : ' · paused');
 }
 
@@ -240,7 +258,7 @@ async function refreshMusic() {
           : '<p>Waiting for Spotify</p>'}
         <div class="music-progress" hidden>
           <div class="music-wave" role="progressbar" aria-label="Song progress" aria-valuemin="0" aria-valuemax="100">
-            ${waveHeights.map(height => `<span aria-hidden="true" style="--bar:${height}%"></span>`).join('')}
+            ${waveHeights.map((height, index) => `<span aria-hidden="true" style="--bar:${height}%;--phase:${(index % 5) * -110}ms"></span>`).join('')}
           </div>
           <span class="music-remaining" aria-hidden="true"></span>
         </div></div>
@@ -463,11 +481,7 @@ window.addEventListener('pointermove', cursorActivity);
 window.addEventListener('keydown', cursorActivity);
 cursorActivity();
 
-element(stage, '#photos').innerHTML = photos.map(photo => `<div class="slide"><img alt="${escape(photo.alt)}" src="${photo.src}"
-  style="object-position:${photo.position};transform-origin:${photo.origin}"></div>`).join('');
-element(stage, '#bars').innerHTML = photos.map(() => '<span class="bar"><i></i></span>').join('');
-element(stage, '#caption').innerHTML = photos.map(photo => '<span>' + escape(photo.caption) + '</span>').join('');
-
+renderPhotos();
 apply(settings);
 startPhotos();
 renderMenu();
