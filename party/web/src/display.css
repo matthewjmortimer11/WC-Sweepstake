@@ -250,7 +250,7 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .tv-winning-game { font: 400 clamp(2.6rem, 6.5vw, 6.5rem)/1.05 var(--serif); overflow-wrap: anywhere; }
 
 /* The featured card and the room controls have separate tracks. */
-.tv-feature, .tv-side, .tv-side-head, .tv-side-orders, .tv-side-foot { display: contents; }
+.tv-left, .tv-feature, .tv-side, .tv-side-head, .tv-side-orders, .tv-side-foot { display: contents; }
 .stage.feature-layout {
   box-sizing: border-box;
   display: grid;
@@ -258,9 +258,13 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   gap: clamp(.9rem, 2.25vw, 2.75rem);
-  padding: 3.5rem 4.5rem 3.5rem 9rem;
+  padding: 3.5rem 4.5rem 4.5rem 9rem;
 }
-.feature-layout .tv-feature, .feature-layout .tv-side { position: relative; z-index: 1; }
+.feature-layout .tv-left, .feature-layout .tv-side { position: relative; z-index: 1; }
+.feature-layout .tv-left {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0;
+  gap: clamp(.65rem, 2vh, 1.6rem);
+}
 .feature-layout .tv-feature { display: flex; align-items: flex-start; min-height: 0; min-width: 0; }
 .feature-layout .tv-rules { position: static; }
 .feature-layout .display-music { position: static; width: min(27rem, 100%); max-height: 100%; }
@@ -282,8 +286,12 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .feature-layout .tv-timer span, .feature-layout .tv-last-orders span { overflow-wrap: anywhere; }
 .feature-layout .announcement { width: 100%; max-height: none; }
 .feature-layout .pending-alerts { margin: 0; padding: .15rem .2rem; text-align: end; }
-.feature-layout .hero { flex: 1 1 auto; min-width: 0; gap: .65rem; }
-.feature-layout .hero .title { font-size: clamp(2.15rem, 4.5vw, 6.25rem); overflow-wrap: anywhere; }
+.feature-layout .hero { min-width: 0; gap: .65rem; }
+.feature-layout .hero .title { font-size: clamp(2.4rem, 7.6vw, 10rem); overflow-wrap: anywhere; }
+.feature-layout .tv-rules:has(li:nth-child(8)) { padding: clamp(.85rem, 1.7vw, 1.8rem); }
+.feature-layout .tv-rules:has(li:nth-child(8)) h2 { font-size: clamp(2rem, 3vw, 3.55rem); margin-bottom: .65rem; }
+.feature-layout .tv-rules:has(li:nth-child(8)) ul { gap: .22rem; }
+.feature-layout .tv-rules:has(li:nth-child(8)) li { font-size: clamp(.95rem, 1.1vw, 1.32rem); line-height: 1.24; }
 .feature-layout .hero .countdown { gap: .5rem; font-size: .72rem; }
 .feature-layout .hero .rule { flex: 0 0 1.2rem; }
 .feature-layout .hero .now { display: block; min-width: 0; }
@@ -303,15 +311,24 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 @media (max-width: 900px) {
   .stage.feature-layout { padding: 1.5rem; }
   .feature-layout .display-qr img { width: 6.6rem; height: 6.6rem; }
-  .feature-layout .hero .title { font-size: clamp(2rem, 4.3vw, 4rem); }
+  .feature-layout .hero .title { font-size: clamp(2rem, 6.8vw, 5.15rem); }
 }
 @media (max-width: 650px), (max-height: 500px) {
-  .feature-layout .hero, .feature-layout .clock { display: none; }
+  .feature-layout .clock { display: none; }
+  .feature-layout .hero .title { font-size: clamp(2rem, 5vw, 4rem); }
   .feature-layout .tv-side { gap: .65rem; }
 }
 @media (max-width: 650px) {
-  .stage.feature-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: .7rem; }
-  .feature-layout .tv-side { max-height: 55dvh; overflow: auto; }
+  .stage.feature-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; gap: .7rem; }
+  .feature-layout .tv-left { display: contents; }
+  .feature-layout .tv-feature, .feature-layout .hero { position: relative; z-index: 1; }
+  .feature-layout .tv-feature { grid-row: 1; }
+  .feature-layout .tv-side { grid-row: 2; max-height: 43dvh; overflow: auto; }
+  .feature-layout .hero { grid-row: 3; gap: .3rem; }
+  .feature-layout .hero .title { font-size: clamp(2.15rem, 9.4vw, 4rem); }
+  .feature-layout .hero .title span { display: inline; }
+  .feature-layout .hero .title > span:not(.it)::after { content: ' '; }
+  .feature-layout .hero .countdown, .feature-layout .hero .now { display: none; }
   .feature-layout .tv-side-head { justify-content: flex-start; }
   .feature-layout .tv-side-foot { align-items: center; margin-top: 0; }
   .feature-layout .display-qr img { width: 5.2rem; height: 5.2rem; }

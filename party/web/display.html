@@ -19,23 +19,33 @@
 
   <div class="rail rise" aria-hidden="true"><span class="label">Edinburgh · Christmas 2026</span></div>
 
-  <div class="tv-feature">
-    <section id="tv-game-poll" class="tv-rules tv-game-poll" aria-labelledby="tv-poll-title" hidden></section>
-    <section id="tv-rules" class="tv-rules" aria-labelledby="tv-rules-title" hidden></section>
-    <aside class="display-music" id="display-music" aria-label="Spotify playback" hidden></aside>
-    <section class="menu" id="menu" role="dialog" aria-label="Drinks menu" hidden>
-      <div class="menu-head">
-        <div>
-          <span class="kicker">Menu</span>
-          <h2 class="menu-title">Drinks</h2>
+  <div class="tv-left">
+    <div class="tv-feature">
+      <section id="tv-game-poll" class="tv-rules tv-game-poll" aria-labelledby="tv-poll-title" hidden></section>
+      <section id="tv-rules" class="tv-rules" aria-labelledby="tv-rules-title" hidden></section>
+      <aside class="display-music" id="display-music" aria-label="Spotify playback" hidden></aside>
+      <section class="menu" id="menu" role="dialog" aria-label="Drinks menu" hidden>
+        <div class="menu-head">
+          <div>
+            <span class="kicker">Menu</span>
+            <h2 class="menu-title">Drinks</h2>
+          </div>
+          <button class="btn btn-ghost" id="closeMenu" type="button" aria-label="Close drinks menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          </button>
         </div>
-        <button class="btn btn-ghost" id="closeMenu" type="button" aria-label="Close drinks menu">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-        </button>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Drink types"></div>
+        <div class="list" id="list"></div>
+      </section>
+    </div>
+    <div class="hero">
+      <div class="countdown label rise"><span class="rule" aria-hidden="true"></span><span id="countdown"></span></div>
+      <h1 class="title rise2"><span>Christmas</span><span class="it"><span class="in">in</span> Edinburgh</span></h1>
+      <div class="now rise2">
+        <div class="bars" id="bars" aria-hidden="true"></div>
+        <div class="caption" id="caption"></div>
       </div>
-      <div class="tabs" id="tabs" role="tablist" aria-label="Drink types"></div>
-      <div class="list" id="list"></div>
-    </section>
+    </div>
   </div>
   <div class="tv-side">
     <div class="tv-side-head">
@@ -58,14 +68,6 @@
       <div class="pending-alerts" id="pending-alerts" hidden></div>
     </div>
     <div class="tv-side-foot">
-      <div class="hero">
-        <div class="countdown label rise"><span class="rule" aria-hidden="true"></span><span id="countdown"></span></div>
-        <h1 class="title rise2"><span>Christmas</span><span class="it"><span class="in">in</span> Edinburgh</span></h1>
-        <div class="now rise2">
-          <div class="bars" id="bars" aria-hidden="true"></div>
-          <div class="caption" id="caption"></div>
-        </div>
-      </div>
       <aside class="display-qr" id="display-qr" hidden>
         <img alt="Guest QR code" id="qr-code">
         <p>Scan for the party menu</p>
