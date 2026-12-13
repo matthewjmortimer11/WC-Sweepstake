@@ -24,8 +24,10 @@ function guestView(hasMusic: boolean, data: GuestData): GuestView {
 export async function guest(app: HTMLElement, publicId: string) {
   const endpoint = '/guest/' + publicId;
   let data: GuestData;
+  let existingSession = false;
   try {
     data = await api<GuestData>(endpoint);
+    existingSession = data.joined;
     if (!data.joined && data.state !== 'closed') {
       await api(endpoint + '/join', 'POST');
       data = await api<GuestData>(endpoint);
@@ -47,12 +49,12 @@ export async function guest(app: HTMLElement, publicId: string) {
       </header>
       <div class="guest-welcome-actions">
         <nav class="welcome-menu" aria-label="Party menu">
-          <a class="welcome-action welcome-order" href="#drinks">
+          <a class="welcome-action welcome-order" id="welcome-order" href="#drinks">
             <span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
           </a>
-          <a class="welcome-action" href="#menu"><strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
-          ${data.music ? '<a class="welcome-action" href="#songs"><strong>Add a song</strong><span aria-hidden="true">→</span></a>' : ''}
+          <a class="welcome-action" id="welcome-browse" href="#menu"><strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden><strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
+          ${data.music ? '<a class="welcome-action" href="#songs"><strong>Add a song</strong><span aria-hidden="true">→</span></a>' : ''}
         </nav>
         <section class="welcome-other" aria-labelledby="guest-other-title">
           <h2 class="eyebrow" id="guest-other-title">Other</h2>
@@ -65,6 +67,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       </div>
     </section>
     <div class="shell"><p class="feedback" id="guest-feedback" role="status"></p></div>
+    <div class="guest-connection" id="guest-connection" role="status" hidden>Connection lost. Reconnecting…</div>
     <div class="shell guest-content" id="guest-detail" hidden>
       <a class="btn guest-back" href="#home"><span aria-hidden="true">←</span> Party menu</a>
       <section id="drinks" class="section" aria-labelledby="drinks-title" hidden>
@@ -88,6 +91,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       <section id="receipts" class="section" aria-labelledby="receipts-title" hidden>
         <h2 id="receipts-title" tabindex="-1">Your orders</h2>
         <p class="muted" id="receipt-empty">Once you place an order, you can follow it here.</p>
+        <button class="btn" type="button" id="pending-receipt" hidden>Check last submission</button>
         <div id="receipt-list"></div>
       </section>
       ${data.signIn || data.profile ? `
@@ -129,6 +133,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   const tabs = element(app, '#drink-tabs');
   const receipts = element(app, '#receipt-list');
   const feedback = element<HTMLElement>(app, '#guest-feedback');
+  const connection = element<HTMLElement>(app, '#guest-connection');
   const cartButton = element<HTMLButtonElement>(app, '#view-cart');
   const availability = element<HTMLElement>(app, '#guest-availability');
   const nameKey = 'wheesht-party-name:' + publicId;
@@ -190,7 +195,12 @@ export async function guest(app: HTMLElement, publicId: string) {
       else element<HTMLElement>(app, '#receipts-title').focus();
       void refresh();
     },
+    data.orderScope ?? null, existingSession,
   );
+  if (composer.needsReceiptCheck) setFeedback(feedback, 'If your last order missed a receipt, check with the host before placing it again.', true);
+  composer.browse = () => {
+    if (view !== 'drinks') location.hash = 'drinks';
+  };
   composer.hideKnownName = true;
   composer.rememberName = saveName;
   if (rememberedName && !data.profile) saveName(rememberedName);
@@ -262,6 +272,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   function updateCart() {
     const canReview = composer.checking || (composer.total > 0 && (lastCall().state === 'open' || composer.editing));
     element<HTMLElement>(app, '#cart-bar').hidden = view !== 'drinks' || !canReview;
+    element<HTMLElement>(app, '#pending-receipt').hidden = !composer.checking;
     element(app, '#cart-size').textContent = composer.checking ? 'Waiting for a receipt'
       : `${composer.total} ${composer.total === 1 ? 'drink' : 'drinks'}`;
     element(app, '#cart-label').textContent = composer.checking ? 'Check order'
@@ -293,7 +304,8 @@ export async function guest(app: HTMLElement, publicId: string) {
   function renderMenu(force = false) {
     const browsing = view === 'menu';
     const ordering = lastCall();
-    const key = `${data.menuVersion}:${ordering.state}:${ordering.ended}:${category}:${browsing}:${drinkQuery}`;
+    const canOrder = !browsing && (ordering.state === 'open' || (composer.editing && ordering.state !== 'closed'));
+    const key = `${data.menuVersion}:${ordering.state}:${ordering.ended}:${category}:${browsing}:${drinkQuery}:${canOrder}`;
     if (!force && key === menuState) return;
     menuState = key;
     const categories = [...new Set(data.menu.map(drink => drink.category))];
@@ -319,13 +331,13 @@ export async function guest(app: HTMLElement, publicId: string) {
       { open: 'Taking orders', paused: 'Orders paused', closed: 'Bar closed' }[ordering.state];
     element(app, '#drinks-title').textContent = browsing ? 'Drinks menu' : 'Order a drink';
     element<HTMLElement>(app, '.guest-browse-order').hidden = !browsing || ordering.state !== 'open';
-    availability.hidden = ordering.state === 'open' || browsing;
+    availability.hidden = ordering.state === 'open' || browsing || composer.editing;
     availability.textContent = ordering.state === 'closed' ? 'That’s all for tonight.'
       : ordering.ended ? 'Last orders have ended. You can still browse the menu.'
       : 'You can browse the menu while orders are paused.';
     menu.innerHTML = groups.map(group => `<section class="drink-section" aria-label="${escape(group)}">
       ${category ? '' : `<h3>${escape(group)}</h3>`}
-      ${matches.filter(drink => drink.category === group).map(drink => card(drink, !browsing && ordering.state === 'open')).join('')}
+      ${matches.filter(drink => drink.category === group).map(drink => card(drink, canOrder)).join('')}
     </section>`).join('') || (drinkQuery ? '<p>No drinks match that search.</p>' : '<p>The menu is being prepared.</p>');
   }
 
@@ -349,6 +361,11 @@ export async function guest(app: HTMLElement, publicId: string) {
     const banner = element<HTMLElement>(app, '#guest-last-orders');
     banner.hidden = !clock.remaining;
     element(banner, '[role=timer]').textContent = timerText(clock.remaining);
+    const welcome = element<HTMLAnchorElement>(app, '#welcome-order');
+    const open = clock.state === 'open';
+    welcome.setAttribute('href', open ? '#drinks' : '#menu');
+    element(welcome, 'strong').textContent = open ? 'Order a drink' : 'Drinks menu';
+    element<HTMLElement>(app, '#welcome-browse').hidden = !open;
     element(app, '#welcome-drinks').textContent = clock.remaining
       ? 'Last orders · ' + timerText(clock.remaining) + ' left'
       : clock.ended ? 'Last orders have ended. Browse the menu.' : {
@@ -362,19 +379,17 @@ export async function guest(app: HTMLElement, publicId: string) {
     try {
       const update = await api<GuestData>(endpoint);
       if (version !== refreshCount) return;
-      if (data.profile?.id !== update.profile?.id) {
-        useStorage('sessionStorage', 'wheesht-party-pending:' + endpoint + '/orders', null);
-        useStorage('sessionStorage', 'wheesht-party-song:' + endpoint + '/music:name', null);
+      if (data.orderScope !== update.orderScope) {
         location.reload();
         return;
       }
       data = update;
-      if (feedback.classList.contains('error')) setFeedback(feedback, '');
+      connection.hidden = true;
       apply();
       if (view === 'songs') void music?.();
       if (view === 'messages') void messages?.();
     } catch {
-      if (version === refreshCount) setFeedback(feedback, 'Connection lost. Check again when you’re back online.', true);
+      if (version === refreshCount) connection.hidden = false;
     }
   }
 
@@ -411,6 +426,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     if (changeName) changeName.hidden = !rememberedName;
   });
   cartButton.addEventListener('click', () => composer.cart());
+  element(app, '#pending-receipt').addEventListener('click', () => composer.cart());
   window.addEventListener('hashchange', () => showGuestView(true));
   apply();
   showGuestView();

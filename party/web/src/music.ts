@@ -102,7 +102,6 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
     setBusy(control, true);
     setFeedback(status, 'Searching Spotify…');
     setFeedback(feedback, '');
-    results.replaceChildren();
     try {
       const found = await api<{ tracks: Track[] }>(endpoint + '/search?q=' + encodeURIComponent(query));
       tracks = [...new Map(found.tracks.map(track => [track.id, track])).values()];
@@ -115,9 +114,6 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       </article>`).join('');
       showTrackButtons();
       setFeedback(status, tracks.length ? `${tracks.length} ${tracks.length === 1 ? 'match' : 'matches'}` : 'No tracks found. Try another song or artist.');
-      if (tracks.length && searchForm.contains(document.activeElement)) {
-        results.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
-      }
     } catch (error) { setFeedback(status, message(error), true); }
     finally { setBusy(control, false); }
   });
@@ -141,6 +137,7 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       useStorage('sessionStorage', intentKey, { intent, key });
       const song = await api<Song>(endpoint + '/queue', 'POST', { ...payload, key });
       if (song.state === 'queued') {
+        songs = [song, ...songs.filter(item => item.id !== song.id)];
         setFeedback(feedback, `${track.name} is in the party queue.`);
         useStorage('sessionStorage', intentKey, null);
       } else if (song.state === 'sending') setFeedback(feedback, 'Sending to Spotify…');

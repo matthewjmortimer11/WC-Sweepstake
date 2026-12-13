@@ -50,12 +50,39 @@ export function message(error: unknown): string {
 
 export function poll(refresh: () => Promise<void>, interval = 3000) {
   let timer = 0;
-  const tick = async () => {
+  let suspended = false;
+  let refreshing = false;
+  let wakePending = false;
+  const delay = () => document.hidden ? Math.max(interval, 13000) : interval;
+
+  function schedule(ms: number) {
+    window.clearTimeout(timer);
+    if (!suspended) timer = window.setTimeout(() => { void tick(); }, ms);
+  }
+
+  async function tick() {
+    if (suspended) return;
+    if (refreshing) { wakePending = true; return; }
+    refreshing = true;
     try { await refresh(); }
-    finally { timer = window.setTimeout(tick, document.hidden ? 13000 : interval); }
-  };
-  timer = window.setTimeout(tick, interval);
-  window.addEventListener('pagehide', () => clearTimeout(timer), { once: true });
+    finally {
+      refreshing = false;
+      const next = wakePending && !document.hidden ? 0 : delay();
+      wakePending = false;
+      schedule(next);
+    }
+  }
+
+  function wake() { if (!document.hidden) schedule(0); }
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('online', wake);
+  window.addEventListener('pagehide', () => { suspended = true; window.clearTimeout(timer); });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    suspended = false;
+    schedule(0);
+  });
+  schedule(interval);
 }
 
 export function setFeedback(node: HTMLElement, text: string, error = false) {

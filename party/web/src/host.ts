@@ -34,6 +34,7 @@ export async function host(app: HTMLElement, id: string) {
   let qrUrl = '';
   let qrRevision = 0;
   let menuEditor: MenuEditor | undefined;
+  const menuPanel = document.createElement('div');
   let stats: HostStats | undefined;
   let refreshMusic: (() => Promise<void>) | undefined;
   let syncScreen: ReturnType<typeof hostScreen> | undefined;
@@ -47,7 +48,7 @@ export async function host(app: HTMLElement, id: string) {
       <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill service-state"></span></div>
       <h1>Behind the bar</h1>
       <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.filter(([key]) => key !== 'music' || data.music).map(([key, text]) =>
-        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${text}</button>`).join('')}</nav>
+        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${text}${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}</button>`).join('')}</nav>
     </div></header>
     <section class="shell section host-panel">
       <p id="host-feedback" role="status" class="feedback"></p>
@@ -72,6 +73,11 @@ export async function host(app: HTMLElement, id: string) {
     const state = element(app, '#host-state');
     state.className = 'pill service-state ' + (clock.remaining ? 'last-call' : clock.state);
     state.textContent = header;
+    const incoming = data.orders.filter(order => order.state === 'new').length;
+    const count = element<HTMLElement>(app, '.host-order-count');
+    count.hidden = !incoming;
+    count.textContent = String(incoming);
+    count.setAttribute('aria-label', incoming === 1 ? '1 new order' : incoming + ' new orders');
   }
 
   async function refresh() {
@@ -162,7 +168,6 @@ export async function host(app: HTMLElement, id: string) {
   }
 
   function renderTab() {
-    menuEditor = undefined;
     stats = undefined;
     refreshMusic = undefined;
     syncScreen = undefined;
@@ -183,7 +188,9 @@ export async function host(app: HTMLElement, id: string) {
         <details class="panel" id="history-area" hidden><summary>Order history</summary><div id="history" class="host-grid section"></div></details>`;
       renderQueue();
     } else if (tab === 'menu') {
-      menuEditor = new MenuEditor(body, endpoint, data, refresh);
+      body.replaceChildren(menuPanel);
+      if (menuEditor) menuEditor.sync(data);
+      else menuEditor = new MenuEditor(menuPanel, endpoint, data, refresh);
     } else if (tab === 'screen') {
       body.innerHTML = `
         <div class="split"><h2>Edinburgh display</h2><span id="display-status" class="pill"></span></div>
@@ -383,6 +390,7 @@ export async function host(app: HTMLElement, id: string) {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!button || button.disabled) return;
     if (button.dataset.tab) {
+      if (tab === button.dataset.tab) return;
       tab = button.dataset.tab as Tab;
       for (const control of app.querySelectorAll<HTMLElement>('[data-tab]')) {
         control.setAttribute('aria-pressed', String(control.dataset.tab === tab));

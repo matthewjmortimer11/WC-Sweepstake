@@ -49,7 +49,7 @@ export type Settings = {
 };
 export type GuestData = OrderService & {
   name: string; menuVersion: number; menu: Drink[];
-  orders: Order[]; maxPerOrder: number; joined: boolean; music: boolean;
+  orders: Order[]; maxPerOrder: number; joined: boolean; orderScope: string | null; music: boolean;
   signIn: boolean; profile: { id: string; name: string } | null;
   screen: ScreenState; poll: GamePoll | null;
 };
@@ -57,7 +57,7 @@ export type StockMenu = {
   menu: Drink[]; recipeMenu: Drink[]; ingredients: Ingredient[];
   menuVersion: number; recipeRevision: number;
 };
-export type HostData = StockMenu & Omit<GuestData, 'maxPerOrder' | 'joined' | 'signIn' | 'profile' | 'screen'> & {
+export type HostData = StockMenu & Omit<GuestData, 'maxPerOrder' | 'joined' | 'orderScope' | 'signIn' | 'profile' | 'screen'> & {
   guestUrl: string; screen: ScreenState; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean; messagesEnabled: boolean;
 };

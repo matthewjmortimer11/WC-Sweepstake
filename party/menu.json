@@ -277,7 +277,7 @@
     {
       "id": "buck-s-fizz",
       "name": "Buck's Fizz",
-      "category": "Cocktails & long drinks",
+      "category": "Wine & fizz",
       "description": "Prosecco & orange juice or the ready-mixed bottle",
       "serve": "Chilled",
       "groups": [
@@ -380,8 +380,8 @@
     },
     {
       "id": "mulled-wine",
-      "name": "Mulled Wine",
-      "category": "Cocktails & long drinks",
+      "name": "Homemade Mulled Wine",
+      "category": "Wine & fizz",
       "description": "Warm red wine, orange & Christmas spices",
       "serve": "Hot",
       "groups": [],

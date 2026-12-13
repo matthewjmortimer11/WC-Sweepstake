@@ -163,6 +163,7 @@ async def guest_view(public_id: str, request: Request):
             "name": event.name, **ordering_snapshot(event), "menuVersion": event.menu_version,
             "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "orders": [order_view(order) for order in orders],
             "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
+            "orderScope": digest(f"order-draft:{event.id}:{guest.guest_key}") if guest else None,
             "signIn": bool(google_client_id()) and event.state != "closed",
             "profile": {"id": profile.id, "name": profile.name} if profile else None,
             "screen": screen_view(event),

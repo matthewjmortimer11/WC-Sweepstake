@@ -1,7 +1,8 @@
 import { ApiError, active, element, escape, labels, message, setBusy, setFeedback, useStorage } from './common';
 import type { Draft, Drink, Line, Order } from './types';
 
-type Pending = { key: string; path: string; draft: Draft };
+type Pending = { key: string; path: string; draft: Draft; scope?: string | null };
+type Basket = { scope: string; items: Line[] };
 type Edit = { path: string; revision: number };
 
 export function receiptItems(order: Order): string {
@@ -24,6 +25,8 @@ export class Composer {
   defaultName = '';
   hideKnownName = false;
   rememberName?: (name: string) => void;
+  browse?: () => void;
+  needsReceiptCheck = false;
   private menu: Drink[] = [];
   private version = 1;
   private max = 3;
@@ -39,8 +42,17 @@ export class Composer {
     private send: (draft: Draft, pending: Pending, edit?: Edit) => Promise<Order>,
     private updated: () => void,
     private complete: (order: Order) => void,
+    private scope?: string | null,
+    restoreLegacy = false,
   ) {
-    this.pending = useStorage<Pending>('sessionStorage', this.storageKey);
+    const saved = useStorage<Pending>('sessionStorage', this.storageKey);
+    const legacy = saved && saved.scope === undefined && restoreLegacy;
+    this.pending = saved && (saved.scope === scope || legacy) ? { ...saved, scope } : null;
+    if (saved && !this.pending) {
+      this.needsReceiptCheck = true;
+      useStorage('sessionStorage', this.storageKey, null);
+    } else if (legacy) useStorage('sessionStorage', this.storageKey, this.pending);
+    if (scope) this.lines = this.readBasket();
     if (this.pending) {
       this.lines = this.pending.draft.items;
       this.label = this.pending.draft.label;
@@ -50,6 +62,21 @@ export class Composer {
   }
 
   private get storageKey() { return 'wheesht-party-pending:' + this.endpoint; }
+  private get basketKey() { return 'wheesht-party-cart:' + this.endpoint; }
+
+  private readBasket(): Line[] {
+    if (!this.scope) return [];
+    const saved = useStorage<Basket>('sessionStorage', this.basketKey);
+    if (saved?.scope === this.scope && Array.isArray(saved.items)) return saved.items;
+    useStorage('sessionStorage', this.basketKey, null);
+    return [];
+  }
+
+  private saveBasket() {
+    if (this.scope && !this.edit) {
+      useStorage('sessionStorage', this.basketKey, this.lines.length ? { scope: this.scope, items: this.lines } : null);
+    }
+  }
   get total() { return this.lines.reduce((total, line) => total + line.quantity, 0); }
   get checking() { return this.pending !== null; }
   get editing() { return this.edit !== undefined; }
@@ -73,7 +100,7 @@ export class Composer {
   cancelEdit() {
     if (!this.edit || this.busy) return;
     this.edit = undefined;
-    this.lines = [];
+    this.lines = this.readBasket();
     this.note = '';
     this.dialog.close();
     this.updated();
@@ -85,16 +112,17 @@ export class Composer {
     if (!this.dialog.open) this.dialog.showModal();
   }
 
-  choose(drink: Drink) {
+  choose(drink: Drink, index?: number) {
     if (this.pending) return this.cart();
     if (!drink.available) return;
-    const remaining = this.max - this.total;
+    const line = index === undefined ? undefined : this.lines[index];
+    const remaining = this.max - this.total + (line?.quantity ?? 0);
     const options = drink.groups.map(group => `
       <label>${escape(group.label)}
         <select name="${escape(group.id)}" ${group.required ? 'required' : ''}>
           <option value="">${group.required ? 'Choose an option' : 'No preference'}</option>
           ${group.choices.filter(choice => choice.available).map(choice =>
-            `<option value="${escape(choice.id)}">${escape(choice.label)}</option>`).join('')}
+            `<option value="${escape(choice.id)}" ${line?.choices[group.id] === choice.id ? 'selected' : ''}>${escape(choice.label)}</option>`).join('')}
         </select>
       </label>`).join('');
     this.show(`
@@ -102,10 +130,12 @@ export class Composer {
         <div class="split"><p class="eyebrow">${escape(drink.category)}</p><button type="button" class="btn icon" data-close aria-label="Close">×</button></div>
         <h2 id="dialog-title">${escape(drink.name)}</h2>
         <p class="muted">${escape(drink.description)}</p>
-        ${remaining > 0 ? `${options}<label>Quantity <input name="quantity" type="number" inputmode="numeric" min="1" max="${remaining}" value="1" required></label>
-          <button class="btn primary">Add to order</button>` : `<p>You can order up to ${this.max} drinks at a time.</p><button type="button" class="btn" data-cart>Review order</button>`}
+        ${remaining > 0 ? `${options}<label>Quantity <input name="quantity" type="number" inputmode="numeric" min="1" max="${remaining}" value="${Math.min(line?.quantity ?? 1, remaining)}" required></label>
+          <button class="btn primary">${line ? 'Save item' : 'Add to order'}</button>` : `<p>You can order up to ${this.max} drinks at a time.</p><button type="button" class="btn" data-cart>Review order</button>`}
+        ${line && remaining > 0 ? '<button class="btn quiet" type="button" data-cart>Back to order</button>' : ''}
       </form>`);
     this.dialog.querySelector('[data-cart]')?.addEventListener('click', () => this.cart());
+    if (line) element(this.dialog, '[data-close]').addEventListener('click', () => this.cart());
     element(this.dialog, 'form').addEventListener('submit', event => {
       event.preventDefault();
       const typed = new FormData(event.currentTarget as HTMLFormElement);
@@ -114,9 +144,13 @@ export class Composer {
         const choice = String(typed.get(group.id) || '');
         if (choice) choices[group.id] = choice;
       }
-      this.lines.push({ drink: drink.id, quantity: Number(typed.get('quantity')), choices });
-      this.dialog.close();
+      const next = { drink: drink.id, quantity: Number(typed.get('quantity')), choices };
+      if (index === undefined) this.lines.push(next);
+      else this.lines.splice(index, 1, next);
+      this.saveBasket();
       this.updated();
+      if (line) this.cart();
+      else this.dialog.close();
     });
   }
 
@@ -131,7 +165,9 @@ export class Composer {
         : options.some(({ choice }) => !choice?.available) ? 'Selected option unavailable' : '';
       return `<li class="row"><div>${line.quantity} × ${escape(drink?.name ?? line.drink)}
         <div class="small">${escape([...choices, unavailable].filter(Boolean).join(' · '))}</div></div>
-        ${this.pending ? '' : `<button type="button" class="btn quiet" data-remove="${i}">Remove</button>`}</li>`;
+        ${this.pending ? '' : `<div class="flow item-actions">
+          ${drink?.available ? `<button type="button" class="btn quiet" data-edit-line="${i}" aria-label="Edit ${escape(drink.name)}">Edit</button>` : ''}
+          <button type="button" class="btn quiet" data-remove="${i}" aria-label="Remove ${escape(drink?.name ?? 'drink')}">Remove</button></div>`}</li>`;
     }).join('');
     const name = this.pending?.draft.label || (this.edit ? this.label : this.defaultName || this.label);
     const nameField = this.hideKnownName && name && (this.defaultName || this.pending || this.edit)
@@ -149,6 +185,7 @@ export class Composer {
           </label>
           <p class="feedback" role="status">${this.pending ? 'The last submission didn’t return a receipt. Check it again before placing a new order.' : ''}</p>
           <button class="btn primary" type="submit">${this.pending ? 'Check submission' : this.edit ? 'Save changes' : 'Place order'}</button>` : ''}
+        ${this.browse && !this.pending ? '<button class="btn quiet" type="button" data-browse>Add another drink</button>' : ''}
         ${this.edit ? '<button class="btn quiet" type="button" data-cancel-edit>Stop editing</button>' : ''}
       </form>`);
     const form = element<HTMLFormElement>(this.dialog, 'form');
@@ -162,10 +199,24 @@ export class Composer {
       button.addEventListener('click', () => {
         capture();
         this.lines.splice(Number(button.dataset.remove), 1);
+        this.saveBasket();
         this.updated();
         this.cart();
       });
     }
+    for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('[data-edit-line]')) {
+      button.addEventListener('click', () => {
+        capture();
+        const index = Number(button.dataset.editLine);
+        const drink = this.menu.find(item => item.id === this.lines[index]?.drink);
+        if (drink?.available) this.choose(drink, index);
+      });
+    }
+    this.dialog.querySelector('[data-browse]')?.addEventListener('click', () => {
+      capture();
+      this.dialog.close();
+      this.browse?.();
+    });
     this.dialog.querySelector('[data-cancel-edit]')?.addEventListener('click', () => this.cancelEdit());
     form.addEventListener('submit', async event => {
       event.preventDefault();
@@ -180,7 +231,7 @@ export class Composer {
       if (!this.edit && !this.pending) this.rememberName?.(this.label);
       const draft = { menuVersion: this.version, label: this.label, note: this.note, items: this.lines };
       if (!this.edit && !this.pending) {
-        this.pending = { key: crypto.randomUUID(), path: this.endpoint, draft };
+        this.pending = { key: crypto.randomUUID(), path: this.endpoint, draft, scope: this.scope };
         useStorage('sessionStorage', this.storageKey, this.pending);
       }
       const pending = this.pending ?? { key: '', path: this.endpoint, draft };
@@ -192,8 +243,10 @@ export class Composer {
         const order = await this.send(draft, pending, this.edit);
         this.pending = null;
         useStorage('sessionStorage', this.storageKey, null);
+        const wasEdit = this.edit !== undefined;
         this.edit = undefined;
-        this.lines = [];
+        this.lines = wasEdit ? this.readBasket() : [];
+        this.saveBasket();
         this.note = '';
         this.dialog.close();
         this.updated();

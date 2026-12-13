@@ -76,6 +76,11 @@ async def test_guest_host_tv_and_reconnect(client, monkeypatch):
         await pair(host, tv)
         await join(guest)
         await join(other)
+        order_scope = (await guest.get(path)).json()["orderScope"]
+        assert order_scope
+        assert (await guest.get(path)).json()["orderScope"] == order_scope
+        assert (await other.get(path)).json()["orderScope"] != order_scope
+        assert "orderScope" not in (await host.get(host_path)).json()
         payload = draft()
         first = await guest.post(path + "/orders", json=payload)
         assert first.status_code == 201, first.text

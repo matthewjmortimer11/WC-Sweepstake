@@ -370,11 +370,9 @@ export class MenuEditor {
         this.changed = false;
         this.stale = false;
         saved = true;
-        if (form.isConnected) {
-          this.publishing = false;
-          this.render(openDrink);
-          setFeedback(element(this.root, '.menu-feedback'), 'Menu published.');
-        }
+        this.publishing = false;
+        this.render(openDrink);
+        setFeedback(element(this.root, '.menu-feedback'), 'Menu published.');
       } catch (error) {
         setFeedback(feedback, message(error), true);
       } finally {
