@@ -762,7 +762,7 @@ async def test_next_game_poll_reveals_results_on_close_and_preserves_ballots(cli
         assert (await bob.put(vote, json={"game": "custom"})).status_code == 409
         assert (await host.put(actions + "/winner", json={"game": "custom"})).status_code == 422
         winner = await host.put(actions + "/winner", json={"game": "coup"})
-        assert winner.json()["winner"] == "coup"
+        assert winner.json()["winner"] == "coup" and winner.json()["showUntil"]
         assert (await host.put(actions + "/winner", json={"game": "rummy"})).status_code == 409
         assert (await tv.get(tv_path)).json()["poll"]["winner"] == "coup"
 

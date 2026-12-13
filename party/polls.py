@@ -1,6 +1,6 @@
 """Guest voting and host control for the next game."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -61,6 +61,7 @@ async def poll_view(db: AsyncSession, event: PartyEvent, voter: str | None = Non
     reveal = poll["status"] != "open"
     return {
         "id": poll["id"], "status": poll["status"], "winner": poll["winner"], "onScreen": poll["onScreen"],
+        "showUntil": poll.get("showUntil"),
         "total": sum(counts.values()), "choice": ballot.game if ballot else None,
         "options": [{"id": game["id"], "name": game["name"], "hasRules": game["rules"] is not None,
                      "votes": counts.get(game["id"], 0) if reveal else None} for game in poll["options"]],
@@ -149,7 +150,10 @@ async def confirm_winner(event_id: str, poll_id: UUID, body: PollChoice, request
         counts = await poll_counts(db, event, poll)
         if not any(game["id"] == body.game for game in poll["options"]) or counts.get(body.game, 0) != max(counts.values(), default=0):
             raise HTTPException(422, "Choose one of the games with the most votes.")
-        event.game_poll = {**poll, "status": "confirmed", "winner": body.game}
+        event.game_poll = {
+            **poll, "status": "confirmed", "winner": body.game,
+            "showUntil": (utcnow() + timedelta(seconds=12)).isoformat(),
+        }
         return await poll_view(db, event)
 
 

@@ -42,6 +42,7 @@ let screen: ScreenState = { rules: null, timer: null };
 let rulesKey = '';
 let pollKey = '';
 let gamePoll: GamePoll | null = null;
+let presenting = false;
 let timerOffset = 0;
 let orderService: OrderService | undefined;
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
@@ -176,11 +177,21 @@ function renderMenu() {
   resetScroll();
 }
 
+function updateFeatureLayout() {
+  stage.classList.toggle('feature-layout', presenting || (!music.hidden && !menuOpen));
+}
+
+function setMusicVisible(visible: boolean) {
+  music.hidden = !visible;
+  updateFeatureLayout();
+}
+
 function setMenu(open: boolean) {
   if (menuOpen === open) return;
   menuOpen = open;
   menu.hidden = backdrop.hidden = !open;
   stage.classList.toggle('menu-open', open);
+  updateFeatureLayout();
   if (open) resetScroll(true);
 }
 
@@ -190,7 +201,7 @@ function tickMenu(now: Date) {
     manual = undefined;
     scheduled = next;
   }
-  setMenu(manual ?? (now.getTime() < openUntil || next));
+  setMenu(manual ?? (now.getTime() < openUntil || (!presenting && next)));
 }
 
 function apply(next: Settings) {
@@ -200,7 +211,7 @@ function apply(next: Settings) {
   const changeSpotify = settings.spotifyDisplay !== next.spotifyDisplay;
   if (JSON.stringify(settings.menu) !== JSON.stringify(next.menu)) { scheduled = undefined; manual = undefined; }
   settings = next;
-  if (settings.spotifyDisplay === 'off') music.hidden = true;
+  if (settings.spotifyDisplay === 'off') setMusicVisible(false);
   else if (changeSpotify) void refreshMusic();
   document.documentElement.style.setProperty('--accent', settings.accent);
   stage.classList.toggle('no-snow', !settings.snow.enabled);
@@ -248,7 +259,7 @@ async function refreshMusic() {
   try {
     const playback = await api<DisplayMusic>(endpoint + '/music');
     if (!live || mode !== settings.spotifyDisplay) return;
-    if (playback.state === 'off') { progress = null; music.hidden = true; return; }
+    if (playback.state === 'off') { progress = null; setMusicVisible(false); return; }
     if (playback.state === 'ready') musicUntil = Date.now() + 35_000;
     if (playback.state === 'unavailable' && Date.now() < musicUntil) return;
     progress = playback.state === 'ready' && playback.progress
@@ -273,13 +284,13 @@ async function refreshMusic() {
         ` : ''}`;
     }
     renderMusicProgress();
-    music.hidden = false;
+    setMusicVisible(true);
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 404) || Date.now() >= musicUntil) music.hidden = true;
+    if (error instanceof ApiError && (error.status === 401 || error.status === 404) || Date.now() >= musicUntil) setMusicVisible(false);
   }
 }
 
-function renderRules() {
+function renderRules(show: boolean) {
   const key = JSON.stringify(screen.rules);
   if (key !== rulesKey) {
     rulesKey = key;
@@ -287,17 +298,34 @@ function renderRules() {
       <h2 id="tv-rules-title">${escape(screen.rules.title)}</h2>
       <ul>${screen.rules.lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '';
   }
-  rulesPanel.hidden = !screen.rules || !!gamePoll?.onScreen;
+  rulesPanel.hidden = !show;
 }
 
-function renderGamePoll() {
-  const poll = gamePoll?.onScreen ? gamePoll : null;
+function renderGamePoll(poll: GamePoll | null) {
   pollPanel.hidden = !poll;
   if (!poll) return;
   const key = JSON.stringify([poll, qr.hidden]);
   if (key === pollKey) return;
   pollKey = key;
   pollPanel.innerHTML = displayPollMarkup(poll, !qr.hidden);
+}
+
+function renderPresentation(now = new Date()) {
+  const showPoll = gamePoll?.onScreen && (!gamePoll.showUntil || Date.parse(gamePoll.showUntil) > now.getTime() + timerOffset);
+  const poll = showPoll ? gamePoll : null;
+  const showRules = Boolean(screen.rules && !poll);
+  const next = Boolean(poll || showRules);
+  if (next !== presenting) {
+    presenting = next;
+    stage.classList.toggle('presenting', next);
+    tickMenu(now);
+    updateFeatureLayout();
+  }
+  const qrCaption = element(qr, 'p');
+  const caption = poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
+  if (qrCaption.textContent !== caption) qrCaption.textContent = caption;
+  renderGamePoll(poll);
+  renderRules(showRules);
 }
 
 function renderTimer(now = Date.now()) {
@@ -412,8 +440,7 @@ async function refresh() {
     renderLastOrders();
     screen = data.screen ?? { rules: null, timer: null };
     gamePoll = data.poll ?? null;
-    renderGamePoll();
-    renderRules();
+    renderPresentation();
     renderTimer();
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
     showAlerts(data.notices);
@@ -428,7 +455,7 @@ async function refresh() {
   } catch (error) {
     if (generation !== refreshGeneration) return;
     live = false;
-    music.hidden = true;
+    setMusicVisible(false);
     connection.hidden = error instanceof ApiError && error.status === 401;
     qr.hidden = true;
     if (error instanceof ApiError && error.status === 401) {
@@ -436,8 +463,7 @@ async function refresh() {
       renderLastOrders();
       screen = { rules: null, timer: null };
       gamePoll = null;
-      renderGamePoll();
-      renderRules();
+      renderPresentation();
       renderTimer();
       pair.hidden = false;
       pending.hidden = true;
@@ -539,6 +565,7 @@ window.setInterval(() => {
   renderTimer(now.getTime());
   renderLastOrders(now.getTime());
   renderMusicProgress();
+  renderPresentation(now);
   tickMenu(now);
   const day = now.toDateString();
   const reloadKey = 'wheesht-party-reload:' + id;

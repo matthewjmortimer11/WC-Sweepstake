@@ -25,6 +25,7 @@ export type GamePoll = {
   status: 'open' | 'closed' | 'confirmed';
   winner: string | null;
   onScreen: boolean;
+  showUntil: string | null;
   total: number;
   choice: string | null;
   options: { id: string; name: string; hasRules: boolean; votes: number | null }[];
