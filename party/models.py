@@ -26,6 +26,7 @@ class PartyEvent(Base):
     settings_version: Mapped[int] = mapped_column(Integer, default=1)
     open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_order: Mapped[int] = mapped_column(Integer, default=1)
+    screen: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
 
 class PartySession(Base):

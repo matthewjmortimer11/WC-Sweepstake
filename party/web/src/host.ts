@@ -5,6 +5,7 @@ import { MenuEditor } from './menu-editor';
 import { HostStats } from './host-stats';
 import { hostMusic } from './music';
 import { createSettingsForm, defaults } from './settings';
+import { hostScreen } from './screen';
 import type { HostData, Order, State } from './types';
 
 const next: Partial<Record<State, [State, string]>> = {
@@ -33,6 +34,7 @@ export async function host(app: HTMLElement, id: string) {
   let menuEditor: MenuEditor | undefined;
   let stats: HostStats | undefined;
   let refreshMusic: (() => Promise<void>) | undefined;
+  let syncScreen: ReturnType<typeof hostScreen> | undefined;
   let refreshCount = 0;
   app.classList.add('host-page');
   app.innerHTML = `
@@ -156,6 +158,7 @@ export async function host(app: HTMLElement, id: string) {
     menuEditor = undefined;
     stats = undefined;
     refreshMusic = undefined;
+    syncScreen = undefined;
     if (tab === 'orders') {
       renderedKey = '';
       noticeKey = '';
@@ -185,7 +188,9 @@ export async function host(app: HTMLElement, id: string) {
         </section>
         <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
         <p class="small" id="menu-override" role="status"></p></div>
-        <div id="tv-settings"></div>`;
+        <div id="tv-live" class="stack"></div>
+        <details class="panel"><summary>TV appearance and widgets</summary><div id="tv-settings" class="section"></div></details>`;
+      syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();
       createSettingsForm(element(body, '#tv-settings'), data.settings, data.settingsVersion,
         async (settings, revision) => {
@@ -217,6 +222,7 @@ export async function host(app: HTMLElement, id: string) {
   }
 
   function updateDisplayStatus() {
+    syncScreen?.(data.screen, data.state === 'closed');
     element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
       ? 'Menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })

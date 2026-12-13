@@ -5,6 +5,7 @@
   "accent": "#e7c27d",
   "showDrinksButton": true,
   "showQr": true,
+  "widgets": {"clock": true, "title": true, "countdown": true, "captions": true, "orders": true},
   "spotifyDisplay": "5",
   "maxPerOrder": 3,
   "maxPerGuest": 1,

@@ -1,0 +1,111 @@
+import { api, element, escape, message, setBusy, setFeedback } from './common';
+import { ruleCards } from './rules-cards';
+import type { ScreenState } from './types';
+
+import { secondsLeft, timerText } from './timer';
+
+export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => Promise<void>) {
+  root.innerHTML = `
+    <section class="panel stack">
+      <div class="split"><h3>Rules on TV</h3><span class="pill" data-rules-state>Hidden</span></div>
+      <form class="stack" id="rule-form">
+        <label>Rules card <select name="preset"><option value="">Custom card</option>
+          ${Object.entries(ruleCards).map(([key, card]) => `<option value="${key}">${escape(card.title)}</option>`).join('')}
+        </select></label>
+        <label>Title <input name="title" maxlength="80" required placeholder="Game rules"></label>
+        <label>Rules <textarea name="lines" rows="5" maxlength="2209" required placeholder="One rule per line"></textarea></label>
+        <div class="flow"><button class="btn primary" type="submit">Show on TV</button><button class="btn quiet" type="button" data-clear-rules>Hide rules</button></div>
+      </form>
+    </section>
+    <section class="panel stack">
+      <div class="split"><h3>Party timer</h3><span class="pill" data-timer-state>Hidden</span></div>
+      <form class="stack" id="timer-form">
+        <label>Label <input name="label" maxlength="80" required value="Game timer"></label>
+        <div class="form-grid">
+          <label>Minutes <input name="minutes" type="number" min="0" max="180" value="5" required></label>
+          <label>Seconds <input name="seconds" type="number" min="0" max="59" value="0" required></label>
+        </div>
+        <div class="flow"><button class="btn primary" type="submit">Start timer</button>
+          <button class="btn" type="button" data-timer="pause">Pause</button>
+          <button class="btn" type="button" data-timer="resume">Resume</button>
+          <button class="btn" type="button" data-timer="restart">Restart</button>
+          <button class="btn quiet" type="button" data-timer="clear">Hide timer</button></div>
+      </form>
+    </section>
+    <p class="feedback" role="status"></p>`;
+
+  const rulesForm = element<HTMLFormElement>(root, '#rule-form');
+  const timerForm = element<HTMLFormElement>(root, '#timer-form');
+  const clearRules = element<HTMLButtonElement>(root, '[data-clear-rules]');
+  const feedback = element<HTMLElement>(root, '.feedback');
+  const title = element<HTMLInputElement>(rulesForm, '[name=title]');
+  const lines = element<HTMLTextAreaElement>(rulesForm, '[name=lines]');
+  const preset = element<HTMLSelectElement>(rulesForm, 'select');
+  let busy = false;
+  let initial = true;
+  let current: ScreenState = { rules: null, timer: null };
+  let closed = false;
+
+  function sync(state: ScreenState, ended: boolean) {
+    current = state;
+    closed = ended;
+    if (initial && state.rules) {
+      title.value = state.rules.title;
+      lines.value = state.rules.lines.join('\n');
+    }
+    initial = false;
+    const remaining = state.timer ? secondsLeft(state.timer) : 0;
+    element(root, '[data-rules-state]').textContent = state.rules ? 'On TV' : 'Hidden';
+    element(root, '[data-timer-state]').textContent = state.timer
+      ? `${state.timer.label} · ${timerText(remaining)}${remaining && !state.timer.endsAt ? ' · paused' : ''}` : 'Hidden';
+    clearRules.disabled = busy || closed || !state.rules;
+    for (const button of root.querySelectorAll<HTMLButtonElement>('button[type=submit]')) button.disabled = busy || closed;
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-timer]')) {
+      button.disabled = busy || closed || !state.timer || (button.dataset.timer === 'pause' && (!state.timer.endsAt || !remaining))
+        || (button.dataset.timer === 'resume' && (!!state.timer.endsAt || !remaining));
+    }
+  }
+
+  preset.addEventListener('change', () => {
+    const card = ruleCards[preset.value];
+    if (card) { title.value = card.title; lines.value = card.lines.join('\n'); }
+  });
+
+  async function send(path: string, method: string, button: HTMLButtonElement, body?: unknown) {
+    if (busy) return;
+    busy = true;
+    setBusy(button, true);
+    sync(current, closed);
+    try {
+      current = await api<ScreenState>(endpoint + '/screen' + path, method, body);
+      setFeedback(feedback, 'TV updated.');
+      await refresh();
+    } catch (error) { setFeedback(feedback, message(error), true); }
+    finally { busy = false; setBusy(button, false); sync(current, closed); }
+  }
+
+  rulesForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const rows = lines.value.split('\n').map(line => line.trim()).filter(Boolean);
+    if (!rows.length || rows.length > 10 || rows.some(line => line.length > 220)) {
+      setFeedback(feedback, 'Use 1–10 lines with up to 220 characters each.', true);
+      return;
+    }
+    void send('/rules', 'PUT', element(rulesForm, 'button[type=submit]'), { card: { title: title.value, lines: rows } });
+  });
+  clearRules.addEventListener('click', () => void send('/rules', 'PUT', clearRules, { card: null }));
+  timerForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const data = new FormData(timerForm);
+    const seconds = Number(data.get('minutes')) * 60 + Number(data.get('seconds'));
+    if (seconds < 1 || seconds > 10800) {
+      setFeedback(feedback, 'Set a duration from one second to three hours.', true);
+      return;
+    }
+    void send('/timer', 'PUT', element(timerForm, 'button[type=submit]'), { label: data.get('label'), seconds });
+  });
+  for (const button of timerForm.querySelectorAll<HTMLButtonElement>('[data-timer]')) {
+    button.addEventListener('click', () => void send('/timer/' + button.dataset.timer, 'POST', button));
+  }
+  return sync;
+}

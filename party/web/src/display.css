@@ -186,3 +186,34 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .alert-items small { color: var(--muted); font-size: .83rem; }
 .alert-error { margin: 0; color: var(--label); font-size: .8rem; }
 @media (max-width: 900px) { .announcement { width: min(26rem, calc(100% - 3rem)); } }
+
+.stage [hidden] { display: none; }
+.tv-rules, .tv-timer {
+  position: absolute;
+  background: #080e16f5;
+  border: 1px solid #e7c27d75;
+  box-shadow: 0 1rem 4rem #0009;
+}
+.tv-rules {
+  z-index: 5;
+  top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(62rem, 72vw); max-height: 76vh; overflow: auto;
+  padding: clamp(1.4rem, 3vw, 3rem);
+  border-radius: .9rem;
+}
+.tv-rules h2 { margin: .3rem 0 1.05rem; color: var(--accent); font: 400 clamp(2.35rem, 4vw, 4.5rem)/1 var(--serif); }
+.tv-rules ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+.tv-rules li { padding-top: .44rem; border-top: 1px solid #fff3; font-size: clamp(1.03rem, 1.55vw, 1.6rem); line-height: 1.34; overflow-wrap: anywhere; }
+.tv-timer {
+  z-index: 6; top: 1rem; left: 50%; transform: translateX(-50%);
+  max-width: 42vw; display: flex; align-items: center; gap: .8rem;
+  padding: .45rem 1.05rem; border-radius: .65rem; color: var(--ink);
+}
+.tv-timer span { font-size: clamp(.75rem, 1.4vw, 1.35rem); overflow-wrap: anywhere; }
+#tv-timer-status:empty { display: none; }
+.tv-timer strong { color: var(--accent); font-size: clamp(1.35rem, 2.7vw, 2.8rem); line-height: 1; font-variant-numeric: tabular-nums; }
+.tv-timer.finished { background: #57212b; }
+@media (max-width: 650px) {
+  .tv-rules { width: 94vw; }
+  .tv-timer { max-width: 80vw; }
+}

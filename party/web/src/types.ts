@@ -19,6 +19,10 @@ export type Notice = {
   id: number; number: number; kind: 'ready' | 'new' | 'changed';
   created: string; delivered: boolean; acknowledged: boolean;
 };
+export type RulesCard = { title: string; lines: string[] };
+export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
+export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null };
+export type ScreenWidgets = { clock: boolean; title: boolean; countdown: boolean; captions: boolean; orders: boolean };
 export type Settings = {
   menu: { mode: 'schedule' | 'always' | 'off'; everyMinutes: number; openForMinutes: number };
   snow: { enabled: boolean; style: 'gentle' | 'flurry' | 'bokeh' | 'crystal'; density: number };
@@ -26,6 +30,7 @@ export type Settings = {
   accent: string;
   showDrinksButton: boolean;
   showQr: boolean;
+  widgets: ScreenWidgets;
   spotifyDisplay: 'off' | 'current' | '2' | '3' | '5';
   maxPerOrder: number;
   maxPerGuest: number;
@@ -36,12 +41,12 @@ export type GuestData = {
   orders: Order[]; maxPerOrder: number; joined: boolean; music: boolean;
 };
 export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined'> & {
-  guestUrl: string; settings: Settings; settingsVersion: number;
+  guestUrl: string; screen: ScreenState; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean;
 };
 export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 'name' | 'quantity' | 'selected'>[] };
 
 export type DisplayData = {
   state: EventState; guestUrl: string; menu: Drink[]; menuVersion: number;
-  settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
+  screen: ScreenState; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
 };

@@ -7,7 +7,8 @@ import { api, ApiError, element, escape, message, poll, setBusy, useStorage } fr
 import { photos } from './photos';
 import { createSnow } from './snow';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
-import type { DisplayData, DisplayNotice, Drink, Settings } from './types';
+import { secondsLeft, timerText } from './timer';
+import type { DisplayData, DisplayNotice, Drink, ScreenState, Settings } from './types';
 
 const id = location.pathname.split('/')[3] || 'christmas';
 const endpoint = '/display/' + id;
@@ -21,6 +22,11 @@ const qr = element<HTMLElement>(stage, '#display-qr');
 const music = element<HTMLElement>(stage, '#display-music');
 const announcement = element<HTMLElement>(stage, '#announcement');
 const connection = element<HTMLElement>(stage, '#display-connection');
+const rulesPanel = element<HTMLElement>(stage, '#tv-rules');
+const timerPanel = element<HTMLElement>(stage, '#tv-timer');
+const timerLabel = element(timerPanel, '#tv-timer-label');
+const timerCount = element(timerPanel, '#tv-timer-count');
+const timerStatus = element(timerPanel, '#tv-timer-status');
 const pending = element<HTMLElement>(stage, '#pending-alerts');
 const storageKey = 'wheesht-party-display:' + id;
 const query = new URLSearchParams(location.search);
@@ -29,6 +35,8 @@ const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const saved = useStorage<Pick<DisplayData, 'settings' | 'menu'>>('localStorage', storageKey);
 const snow = createSnow(element(stage, '#snow'));
 
+let screen: ScreenState = { rules: null, timer: null };
+let rulesKey = '';
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
 type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available'>;
 let drinks: DisplayDrink[] = previewMode
@@ -172,6 +180,9 @@ function apply(next: Settings) {
   else if (changeSpotify) void refreshMusic();
   document.documentElement.style.setProperty('--accent', settings.accent);
   stage.classList.toggle('no-snow', !settings.snow.enabled);
+  for (const [key, selector] of Object.entries({ clock: '.clock', title: '.title', countdown: '.countdown', captions: '.now' })) {
+    element<HTMLElement>(stage, selector).hidden = !settings.widgets[key as keyof Settings['widgets']];
+  }
   if (restartSnow) snow.start(settings.snow);
   if (restartPhotos) startPhotos();
   tickMenu(new Date());
@@ -213,8 +224,32 @@ async function refreshMusic() {
   }
 }
 
+function renderRules() {
+  const key = JSON.stringify(screen.rules);
+  if (key !== rulesKey) {
+    rulesKey = key;
+    rulesPanel.innerHTML = screen.rules ? `<p class="kicker">At the table</p>
+      <h2 id="tv-rules-title">${escape(screen.rules.title)}</h2>
+      <ul>${screen.rules.lines.map(line => `<li>${escape(line)}</li>`).join('')}</ul>` : '';
+    rulesPanel.hidden = !screen.rules;
+  }
+}
+
+function renderTimer(now = Date.now()) {
+  const timer = screen.timer;
+  timerPanel.hidden = !timer;
+  if (!timer) return;
+  const remaining = secondsLeft(timer, now);
+  const status = remaining === 0 ? 'Time’s up' : timer.endsAt ? '' : 'Paused';
+  if (timerStatus.textContent !== status) timerStatus.textContent = status;
+  timerLabel.textContent = timer.label;
+  timerCount.textContent = timerText(remaining);
+  timerPanel.classList.toggle('finished', remaining === 0);
+}
+
 function showAlerts(notices: DisplayNotice[]) {
   latestNotices = notices;
+  if (!settings.widgets.orders) notices = [];
   const byOrder = new Map<number, DisplayNotice>();
   for (const notice of notices) byOrder.set(notice.number, notice);
   const notice = byOrder.values().next().value;
@@ -293,7 +328,10 @@ async function refresh() {
         if (generation === qrGeneration) element<HTMLImageElement>(qr, 'img').src = name;
       }).catch(() => { qr.hidden = true; qrUrl = ''; });
     }
-    qr.hidden = !settings.showQr || (data.state !== 'open' && !data.musicRequestsOpen);
+    qr.hidden = !settings.showQr || data.state === 'closed';
+    screen = data.screen ?? { rules: null, timer: null };
+    renderRules();
+    renderTimer();
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
     showAlerts(data.notices);
     if (justConnected) void refreshMusic();
@@ -311,6 +349,9 @@ async function refresh() {
     connection.hidden = error instanceof ApiError && error.status === 401;
     qr.hidden = true;
     if (error instanceof ApiError && error.status === 401) {
+      screen = { rules: null, timer: null };
+      renderRules();
+      renderTimer();
       pair.hidden = false;
       pending.hidden = true;
       announcement.hidden = true;
@@ -412,6 +453,7 @@ window.setInterval(stepScroll, 30);
 window.setInterval(() => {
   const now = new Date();
   showClock(now);
+  renderTimer(now.getTime());
   tickMenu(now);
   const day = now.toDateString();
   const reloadKey = 'wheesht-party-reload:' + id;

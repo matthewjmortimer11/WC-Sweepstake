@@ -21,6 +21,7 @@ from party.orders import (
 )
 from party.stats import menu_with_alcohols, order_stats
 from party.music import can_request, music_enabled, router as music_router
+from party.screen import router as screen_router, screen_view
 from party.schema import (
     DisplaySettings, EventState, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
     OrderRequest, PairCode, SettingsUpdate,
@@ -224,7 +225,7 @@ async def host_view(event_id: str, request: Request):
         )))
         notices = await active_notices(db, event_id)
         return {
-            "name": event.name, "state": event.state, "guestUrl": guest_url(request, event),
+            "name": event.name, "state": event.state, "guestUrl": guest_url(request, event), "screen": screen_view(event),
             "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
@@ -319,6 +320,7 @@ async def host_state(event_id: str, change: EventState, request: Request):
         event.state = change.state
         if event.state == "closed":
             event.open_until = None
+            event.screen = None
         return {"state": event.state}
 
 
@@ -441,7 +443,7 @@ async def display_view(event_id: str, request: Request):
                 "items": [{key: item[key] for key in ("name", "quantity", "selected")} for item in order.items],
             })
         return {
-            "state": event.state, "settings": event.settings,
+            "state": event.state, "settings": event.settings, "screen": screen_view(event),
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
             "menu": event.menu, "menuVersion": event.menu_version,
@@ -452,6 +454,7 @@ async def display_view(event_id: str, request: Request):
 
 router.include_router(api)
 router.include_router(music_router)
+router.include_router(screen_router)
 legacy_router.include_router(api)
 legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
 legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])

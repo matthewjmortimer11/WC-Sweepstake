@@ -4,6 +4,12 @@ import type { Settings } from './types';
 import config from '../public/config.json';
 
 export const defaults: Settings = config as Settings;
+const widgetLabels = {
+  clock: 'Clock and date', title: 'Christmas title', countdown: 'Christmas countdown',
+  captions: 'Photo captions', orders: 'Drink order popups',
+} as const;
+const widgetKeys = Object.keys(widgetLabels) as (keyof Settings['widgets'])[];
+
 const styles = ['gentle', 'flurry', 'bokeh', 'crystal'] as const;
 const modes = ['schedule', 'always', 'off'] as const;
 const spotifyModes = { off: 'Hidden', current: 'Current song only', '2': 'Current song + 2', '3': 'Current song + 3', '5': 'Current song + 5' } as const;
@@ -41,6 +47,7 @@ export function validateSettings(candidate: unknown): Settings {
     photos: { everyMinutes: integer(photos.everyMinutes, 1, 30, 1, defaults.photos.everyMinutes) },
     accent: typeof source.accent === 'string' && /^#[0-9a-f]{6}$/i.test(source.accent) ? source.accent : defaults.accent,
     showDrinksButton: boolean(source.showDrinksButton, defaults.showDrinksButton),
+    widgets: Object.fromEntries(widgetKeys.map(key => [key, boolean(record(source.widgets)[key], defaults.widgets[key])])) as Settings['widgets'],
     showQr: boolean(source.showQr, defaults.showQr),
     spotifyDisplay: enumValue(source.spotifyDisplay, spotifyValues, defaults.spotifyDisplay),
     maxPerOrder: integer(source.maxPerOrder, 1, 8, 1, defaults.maxPerOrder),
@@ -112,11 +119,14 @@ export function createSettingsForm(
             `<button type="button" class="snow-choice" data-style="${style}" aria-pressed="${style === settings.snow.style}">
             <canvas data-snow-preview="${style}" width="160" height="76" aria-hidden="true"></canvas><span>${style}</span></button>`).join('')}</div>
         </fieldset>
+        <fieldset class="stack"><legend>On-screen elements</legend>
+          <label class="check"><input type="checkbox" name="qr" ${checked(settings.showQr)}>Guest QR code</label>
+          ${widgetKeys.map(key => `<label class="check"><input type="checkbox" name="widget-${key}" ${checked(settings.widgets[key])}>${widgetLabels[key]}</label>`).join('')}
+        </fieldset>
         <fieldset class="stack"><legend>Look</legend>
           <label>Accent colour <input type="color" name="accent" value="${escape(settings.accent)}"></label>
           <div class="flow">${['#e7c27d', '#e8a0a0', '#a9d3c4', '#c9b6f2'].map(color =>
             `<button type="button" class="swatch" data-colour="${color}" style="--swatch:${color}" aria-label="Accent ${color}"></button>`).join('')}</div>
-          <label class="check"><input type="checkbox" name="qr" ${checked(settings.showQr)}>Show guest QR</label>
         </fieldset>
         <fieldset><legend>Order limits</legend><div class="form-grid">
           <label>Drinks per order ${number('per-order', settings.maxPerOrder, 1, 8)}</label>
@@ -174,6 +184,7 @@ export function createSettingsForm(
         snow: { enabled: values.has('snow'), style: enumValue(values.get('style'), styles, defaults.snow.style), density: n('density') },
         photos: { everyMinutes: n('photos') }, accent: String(values.get('accent')),
         showQr: values.has('qr'), showDrinksButton: false,
+        widgets: Object.fromEntries(widgetKeys.map(key => [key, values.has('widget-' + key)])) as Settings['widgets'],
         spotifyDisplay: enumValue(values.get('spotifyDisplay'), spotifyValues, defaults.spotifyDisplay),
         maxPerOrder: n('per-order'), maxPerGuest: n('per-guest'), maxActiveOrders: n('total'),
       };
