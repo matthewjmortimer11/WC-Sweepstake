@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from db import Base
@@ -91,3 +91,27 @@ class PartyNotice(Base):
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PartyMusic(Base):
+    __tablename__ = "party_music"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
+    accepting: Mapped[bool] = mapped_column(Boolean, default=False)
+    credentials: Mapped[str | None] = mapped_column(Text)
+
+
+class PartySong(Base):
+    __tablename__ = "party_songs"
+    __table_args__ = (UniqueConstraint("event_id", "guest", "key", name="uq_party_song_intent"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), index=True)
+    guest: Mapped[str] = mapped_column(String(64))
+    key: Mapped[str] = mapped_column(String(36))
+    label: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(160))
+    track_id: Mapped[str | None] = mapped_column(String(22))
+    state: Mapped[str] = mapped_column(String(16), default="pending")
+    updated: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

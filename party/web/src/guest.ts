@@ -1,5 +1,6 @@
 import { api, ApiError, element, escape, message, poll, setFeedback } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
+import { guestMusic } from './music';
 import type { Drink, GuestData, Order } from './types';
 
 export async function guest(app: HTMLElement, publicId: string) {
@@ -31,6 +32,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       <nav class="guest-nav" aria-label="Drinks and orders">
         <a class="btn" href="#drinks">Drinks menu</a>
         <a class="btn" href="#receipts">Your orders<span id="order-indicator" hidden aria-hidden="true"></span></a>
+        ${data.music ? '<a class="btn" href="#songs">Music</a>' : ''}
       </nav>
       <p class="feedback" id="guest-feedback" role="status"></p>
       <section id="drinks" class="section" aria-labelledby="drinks-title">
@@ -44,6 +46,7 @@ export async function guest(app: HTMLElement, publicId: string) {
         <p class="muted" id="receipt-empty">Once you place an order, you can follow it here.</p>
         <div id="receipt-list"></div>
       </section>
+      ${data.music ? '<section id="songs" class="section guest-receipts" aria-labelledby="songs-title"></section>' : ''}
     </div>
     <aside class="cart-bar" id="cart-bar" hidden>
       <div class="shell"><button class="btn primary" id="view-cart"><span id="cart-label">Review order</span><span id="cart-size"></span></button></div>
@@ -56,6 +59,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   const feedback = element<HTMLElement>(app, '#guest-feedback');
   const cartButton = element<HTMLButtonElement>(app, '#view-cart');
   const availability = element<HTMLElement>(app, '#guest-availability');
+  const music = data.music ? guestMusic(element(app, '#songs'), endpoint + '/music') : undefined;
   const composer = new Composer(
     element(app, '#order-dialog'), endpoint + '/orders',
     (draft, pending, edit) => edit
@@ -149,6 +153,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       data = update;
       if (feedback.classList.contains('error')) setFeedback(feedback, '');
       apply();
+      void music?.();
     } catch {
       if (version === refreshCount) setFeedback(feedback, 'Connection lost. Check again when you’re back online.', true);
     }

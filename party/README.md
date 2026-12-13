@@ -51,4 +51,17 @@ python -m pytest tests/test_christmas_party.py -q \
 
 The test fixture creates and drops tables in its test database. Never point it at the staging or production event database.
 
-The first release uses three-second snapshot polling while the page is visible. Spotify requests and any live queue integration remain a separate release. The TV should be rehearsed on the actual HDMI setup, including fullscreen, QR scan distance, Wi-Fi reconnection and the handover's 12-hour stability run. Photo credits are in PHOTO-CREDITS.md.
+The app uses three-second snapshot polling while the page is visible. The TV should be rehearsed on the actual HDMI setup, including fullscreen, QR scan distance, Wi-Fi reconnection and the handover's 12-hour stability run. Photo credits are in PHOTO-CREDITS.md.
+
+## Music requests and Spotify
+
+Set `PARTY_MUSIC_ENABLED=1` to show **Music** to the host and guests. The host opens song requests from **Music** independently of drinks. Guests can send a song and artist or include a Spotify track link. The host can open a track in Spotify and mark it added manually.
+
+For direct queueing, use a Personal Web API app owned by the host's Premium account. Register the exact callback in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
+
+- Staging callback is `https://sincere-rejoicing-christmas-staging.up.railway.app/christmas/api/host/christmas/music/callback`.
+- Production callback is `https://wheesht.xyz/christmas/api/host/christmas/music/callback`.
+
+Set `PARTY_SPOTIFY_CLIENT_ID` and `PARTY_SPOTIFY_CLIENT_SECRET` in the target service's secret settings. The Client Secret must stay server-side. Sign in as the party host, open **Music → Connect Spotify**, and authorize with the account playing the music. Start playback in Spotify, select **Find devices**, choose the speaker or player, then confirm a staging request appears in that player's queue. Guests use Wheesht's own guest session.
+
+Changing the Client Secret requires reconnecting the host account. If Spotify cannot confirm a queue write, check the actual queue before marking that request added.

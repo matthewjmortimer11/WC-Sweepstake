@@ -10,6 +10,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from party.models import PartyEvent, PartySession, utcnow
@@ -74,6 +75,16 @@ def verify_host(request: Request, trial: str) -> None:
         raise HTTPException(503, "Host sign in is not configured.")
     if not hmac.compare_digest(digest(secret), digest(trial)):
         raise HTTPException(401, "That host passphrase did not match.")
+
+
+async def get_event(db: AsyncSession, key: str, *, public: bool = False) -> PartyEvent:
+    if len(key) > 48:
+        raise HTTPException(404, "Party not found.")
+    event = (await db.scalar(select(PartyEvent).where(PartyEvent.public_id == key))
+             if public else await db.get(PartyEvent, key))
+    if event is None:
+        raise HTTPException(404, "Party not found.")
+    return event
 
 
 async def get_session(db: AsyncSession, request: Request, event: PartyEvent, role: str,

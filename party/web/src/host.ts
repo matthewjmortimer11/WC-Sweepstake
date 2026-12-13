@@ -3,6 +3,7 @@ import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeed
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { MenuEditor } from './menu-editor';
 import { HostStats } from './host-stats';
+import { hostMusic } from './music';
 import { createSettingsForm, defaults } from './settings';
 import type { HostData, Order, State } from './types';
 
@@ -10,7 +11,7 @@ const next: Partial<Record<State, [State, string]>> = {
   new: ['accepted', 'Accept order'], accepted: ['making', 'Start making'],
   making: ['ready', 'Send to guest'], ready: ['served', 'Mark served'],
 };
-const tabs = [['orders', 'Orders'], ['menu', 'Drinks'], ['screen', 'TV'], ['stats', 'Stats'], ['event', 'Party']] as const;
+const tabs = [['orders', 'Orders'], ['menu', 'Drinks'], ['screen', 'TV'], ['music', 'Music'], ['stats', 'Stats'], ['event', 'Party']] as const;
 type Tab = typeof tabs[number][0];
 
 export async function host(app: HTMLElement, id: string) {
@@ -23,7 +24,7 @@ export async function host(app: HTMLElement, id: string) {
     return;
   }
 
-  let tab: Tab = 'orders';
+  let tab: Tab = data.music && location.hash === '#music' ? 'music' : 'orders';
   let desynced = false;
   let renderedKey = '';
   let noticeKey = '';
@@ -31,13 +32,14 @@ export async function host(app: HTMLElement, id: string) {
   let qrRevision = 0;
   let menuEditor: MenuEditor | undefined;
   let stats: HostStats | undefined;
+  let refreshMusic: (() => Promise<void>) | undefined;
   let refreshCount = 0;
   app.classList.add('host-page');
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
       <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill service-state"></span></div>
       <h1>Behind the bar</h1>
-      <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.map(([key, text]) =>
+      <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.filter(([key]) => key !== 'music' || data.music).map(([key, text]) =>
         `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${text}</button>`).join('')}</nav>
     </div></header>
     <section class="shell section host-panel">
@@ -78,6 +80,7 @@ export async function host(app: HTMLElement, id: string) {
       else if (tab === 'screen') updateDisplayStatus();
       else if (tab === 'event') refreshEvent();
       else if (tab === 'stats') void stats?.refresh();
+      else if (tab === 'music') void refreshMusic?.();
     } catch (error) {
       if (version !== refreshCount) return;
       if (error instanceof ApiError && error.status === 401) { location.reload(); return; }
@@ -152,6 +155,7 @@ export async function host(app: HTMLElement, id: string) {
   function renderTab() {
     menuEditor = undefined;
     stats = undefined;
+    refreshMusic = undefined;
     if (tab === 'orders') {
       renderedKey = '';
       noticeKey = '';
@@ -190,6 +194,9 @@ export async function host(app: HTMLElement, id: string) {
           return result.settingsVersion;
         },
         defaults);
+    } else if (tab === 'music') {
+      body.innerHTML = '<div class="stack" id="host-music"></div>';
+      refreshMusic = hostMusic(element(body, '#host-music'), endpoint + '/music');
     } else if (tab === 'stats') {
       body.innerHTML = '<div class="stack" id="host-stats"></div>';
       stats = new HostStats(element(body, '#host-stats'), endpoint);
@@ -322,6 +329,7 @@ export async function host(app: HTMLElement, id: string) {
       }
       setFeedback(feedback, '');
       renderTab();
+      if (location.hash === '#music' && tab !== 'music') history.replaceState(null, '', location.pathname);
       window.scrollTo(0, 0);
       return;
     }

@@ -12,7 +12,7 @@ from sqlalchemy import delete, select, update
 
 from db import AsyncSessionLocal
 from party.access import (
-    COOKIE, check_browser_write, cookie_path, digest, get_session, issue_session, limit, public_origin, utc,
+    COOKIE, check_browser_write, cookie_path, digest, get_event, get_session, issue_session, limit, public_origin, utc,
     verify_host,
 )
 from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartySession, utcnow
@@ -20,6 +20,7 @@ from party.orders import (
     ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view,
 )
 from party.stats import menu_with_alcohols, order_stats
+from party.music import music_enabled, router as music_router
 from party.schema import (
     DisplaySettings, EventState, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
     OrderRequest, PairCode, SettingsUpdate,
@@ -91,18 +92,6 @@ async def party_asset(asset: str):
     return FileResponse(file, headers={"Cache-Control": cache})
 
 
-async def get_event(db, key: str, *, public: bool = False) -> PartyEvent:
-    if len(key) > 48:
-        raise HTTPException(404, "Party not found.")
-    if public:
-        event = await db.scalar(select(PartyEvent).where(PartyEvent.public_id == key))
-    else:
-        event = await db.get(PartyEvent, key)
-    if event is None:
-        raise HTTPException(404, "Party not found.")
-    return event
-
-
 def guest_url(request: Request, event: PartyEvent) -> str:
     return f"{public_origin(request)}/christmas/e/{event.public_id}"
 
@@ -155,7 +144,7 @@ async def guest_view(public_id: str, request: Request):
         return {
             "name": event.name, "state": event.state, "menuVersion": event.menu_version,
             "menu": event.menu, "orders": [order_view(order) for order in orders],
-            "maxPerOrder": settings.maxPerOrder, "joined": guest is not None,
+            "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
         }
 
 
@@ -239,7 +228,7 @@ async def host_view(event_id: str, request: Request):
             "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
-            "notices": [notice_view(notice) for notice in notices],
+            "notices": [notice_view(notice) for notice in notices], "music": music_enabled(),
             "displayOnline": any(d.last_seen and utc(d.last_seen) > utcnow() - timedelta(seconds=45) for d in displays),
         }
 
@@ -461,6 +450,7 @@ async def display_view(event_id: str, request: Request):
 
 
 router.include_router(api)
+router.include_router(music_router)
 legacy_router.include_router(api)
 legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
 legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])

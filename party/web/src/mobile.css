@@ -185,10 +185,14 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .stat-column small { font-size: .64rem; }
 .stat-table { width: 100%; text-align: left; border-collapse: collapse; margin-top: .5rem; }
 .stat-table th, .stat-table td { padding: .3rem; border-bottom: 1px solid var(--line); }
+.song-card h3 { overflow-wrap: anywhere; }
+.song-result + .song-result { padding-top: .85rem; border-top: 1px solid var(--line); }
+.spotify-logo { display: block; width: 82px; height: auto; }
+.spotify-link { width: fit-content; display: inline-flex; align-items: center; gap: .65rem; min-height: 2.8rem; font-size: .8rem; }
 
 @media (max-width: 600px) {
   .guest-content .section { padding-block: 1.3rem; }
-  .host-tabs { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr);
+  .host-tabs { position: fixed; z-index: 3; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
     gap: .25rem; padding: .45rem max(.55rem, env(safe-area-inset-right)) calc(.45rem + env(safe-area-inset-bottom)) max(.55rem, env(safe-area-inset-left));
     background: #090c19f7; border-top: 1px solid var(--line); box-shadow: 0 -.5rem 2rem #04050980; }
   .host-tabs .btn { min-width: 0; padding-inline: .25rem; border-radius: .7rem; font-size: .81rem; }

@@ -196,3 +196,93 @@ async def test_old_guest_link_keeps_session_and_redirects(client, monkeypatch):
         assert new_view["orders"][0]["id"] == receipt.json()["id"]
         public_link = (await host.get("/christmas/api/host/christmas")).json()["guestUrl"]
         assert public_link.endswith("/christmas/e/guest-link")
+
+
+@pytest.mark.asyncio
+async def test_song_inbox_is_private_and_independent_of_drinks(client, monkeypatch):
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_MUSIC_ENABLED", "1")
+    host_path = "/christmas/api/host/christmas/music"
+    guest_path = "/christmas/api/guest/guest-link/music"
+    request = {"key": str(uuid4()), "label": "Holly", "title": "Winter Song",
+               "link": "https://open.spotify.com/track/4iV5W9uYEdYUVa79Axb7Rh?si=example"}
+    async with browser() as host, browser() as guest, browser() as other:
+        assert (await host.post("/christmas/api/host/christmas/login", json={"secret": SECRET})).is_success
+        await join(guest)
+        await join(other)
+        assert (await guest.post(guest_path, json=request)).status_code == 409
+        assert (await other.put(host_path, json={"accepting": True})).status_code == 401
+        assert (await host.put(host_path, json={"accepting": True})).is_success
+        created = await guest.post(guest_path, json=request)
+        assert created.status_code == 201, created.text
+        song = created.json()
+        assert (await guest.post(guest_path, json=request)).json() == song
+        assert (await guest.post(guest_path, json={**request, "key": str(uuid4())})).status_code == 409
+        assert (await other.get(guest_path)).json()["songs"] == []
+        assert (await host.get(host_path)).json()["songs"][0]["label"] == "Holly"
+        action = f"{host_path}/{song['id']}/action"
+        assert (await other.post(action, json={"action": "declined"})).status_code == 401
+        assert (await host.post(action, json={"action": "handled"})).is_success
+        assert (await guest.get(guest_path)).json()["songs"][0]["state"] == "handled"
+        assert (await host.get("/christmas/api/host/christmas")).json()["state"] == "paused"
+
+
+@pytest.mark.asyncio
+async def test_spotify_approval_and_uncertain_queue_are_host_only(client, monkeypatch):
+    from time import time
+    from urllib.parse import parse_qs, urlsplit
+
+    from party import spotify
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_MUSIC_ENABLED", "1")
+    monkeypatch.setenv("PARTY_SPOTIFY_CLIENT_ID", "test-client")
+    monkeypatch.setenv("PARTY_SPOTIFY_CLIENT_SECRET", "test-secret")
+    host_path = "/christmas/api/host/christmas/music"
+    guest_path = "/christmas/api/guest/guest-link/music"
+    calls = []
+
+    async def exchange(code, callback):
+        assert code == "sample-code"
+        assert callback == "https://testserver" + host_path + "/callback"
+        return {"access": "test-access", "refresh": "test-refresh", "expires": time() + 3600}
+
+    async def queue(token, track, device):
+        calls.append((token, track, device))
+        if device == "test-unknown":
+            raise spotify.QueueUnknown
+
+    monkeypatch.setattr(spotify, "exchange", exchange)
+    monkeypatch.setattr(spotify, "queue_track", queue)
+    async with browser() as host, browser() as guest:
+        await sign_in(host)
+        await join(guest)
+        assert (await host.put(host_path, json={"accepting": True})).is_success
+        assert (await guest.post(host_path + "/connect")).status_code == 401
+        connecting = await host.post(host_path + "/connect")
+        parameters = parse_qs(urlsplit(connecting.json()["url"]).query)
+        assert parameters["scope"] == ["user-read-playback-state user-modify-playback-state"]
+        callback = host_path + "/callback"
+        assert (await guest.get(callback, params={"code": "sample-code", "state": parameters["state"][0]})).headers[
+            "location"].endswith("?spotify=not-connected#music")
+        linked = await host.get(callback, params={"code": "sample-code", "state": parameters["state"][0]})
+        assert linked.headers["location"].endswith("?spotify=connected#music")
+        assert "test-access" not in (await host.get(host_path)).text
+
+        for track, device, state in [
+            ("4iV5W9uYEdYUVa79Axb7Rh", "test-speaker", "queued"),
+            ("1234567890123456789012", "test-unknown", "uncertain"),
+        ]:
+            created = await guest.post(guest_path, json={
+                "key": str(uuid4()), "label": "Holly", "title": "Winter Song",
+                "link": "spotify:track:" + track,
+            })
+            assert created.is_success, created.text
+            song_id = created.json()["id"]
+            action = f"{host_path}/{song_id}/action"
+            change = {"action": "queue", "device": device}
+            response = await host.post(action, json=change)
+            assert response.status_code == (503 if state == "uncertain" else 200), response.text
+            assert (await guest.get(guest_path)).json()["songs"][0]["state"] == state
+            assert (await host.post(action, json=change)).status_code == 409
+        assert len(calls) == 2

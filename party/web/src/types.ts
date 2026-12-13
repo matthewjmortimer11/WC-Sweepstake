@@ -32,7 +32,7 @@ export type Settings = {
 };
 export type GuestData = {
   name: string; state: EventState; menuVersion: number; menu: Drink[];
-  orders: Order[]; maxPerOrder: number; joined: boolean;
+  orders: Order[]; maxPerOrder: number; joined: boolean; music: boolean;
 };
 export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined'> & {
   guestUrl: string; settings: Settings; settingsVersion: number;

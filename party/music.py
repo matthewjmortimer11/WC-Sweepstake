@@ -1,0 +1,314 @@
+"""Guest song requests and host-only Spotify queueing."""
+
+import hmac
+import os
+import re
+import secrets
+from datetime import timedelta
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, StringConstraints
+from sqlalchemy import func, select
+
+from db import AsyncSessionLocal
+from party import spotify
+from party.access import check_browser_write, get_event, get_session, limit, public_origin, utc
+from party.models import PartyMusic, PartySession, PartySong, utcnow
+from party.orders import lock_event
+
+OAUTH_COOKIE = "wheesht_spotify_oauth"
+UNRESOLVED = ("pending", "sending", "uncertain")
+TRACK_ID = re.compile(r"[A-Za-z0-9]{22}")
+SongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+SongLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
+
+
+def music_enabled() -> bool:
+    return os.getenv("PARTY_MUSIC_ENABLED") == "1"
+
+
+def require_music():
+    if not music_enabled():
+        raise HTTPException(404, "Song requests aren’t available.")
+
+
+router = APIRouter(prefix="/api", dependencies=[Depends(require_music)])
+
+
+class SongDraft(BaseModel):
+    key: UUID
+    label: SongLabel
+    title: SongText
+    link: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] = ""
+
+
+class Availability(BaseModel):
+    accepting: bool
+
+
+class SongAction(BaseModel):
+    action: Literal["queue", "handled", "declined"]
+    device: Annotated[str, StringConstraints(min_length=1, max_length=128)] | None = None
+
+
+def track_id(link: str) -> str | None:
+    if not link:
+        return None
+    if link.startswith("spotify:track:"):
+        identifier = link.removeprefix("spotify:track:")
+    else:
+        try:
+            url = urlsplit(link)
+        except ValueError:
+            raise HTTPException(422, "Paste a Spotify link to a single track.") from None
+        if url.scheme != "https" or url.netloc != "open.spotify.com":
+            raise HTTPException(422, "Paste a Spotify link to a single track.")
+        match = re.fullmatch(r"/(?:intl-[a-z]{2}/)?track/([^/]+)/?", url.path)
+        identifier = match[1] if match else ""
+    if not TRACK_ID.fullmatch(identifier):
+        raise HTTPException(422, "Paste a Spotify link to a single track.")
+    return identifier
+
+
+def view(song: PartySong, *, host: bool = False) -> dict:
+    state = song.state
+    if state == "sending" and utc(song.updated) <= utcnow() - timedelta(seconds=45):
+        state = "uncertain"
+    return {
+        "id": song.id, "title": song.title, "trackId": song.track_id,
+        "state": state, **({"label": song.label} if host else {}),
+    }
+
+
+def connection(music: PartyMusic | None, event_id: str) -> bool:
+    if not spotify.configured() or not music or not music.credentials:
+        return False
+    return (spotify.unseal("tokens", music.credentials) or {}).get("event") == event_id
+
+
+def can_request(event, music: PartyMusic | None) -> bool:
+    return event.state != "closed" and bool(music and music.accepting)
+
+
+async def get_or_create_music(db, event_id: str) -> PartyMusic:
+    music = await db.get(PartyMusic, event_id)
+    if music is None:
+        music = PartyMusic(event_id=event_id, accepting=False)
+        db.add(music)
+    return music
+
+
+@router.get("/guest/{public_id}/music")
+async def guest_music(public_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, public_id, public=True)
+        guest = await get_session(db, request, event, "guest", required=False)
+        music = await db.get(PartyMusic, event.id)
+        songs = await db.scalars(select(PartySong).where(
+            PartySong.event_id == event.id, PartySong.guest == guest.digest
+        ).order_by(PartySong.created.desc()).limit(20)) if guest else []
+        return {
+            "accepting": bool(guest and can_request(event, music)), "search": connection(music, event.id),
+            "songs": [view(song) for song in songs],
+        }
+
+
+@router.get("/guest/{public_id}/music/search")
+async def guest_search(public_id: str, request: Request, q: Annotated[str, Query(min_length=2, max_length=120)]):
+    limit(request, "music-search", 40)
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, public_id, public=True)
+        await get_session(db, request, event, "guest")
+        if not can_request(event, await db.get(PartyMusic, event.id)):
+            raise HTTPException(409, "Song requests are paused.")
+        event_id = event.id
+    return {"tracks": await spotify.search(await spotify.access_token(event_id), q)}
+
+
+@router.post("/guest/{public_id}/music", status_code=201)
+async def request_song(public_id: str, draft: SongDraft, request: Request):
+    check_browser_write(request)
+    limit(request, "music-submit", 60)
+    identifier = track_id(draft.link)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, public_id, public=True)
+        guest = await get_session(db, request, event, "guest")
+        event = await lock_event(db, event.id)
+        prior = await db.scalar(select(PartySong).where(
+            PartySong.event_id == event.id, PartySong.guest == guest.digest, PartySong.key == str(draft.key),
+        ))
+        if prior:
+            if (prior.title, prior.label, prior.track_id) != (draft.title, draft.label, identifier):
+                raise HTTPException(409, "This request was already submitted with different details.")
+            return view(prior)
+        if not can_request(event, await db.get(PartyMusic, event.id)):
+            raise HTTPException(409, "Song requests are paused.")
+        count = await db.scalar(select(func.count()).select_from(PartySong).where(
+            PartySong.event_id == event.id, PartySong.guest == guest.digest
+        ))
+        if count >= 3:
+            raise HTTPException(409, "You’ve used your three song requests.")
+        active = list(await db.scalars(select(PartySong).where(
+            PartySong.event_id == event.id, PartySong.state.in_(UNRESOLVED)
+        ).limit(25)))
+        if len(active) >= 25:
+            raise HTTPException(409, "The song list is full. Try again after the host catches up.")
+        if any((identifier and song.track_id == identifier) or
+               (not identifier and song.title.casefold() == draft.title.casefold()) for song in active):
+            raise HTTPException(409, "This track is already waiting for the host.")
+        song = PartySong(id=str(uuid4()), event_id=event.id, guest=guest.digest, key=str(draft.key),
+                         title=draft.title, label=draft.label, track_id=identifier, state="pending")
+        db.add(song)
+        return view(song)
+
+
+@router.get("/host/{event_id}/music")
+async def host_music(event_id: str, request: Request):
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        music = await db.get(PartyMusic, event.id)
+        pending = await db.scalars(select(PartySong).where(
+            PartySong.event_id == event.id, PartySong.state.in_(UNRESOLVED)
+        ).order_by(PartySong.created))
+        history = await db.scalars(select(PartySong).where(
+            PartySong.event_id == event.id, PartySong.state.not_in(UNRESOLVED)
+        ).order_by(PartySong.created.desc()).limit(20))
+        return {"accepting": can_request(event, music), "closed": event.state == "closed",
+                "configured": spotify.configured(), "connected": connection(music, event.id),
+                "songs": [view(song, host=True) for song in [*pending, *history]]}
+
+
+@router.put("/host/{event_id}/music")
+async def set_availability(event_id: str, change: Availability, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event.id)
+        if event.state == "closed" and change.accepting:
+            raise HTTPException(409, "The party has ended.")
+        music = await get_or_create_music(db, event.id)
+        music.accepting = change.accepting
+    return {"accepting": change.accepting}
+
+
+@router.get("/host/{event_id}/music/devices")
+async def host_devices(event_id: str, request: Request):
+    limit(request, "music-devices", 30)
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+    return {"devices": await spotify.devices(await spotify.access_token(event_id))}
+
+
+def callback_url(request: Request, event_id: str) -> str:
+    return public_origin(request) + f"/christmas/api/host/{event_id}/music/callback"
+
+
+@router.post("/host/{event_id}/music/connect")
+async def connect(event_id: str, request: Request, response: Response):
+    check_browser_write(request)
+    if not spotify.configured():
+        raise HTTPException(409, "Spotify isn’t set up yet.")
+    limit(request, "music-connect", 12)
+    async with AsyncSessionLocal() as db:
+        event = await get_event(db, event_id)
+        host = await get_session(db, request, event, "host")
+    state = secrets.token_urlsafe(32)
+    response.set_cookie(OAUTH_COOKIE, spotify.seal("oauth", {"event": event_id, "state": state, "host": host.digest}),
+                        path=urlsplit(callback_url(request, event_id)).path,
+                        httponly=True, samesite="lax", secure=public_origin(request).startswith("https://"),
+                        max_age=600)
+    return {"url": spotify.authorize_url(callback_url(request, event_id), state)}
+
+
+@router.get("/host/{event_id}/music/callback")
+async def callback(event_id: str, request: Request, state: str = "", code: str = ""):
+    result = "not-connected"
+    if not re.fullmatch(r"[a-z0-9-]{1,48}", event_id):
+        raise HTTPException(404, "Party not found.")
+    if spotify.configured():
+        stored = spotify.unseal("oauth", request.cookies.get(OAUTH_COOKIE, ""), ttl=600)
+        if stored and stored["event"] == event_id and hmac.compare_digest(stored["state"].encode(), state.encode()) and code:
+            async with AsyncSessionLocal() as db:
+                host = await db.get(PartySession, stored["host"])
+                allowed = host and host.event_id == event_id and host.role == "host" and utc(host.expires) > utcnow()
+            if allowed:
+                try:
+                    token = await spotify.exchange(code, callback_url(request, event_id))
+                except HTTPException:
+                    result = "authorization-failed"
+                else:
+                    async with AsyncSessionLocal.begin() as db:
+                        await lock_event(db, event_id)
+                        music = await get_or_create_music(db, event_id)
+                        music.credentials = spotify.seal("tokens", {**token, "event": event_id})
+                    result = "connected"
+    response = RedirectResponse(f"/christmas/host/{event_id}?spotify={result}#music", status_code=303,
+                                headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    response.delete_cookie(OAUTH_COOKIE, path=urlsplit(callback_url(request, event_id)).path)
+    return response
+
+
+@router.post("/host/{event_id}/music/disconnect")
+async def disconnect(event_id: str, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        await lock_event(db, event_id)
+        music = await db.get(PartyMusic, event_id)
+        if music:
+            music.credentials = None
+    return {"connected": False}
+
+
+@router.post("/host/{event_id}/music/{song_id}/action")
+async def song_action(event_id: str, song_id: UUID, change: SongAction, request: Request):
+    check_browser_write(request)
+    limit(request, "music-action", 60)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        await lock_event(db, event_id)
+        song = await db.get(PartySong, str(song_id))
+        if song is None or song.event_id != event_id:
+            raise HTTPException(404, "Song request not found.")
+        state = view(song)["state"]
+        if state not in ("pending", "uncertain"):
+            raise HTTPException(409, "This request has already been handled or is being sent.")
+        if change.action != "queue":
+            song.state = change.action
+            song.updated = utcnow()
+            return view(song)
+        if state != "pending" or not song.track_id or not change.device:
+            raise HTTPException(409, "Choose a Spotify track and playback device before queueing.")
+        if not connection(await db.get(PartyMusic, event_id), event_id):
+            raise HTTPException(409, "Connect Spotify first.")
+        song.state, song.updated = "sending", utcnow()
+        track = song.track_id
+
+    error = None
+    try:
+        token = await spotify.access_token(event_id)
+        await spotify.queue_track(token, track, change.device)
+        final = "queued"
+    except HTTPException as problem:
+        final, error = "pending", problem
+    except spotify.QueueUnknown:
+        final = "uncertain"
+        error = HTTPException(503, "Spotify didn’t confirm. Check its queue before marking this request as added.")
+
+    async with AsyncSessionLocal.begin() as db:
+        song = await db.get(PartySong, str(song_id))
+        if song.state == "sending":
+            song.state, song.updated = final, utcnow()
+        result = view(song)
+    if error:
+        raise error
+    return result
