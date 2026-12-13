@@ -3,12 +3,13 @@ import { Composer, isActive, orderProgress, receiptItems, statePill } from './co
 import { icon } from './icons';
 import { clockTime } from './party-ui';
 import { guestGamePoll } from './game-poll';
+import { coupPhone, hubStatus } from './coup-phone';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
 import type { Drink, GuestData, Order, SnowBurst } from './types';
 
-type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table';
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'coup';
 
 function guestView(hasMusic: boolean, data: GuestData): GuestView {
   switch (location.hash) {
@@ -17,6 +18,7 @@ function guestView(hasMusic: boolean, data: GuestData): GuestView {
     case '#receipts': return 'receipts';
     case '#profile': return data.signIn || data.profile ? 'profile' : 'home';
     case '#table': return 'table';
+    case '#coup': return data.coup ? 'coup' : 'home';
     case '#messages': return data.profile ? 'messages' : 'home';
     case '#songs': return hasMusic ? 'songs' : 'home';
     default: return 'home';
@@ -51,6 +53,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       </header>
       <div class="guest-welcome-actions">
         <nav class="welcome-menu" aria-label="Party menu">
+          <a class="welcome-action welcome-coup" id="welcome-coup" href="#coup" hidden>${icon('cards', 'welcome-icon')}<span><strong>Naughty or Nice</strong><small id="coup-status"></small></span><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-order" id="welcome-order" href="#drinks">
             ${icon('glass', 'welcome-icon')}<span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
           </a>
@@ -91,6 +94,7 @@ export async function guest(app: HTMLElement, publicId: string) {
         <div id="guest-rules"></div>
         <p id="table-empty" class="muted">Check back when a game starts.</p>
       </section>
+      <section id="coup" class="section" aria-labelledby="coup-title" hidden></section>
       <section id="receipts" class="section" aria-labelledby="receipts-title" hidden>
         <h2 id="receipts-title" tabindex="-1">Your orders</h2>
         <p class="muted" id="receipt-empty">Once you place an order, you can follow it here.</p>
@@ -218,6 +222,14 @@ export async function guest(app: HTMLElement, publicId: string) {
   const lastCall = () => lastOrdersClock(data, Date.now() + timerOffset);
   const tableTimer = element<HTMLElement>(app, '#guest-timer');
   const showPoll = guestGamePoll(element(app, '#guest-game-poll'), endpoint, refresh);
+  const coup = coupPhone(element(app, '#coup'), endpoint, () => data.profile?.name || rememberedName, () => { void refresh(); });
+  function drawCoup() {
+    const link = element<HTMLElement>(app, '#welcome-coup');
+    link.hidden = !data.coup;
+    link.classList.toggle('needs-you', Boolean(data.coup?.needsYou));
+    element(app, '#coup-status').textContent = hubStatus(data.coup);
+    if (!data.coup && view === 'coup') location.hash = '#home';
+  }
   function drawTimer() {
     const timer = data.screen?.timer;
     tableTimer.hidden = !timer;
@@ -252,6 +264,8 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#guest-detail').hidden = view === 'home';
     element<HTMLElement>(app, '#drinks').hidden = !drinks;
     element<HTMLElement>(app, '#table').hidden = view !== 'table';
+    element<HTMLElement>(app, '#coup').hidden = view !== 'coup';
+    coup.show(view === 'coup');
     window.clearInterval(tableTick);
     drawTable();
     if (view === 'table') tableTick = window.setInterval(drawTimer, 1000);
@@ -355,6 +369,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     composer.defaultName = data.profile?.name ?? rememberedName;
     timerOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
     drawTable();
+    drawCoup();
     const profileLink = app.querySelector<HTMLElement>('#welcome-profile');
     if (profileLink) {
       element(profileLink, 'span').textContent = data.profile ? 'Your profile' : 'Sign in';

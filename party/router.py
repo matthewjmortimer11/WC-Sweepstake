@@ -26,6 +26,7 @@ from party.stats import menu_with_alcohols, order_stats
 from party.stock import effective_menu, ingredients_for, initialize_stock, recipe_revision, recipes_for, unavailable_stock
 from party.music import can_request, music_enabled, router as music_router
 from party.polls import clear_poll, poll_view, router as poll_router
+from party.coup_api import guest_table, router as coup_router, table_summary
 from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
     DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
@@ -171,6 +172,7 @@ async def guest_view(public_id: str, request: Request):
             "poll": await poll_view(db, event, guest.vote_key if guest else None),
             "snowRequests": {"enabled": settings.guestSnow.enabled and event.state != "closed",
                              "cooldown": settings.guestSnow.cooldown},
+            "coup": await guest_table(db, event, guest),
         }
 
 
@@ -633,6 +635,7 @@ async def display_view(event_id: str, request: Request):
             "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "menuVersion": event.menu_version,
             "notices": display_notices, "poll": await poll_view(db, event),
             "musicRequestsOpen": music_enabled() and can_request(event, await db.get(PartyMusic, event_id)),
+            "coup": await table_summary(db, event),
         }
 
 
@@ -641,6 +644,7 @@ router.include_router(music_router)
 router.include_router(screen_router)
 router.include_router(social_router)
 router.include_router(poll_router)
+router.include_router(coup_router)
 legacy_router.include_router(api)
 legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
 legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])

@@ -1,3 +1,4 @@
+import type { CoupSummary } from './coup-types';
 export type Ingredient = { id: string; label: string; available: boolean };
 export type Choice = { id: string; label: string; available: boolean; stockIds?: string[] };
 export type Group = { id: string; label: string; required: boolean; choices: Choice[] };
@@ -63,6 +64,7 @@ export type GuestData = OrderService & {
   signIn: boolean; profile: { id: string; name: string } | null;
   screen: ScreenState; poll: GamePoll | null;
   snowRequests?: { enabled: boolean; cooldown: number };
+  coup?: CoupSummary | null;
 };
 export type StockMenu = {
   menu: Drink[]; recipeMenu: Drink[]; ingredients: Ingredient[];
@@ -77,4 +79,5 @@ export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 
 export type DisplayData = OrderService & {
   guestUrl: string; menu: Drink[]; menuVersion: number;
   screen: ScreenState; poll: GamePoll | null; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
+  coup?: CoupSummary | null;
 };

@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import './fonts';
 import './display.css';
+import { coupTv } from './coup-tv';
 import spotifyLogo from './spotify-white.png';
 import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
@@ -49,6 +50,11 @@ const snow = createSnow(element(stage, '#snow'));
 const crystals = createCrystals(element<HTMLCanvasElement>(stage, '#stage-fx'));
 const snowWind = () => settings.snow.enabled ? (snow as { cfg?: { wind?: number } | null }).cfg?.wind ?? 14 : 14;
 const snowBurst = createSnowBurst(element<HTMLCanvasElement>(stage, '#snow-burst'), snowWind);
+const coupTable = coupTv(stage, endpoint, () => {
+  snowBurst.start(15_000);
+  stage.classList.add('snow-burst');
+  window.setTimeout(() => stage.classList.remove('snow-burst'), 15_000);
+});
 let snowSeen: number | null = null;
 let snowNoteTimer = 0;
 let snowFrostTimer = 0;
@@ -645,6 +651,7 @@ async function refresh() {
     screen = data.screen ?? { rules: null, timer: null };
     showSnowBurst(screen.snow);
     gamePoll = data.poll ?? null;
+    coupTable.update(data.coup);
     renderPresentation();
     renderTimer();
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });
@@ -668,6 +675,7 @@ async function refresh() {
       renderLastOrders();
       screen = { rules: null, timer: null };
       gamePoll = null;
+      coupTable.update(null);
       renderPresentation();
       renderTimer();
       pair.hidden = false;

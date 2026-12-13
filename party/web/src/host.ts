@@ -1,3 +1,4 @@
+import { hostCoup } from './coup-host';
 import QRCode from 'qrcode';
 import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
@@ -221,9 +222,11 @@ export async function host(app: HTMLElement, id: string) {
         </section>
         <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
         <p class="small" id="menu-override" role="status"></p></div>
+        <section id="host-coup" class="panel stack coup-host"></section>
         <section id="host-game-poll" class="panel stack"></section>
         <div id="tv-live" class="stack"></div>
         <details class="panel"><summary>Settings · TV, songs and snow</summary><div id="tv-settings" class="section"></div></details>`;
+      hostCoup(element(body, '#host-coup'), endpoint);
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();

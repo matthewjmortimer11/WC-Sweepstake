@@ -179,3 +179,13 @@ class PartyMessage(Base):
     body: Mapped[str] = mapped_column(String(500))
     created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PartyCoup(Base):
+    """The Naughty or Nice table: one game of Coup per party, hidden cards included."""
+
+    __tablename__ = "party_coup"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
+    game: Mapped[dict[str, Any]] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer, default=1)
