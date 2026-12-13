@@ -9,6 +9,7 @@ export class MenuEditor {
   private revision: number;
   private changed = false;
   private stale = false;
+  private publishing = false;
   private spirits = new Set<string>();
   private query = '';
   private pendingAlcohol = new Map<string, string>();
@@ -21,7 +22,7 @@ export class MenuEditor {
   }
 
   sync(data: HostData) {
-    if (data.menuVersion === this.revision) return;
+    if (this.publishing || data.menuVersion === this.revision) return;
     if (this.changed) {
       this.stale = true;
       setFeedback(element(this.root, '.menu-feedback'), 'This menu changed elsewhere. Reload the published menu to continue.', true);
@@ -181,6 +182,7 @@ export class MenuEditor {
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (this.publishing) return;
       const unadded = Array.from(form.querySelectorAll<HTMLInputElement>('[data-custom-alcohol]')).find(field => field.value.trim());
       if (unadded) {
         unadded.closest('fieldset')?.querySelector<HTMLButtonElement>('[data-add-alcohol]')?.click();
@@ -192,32 +194,34 @@ export class MenuEditor {
         return;
       }
       const button = element<HTMLButtonElement>(form, 'button[type=submit]');
+      const openDrink = form.querySelector<HTMLElement>('[data-drink][open]')?.dataset.drink;
       setBusy(button, true);
+      this.publishing = true;
+      form.inert = true;
+      let saved = false;
       try {
         const drinks = this.draft.map(drink => this.spirits.has(drink.id) && !drink.alcohols?.length
           ? { ...drink, alcohols: [drink.name.trim().slice(0, 40)] } : drink);
         const result = await api<{ menuVersion: number }>(this.endpoint + '/menu', 'PUT', {
           drinks, revision: this.revision,
         });
-        const addedSpirits = this.spirits.size > 0;
         this.spirits.clear();
         this.pendingAlcohol.clear();
         this.draft = drinks;
         this.revision = result.menuVersion;
         this.changed = false;
-        if (addedSpirits) {
-          this.render(form.querySelector<HTMLElement>('[data-drink][open]')?.dataset.drink);
-          setFeedback(element(this.root, '.menu-feedback'), 'Menu published.');
-        }
-        for (const card of form.querySelectorAll<HTMLElement>('details[data-drink]')) {
-          const drink = this.draft.find(d => d.id === card.dataset.drink);
-          if (!drink) continue;
-          element(card, 'summary').textContent = drink.name + (drink.available ? '' : ' · Sold out');
-        }
-        setFeedback(feedback, 'Menu published.');
-        await this.refresh();
-      } catch (error) { setFeedback(feedback, message(error), true); }
-      finally { setBusy(button, false); }
+        this.stale = false;
+        saved = true;
+        this.render(openDrink);
+        setFeedback(element(this.root, '.menu-feedback'), 'Menu published.');
+      } catch (error) {
+        setFeedback(feedback, message(error), true);
+      } finally {
+        this.publishing = false;
+        form.inert = false;
+        setBusy(button, false);
+      }
+      if (saved) await this.refresh();
     });
   }
 

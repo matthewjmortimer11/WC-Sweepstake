@@ -382,7 +382,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   window.addEventListener('storage', event => {
     if (event.key !== nameKey || data.profile) return;
     rememberedName = useStorage<string>('localStorage', nameKey) ?? '';
-    apply();
+    composer.defaultName = rememberedName;
     if (changeName) changeName.hidden = !rememberedName;
   });
   cartButton.addEventListener('click', () => composer.cart());

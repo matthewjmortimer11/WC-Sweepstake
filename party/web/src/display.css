@@ -236,3 +236,4 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .music-remaining { color: var(--ink); font-size: .87rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 @keyframes wave-playhead { from { transform: scaleY(.63); opacity: .65; } to { transform: scaleY(1.25); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .music-wave span.near-playhead { animation: none; } }
+@media (max-width: 600px) { .music-progress { grid-template-columns: 1fr; gap: .22rem; } .music-wave span { min-width: 0; } }
