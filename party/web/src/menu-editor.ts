@@ -11,6 +11,7 @@ export class MenuEditor {
   private stale = false;
   private spirits = new Set<string>();
   private query = '';
+  private pendingAlcohol = new Map<string, string>();
 
   constructor(private root: HTMLElement, private endpoint: string, data: HostData,
               private refresh: () => Promise<void>) {
@@ -51,20 +52,20 @@ export class MenuEditor {
     const form = element<HTMLFormElement>(this.root, 'form');
     const feedback = element<HTMLElement>(form, '.menu-feedback');
     const search = element<HTMLInputElement>(form, '[data-menu-search]');
-    const filter = () => {
+    const filter = (keepOpen = false) => {
       const query = this.query.trim().toLowerCase();
       let visible = 0;
       for (const card of form.querySelectorAll<HTMLDetailsElement>('[data-drink]')) {
         const drink = this.draft.find(item => item.id === card.dataset.drink);
         if (!drink) continue;
-        card.hidden = card.dataset.drink !== open && ![drink.name, drink.category, drink.description, ...(drink.alcohols ?? [])]
+        card.hidden = !(keepOpen && card.dataset.drink === open) && ![drink.name, drink.category, drink.description, ...(drink.alcohols ?? [])]
           .some(value => value.toLowerCase().includes(query));
         if (!card.hidden) visible++;
       }
       element<HTMLElement>(form, '[data-no-menu-results]').hidden = visible > 0 || !query;
     };
     search.addEventListener('input', () => { this.query = search.value; filter(); });
-    filter();
+    filter(true);
 
     form.addEventListener('invalid', event => {
       const card = (event.target as HTMLElement).closest<HTMLDetailsElement>('details');
@@ -74,6 +75,11 @@ export class MenuEditor {
       const field = event.target as HTMLInputElement | HTMLTextAreaElement;
       const drink = this.draft.find(d => d.id === field.closest<HTMLElement>('[data-drink]')?.dataset.drink);
       if (!drink) return;
+      if (field.hasAttribute('data-custom-alcohol')) {
+        this.pendingAlcohol.set(drink.id, field.value);
+        this.changed = true;
+        return;
+      }
       const group = drink.groups.find(g => g.id === field.closest<HTMLElement>('[data-group]')?.dataset.group);
       const choice = group?.choices.find(c => c.id === field.closest<HTMLElement>('[data-choice]')?.dataset.choice);
       const checked = Boolean((field as HTMLInputElement).checked);
@@ -94,7 +100,7 @@ export class MenuEditor {
 
     form.addEventListener('keydown', event => {
       const field = event.target as HTMLElement;
-      if (event.key !== 'Enter' || !field.matches('[data-custom-alcohol]')) return;
+      if (event.key !== 'Enter' || !field.matches('[data-custom-alcohol], [data-menu-search]')) return;
       event.preventDefault();
       field.closest('fieldset')?.querySelector<HTMLButtonElement>('[data-add-alcohol]')?.click();
     });
@@ -107,6 +113,7 @@ export class MenuEditor {
         this.stale = false;
         this.revision = 0;
         this.spirits.clear();
+        this.pendingAlcohol.clear();
         await this.refresh();
         return;
       }
@@ -138,12 +145,14 @@ export class MenuEditor {
           return;
         }
         if (selected.some(label => label.toLowerCase() === name.toLowerCase())) {
+          this.pendingAlcohol.delete(drink.id);
           field.value = '';
           field.focus();
           return;
         }
         const canonical = this.alcoholLabels().find(label => label.toLowerCase() === name.toLowerCase()) ?? name;
         drink.alcohols = [...selected, canonical];
+        this.pendingAlcohol.delete(drink.id);
       } else if (button.dataset.removeAlcohol !== undefined) {
         drink.alcohols = (drink.alcohols ?? []).filter((_, index) => index !== Number(button.dataset.removeAlcohol));
       } else if (button.dataset.move) {
@@ -154,6 +163,7 @@ export class MenuEditor {
         if (drink.name && !confirm(`Remove ${drink.name} from the published menu?`)) return;
         this.draft.splice(position, 1);
         this.spirits.delete(drink.id);
+        this.pendingAlcohol.delete(drink.id);
       } else if ('addGroup' in button.dataset) {
         drink.groups.push({ id: key(), label: '', required: false, choices: [this.newChoice()] });
       } else if (group && 'addChoice' in button.dataset) {
@@ -191,6 +201,7 @@ export class MenuEditor {
         });
         const addedSpirits = this.spirits.size > 0;
         this.spirits.clear();
+        this.pendingAlcohol.clear();
         this.draft = drinks;
         this.revision = result.menuVersion;
         this.changed = false;
@@ -234,7 +245,7 @@ export class MenuEditor {
           ${drink.alcohols?.length ? `<div class="flow">${drink.alcohols.map((alcohol, index) =>
             `<button class="btn spirit-label" type="button" data-remove-alcohol="${index}" aria-label="Remove ${escape(alcohol)}">${escape(alcohol)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}
           <div class="spirit-control">
-            <label>Spirit or alcohol name <input data-custom-alcohol list="alcohol-labels" maxlength="40" placeholder="e.g. Tequila"></label>
+            <label>Spirit or alcohol name <input data-custom-alcohol list="alcohol-labels" maxlength="40" value="${escape(this.pendingAlcohol.get(drink.id))}" placeholder="e.g. Tequila"></label>
             <button class="btn" type="button" data-add-alcohol>Add label</button>
           </div>
         </fieldset>
