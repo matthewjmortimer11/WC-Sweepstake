@@ -7,6 +7,7 @@ export type Drink = {
 };
 export type State = 'new' | 'accepted' | 'making' | 'ready' | 'served' | 'rejected' | 'cancelled' | 'needs_change';
 export type EventState = 'open' | 'paused' | 'closed';
+export type OrderService = { state: EventState; lastOrdersUntil: string | null; serverNow: string };
 export type Line = { drink: string; quantity: number; choices: Record<string, string> };
 export type LineSnapshot = Line & { name: string; description: string; selected: string[] };
 export type Draft = { menuVersion: number; label: string; note: string; items: Line[] };
@@ -35,19 +36,19 @@ export type Settings = {
   maxPerGuest: number;
   maxActiveOrders: number;
 };
-export type GuestData = {
-  name: string; state: EventState; menuVersion: number; menu: Drink[];
+export type GuestData = OrderService & {
+  name: string; menuVersion: number; menu: Drink[];
   orders: Order[]; maxPerOrder: number; joined: boolean; music: boolean;
   signIn: boolean; profile: { id: string; name: string } | null;
-  screen: ScreenState; serverNow: string;
+  screen: ScreenState;
 };
-export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined' | 'signIn' | 'profile' | 'screen' | 'serverNow'> & {
-  guestUrl: string; screen: ScreenState; serverNow: string; settings: Settings; settingsVersion: number;
+export type HostData = Omit<GuestData, 'maxPerOrder' | 'joined' | 'signIn' | 'profile' | 'screen'> & {
+  guestUrl: string; screen: ScreenState; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean; messagesEnabled: boolean;
 };
 export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 'name' | 'quantity' | 'selected'>[] };
 
-export type DisplayData = {
-  state: EventState; guestUrl: string; menu: Drink[]; menuVersion: number;
-  screen: ScreenState; serverNow: string; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
+export type DisplayData = OrderService & {
+  guestUrl: string; menu: Drink[]; menuVersion: number;
+  screen: ScreenState; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
 };

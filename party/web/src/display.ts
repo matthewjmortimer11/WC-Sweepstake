@@ -7,8 +7,8 @@ import { api, ApiError, element, escape, message, poll, setBusy, useStorage } fr
 import { photos } from './photos';
 import { createSnow } from './snow';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
-import { secondsLeft, timerText } from './timer';
-import type { DisplayData, DisplayNotice, Drink, ScreenState, Settings } from './types';
+import { lastOrdersClock, secondsLeft, timerText } from './timer';
+import type { DisplayData, DisplayNotice, Drink, OrderService, ScreenState, Settings } from './types';
 
 const id = location.pathname.split('/')[3] || 'christmas';
 const endpoint = '/display/' + id;
@@ -23,6 +23,7 @@ const music = element<HTMLElement>(stage, '#display-music');
 const announcement = element<HTMLElement>(stage, '#announcement');
 const connection = element<HTMLElement>(stage, '#display-connection');
 const rulesPanel = element<HTMLElement>(stage, '#tv-rules');
+const lastOrdersPanel = element<HTMLElement>(stage, '#tv-last-orders');
 const timerPanel = element<HTMLElement>(stage, '#tv-timer');
 const timerLabel = element(timerPanel, '#tv-timer-label');
 const timerCount = element(timerPanel, '#tv-timer-count');
@@ -38,6 +39,7 @@ const snow = createSnow(element(stage, '#snow'));
 let screen: ScreenState = { rules: null, timer: null };
 let rulesKey = '';
 let timerOffset = 0;
+let orderService: OrderService | undefined;
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
 type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available'>;
 let drinks: DisplayDrink[] = previewMode
@@ -296,6 +298,19 @@ function renderTimer(now = Date.now()) {
   timerPanel.classList.toggle('finished', remaining === 0);
 }
 
+function renderLastOrders(now = Date.now()) {
+  const service = orderService;
+  if (!service?.lastOrdersUntil) { lastOrdersPanel.hidden = true; return; }
+  const serverTime = now + timerOffset;
+  const clock = lastOrdersClock(service, serverTime);
+  const justEnded = clock.ended && serverTime - Date.parse(service.lastOrdersUntil) < 20_000;
+  lastOrdersPanel.hidden = !clock.remaining && !justEnded;
+  element(lastOrdersPanel, 'span').textContent = clock.remaining ? 'Last orders' : 'Drink orders paused';
+  const count = element<HTMLElement>(lastOrdersPanel, '[role=timer]');
+  count.hidden = !clock.remaining;
+  count.textContent = timerText(clock.remaining);
+}
+
 function showAlerts(notices: DisplayNotice[]) {
   latestNotices = notices;
   if (!settings.widgets.orders) notices = [];
@@ -379,6 +394,8 @@ async function refresh() {
     }
     qr.hidden = !settings.showQr || data.state === 'closed';
     timerOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
+    orderService = data;
+    renderLastOrders();
     screen = data.screen ?? { rules: null, timer: null };
     renderRules();
     renderTimer();
@@ -399,6 +416,8 @@ async function refresh() {
     connection.hidden = error instanceof ApiError && error.status === 401;
     qr.hidden = true;
     if (error instanceof ApiError && error.status === 401) {
+      orderService = undefined;
+      renderLastOrders();
       screen = { rules: null, timer: null };
       renderRules();
       renderTimer();
@@ -500,6 +519,7 @@ window.setInterval(() => {
   const now = new Date();
   showClock(now);
   renderTimer(now.getTime());
+  renderLastOrders(now.getTime());
   renderMusicProgress();
   tickMenu(now);
   const day = now.toDateString();

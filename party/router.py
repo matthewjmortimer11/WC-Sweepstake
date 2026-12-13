@@ -17,14 +17,14 @@ from party.access import (
 )
 from party.models import PartyEvent, PartyMusic, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartyProfile, PartySession, utcnow
 from party.orders import (
-    ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view,
+    ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view, ordering_state,
 )
 from party.social import google_client_id, router as social_router
 from party.stats import menu_with_alcohols, order_stats
 from party.music import can_request, music_enabled, router as music_router
 from party.screen import router as screen_router, screen_view
 from party.schema import (
-    DisplaySettings, EventState, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
+    DisplaySettings, EventState, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
     OrderRequest, PairCode, SettingsUpdate,
 )
 
@@ -94,6 +94,15 @@ async def party_asset(asset: str):
     return FileResponse(file, headers={"Cache-Control": cache})
 
 
+def ordering_snapshot(event: PartyEvent) -> dict:
+    now = utcnow()
+    return {
+        "state": ordering_state(event, now),
+        "lastOrdersUntil": utc(event.last_orders_until) if event.last_orders_until else None,
+        "serverNow": now,
+    }
+
+
 def guest_url(request: Request, event: PartyEvent) -> str:
     return f"{public_origin(request)}/christmas/e/{event.public_id}"
 
@@ -147,12 +156,12 @@ async def guest_view(public_id: str, request: Request):
             PartyProfile.id == guest.profile_id
         ))).one_or_none() if guest and guest.profile_id else None
         return {
-            "name": event.name, "state": event.state, "menuVersion": event.menu_version,
+            "name": event.name, **ordering_snapshot(event), "menuVersion": event.menu_version,
             "menu": event.menu, "orders": [order_view(order) for order in orders],
             "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
             "signIn": bool(google_client_id()) and event.state != "closed",
             "profile": {"id": profile.id, "name": profile.name} if profile else None,
-            "screen": screen_view(event), "serverNow": utcnow(),
+            "screen": screen_view(event),
         }
 
 
@@ -233,8 +242,8 @@ async def host_view(event_id: str, request: Request):
         )))
         notices = await active_notices(db, event_id)
         return {
-            "name": event.name, "state": event.state, "guestUrl": guest_url(request, event), "screen": screen_view(event),
-            "messagesEnabled": event.messages_enabled, "serverNow": utcnow(),
+            "name": event.name, **ordering_snapshot(event), "guestUrl": guest_url(request, event), "screen": screen_view(event),
+            "messagesEnabled": event.messages_enabled,
             "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
@@ -328,10 +337,38 @@ async def host_state(event_id: str, change: EventState, request: Request):
         if event.state == "closed" and change.state != "closed":
             raise HTTPException(409, "This party has ended.")
         event.state = change.state
+        event.last_orders_until = None
         if event.state == "closed":
             event.open_until = None
             event.screen = None
         return {"state": event.state}
+
+
+@api.put("/host/{event_id}/last-orders")
+async def host_last_orders(event_id: str, change: LastOrdersChange, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        event = await lock_event(db, event_id)
+        now = utcnow()
+        if ordering_state(event, now) != "open":
+            raise HTTPException(409, "Open drink orders before calling last orders.")
+        deadline = utc(event.last_orders_until) if event.last_orders_until else None
+        if change.action == "start":
+            if deadline is not None:
+                raise HTTPException(409, "Last orders are already running.")
+            event.last_orders_until = now + timedelta(minutes=5)
+        else:
+            if deadline is None or deadline != change.expectedUntil:
+                raise HTTPException(409, "Last orders changed. Check the latest countdown and try again.")
+            if change.action == "extend":
+                event.last_orders_until = deadline + timedelta(minutes=5)
+            else:
+                event.last_orders_until = None
+                if change.action == "close":
+                    event.state = "paused"
+        return ordering_snapshot(event)
 
 
 @api.post("/host/{event_id}/open-menu")
@@ -453,7 +490,7 @@ async def display_view(event_id: str, request: Request):
                 "items": [{key: item[key] for key in ("name", "quantity", "selected")} for item in order.items],
             })
         return {
-            "state": event.state, "settings": event.settings, "screen": screen_view(event), "serverNow": utcnow(),
+            **ordering_snapshot(event), "settings": event.settings, "screen": screen_view(event),
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
             "menu": event.menu, "menuVersion": event.menu_version,

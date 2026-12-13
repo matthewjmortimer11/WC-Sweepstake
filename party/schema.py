@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -154,6 +155,11 @@ class PairCode(Payload):
 
 class EventState(Payload):
     state: Literal["open", "paused", "closed"]
+
+
+class LastOrdersChange(Payload):
+    action: Literal["start", "extend", "cancel", "close"]
+    expectedUntil: datetime | None = None
 
 
 class NoticeDelivery(Payload):

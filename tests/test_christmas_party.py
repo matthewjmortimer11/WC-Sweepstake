@@ -527,3 +527,68 @@ async def test_custom_spirit_survives_publish_and_counts_in_stats(client, monkey
         assert placed.status_code == 201, placed.text
         stats = (await host.get(host_path + "/stats")).json()
         assert stats["byAlcohol"] == [{"label": "Amontillado", "count": 1}, {"label": "Tequila", "count": 1}]
+
+
+@pytest.mark.asyncio
+async def test_last_orders_cuts_off_new_drinks_without_interrupting_the_queue(client, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from party import orders, router as party_router
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as other_host, browser() as guest, browser() as tv:
+        await sign_in(host)
+        await sign_in(other_host)
+        await pair(host, tv)
+        await join(guest)
+        now = datetime.now(timezone.utc)
+        monkeypatch.setattr(party_router, "utcnow", lambda: now)
+        monkeypatch.setattr(orders, "utcnow", lambda: now)
+
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+        path = host_path + "/last-orders"
+        assert (await guest.put(path, json={"action": "start"})).status_code == 401
+        started = await host.put(path, json={"action": "start"})
+        assert started.status_code == 200, started.text
+        deadline = started.json()["lastOrdersUntil"]
+        assert datetime.fromisoformat(deadline.replace("Z", "+00:00")) == now + timedelta(minutes=5)
+        assert (await host.put(path, json={"action": "start"})).status_code == 409
+        assert (await guest.get(guest_path)).json()["lastOrdersUntil"] == deadline
+        assert (await tv.get(tv_path)).json()["lastOrdersUntil"] == deadline
+
+        change = {"action": "extend", "expectedUntil": deadline}
+        replies = await asyncio.gather(host.put(path, json=change), other_host.put(path, json=change))
+        assert sorted(reply.status_code for reply in replies) == [200, 409]
+        extended = next(reply.json()["lastOrdersUntil"] for reply in replies if reply.status_code == 200)
+        end = now + timedelta(minutes=10)
+        assert datetime.fromisoformat(extended.replace("Z", "+00:00")) == end
+
+        now = end - timedelta(microseconds=1)
+        original_payload = draft()
+        placed = await guest.post(guest_path + "/orders", json=original_payload)
+        assert placed.status_code == 201, placed.text
+        original = placed.json()
+
+        now = end
+        for device, route in [(host, host_path), (guest, guest_path), (tv, tv_path)]:
+            assert (await device.get(route)).json()["state"] == "paused"
+        late = await guest.post(guest_path + "/orders", json=draft())
+        assert late.status_code == 409 and late.json()["detail"] == "Last orders have ended."
+        retry = await guest.post(guest_path + "/orders", json=original_payload)
+        assert retry.status_code == 201 and retry.json()["id"] == original["id"]
+        received = await host.post(host_path + f"/orders/{original['id']}/actions",
+                                   json={"revision": 1, "action": "accepted"})
+        assert received.status_code == 200
+        assert (await host.put(path, json={"action": "cancel", "expectedUntil": extended})).status_code == 409
+
+        assert (await host.put(host_path + "/state", json={"state": "open"})).status_code == 200
+        reopened = (await guest.get(guest_path)).json()
+        assert reopened["state"] == "open" and reopened["lastOrdersUntil"] is None
+        started = await host.put(path, json={"action": "start"})
+        canceled = await host.put(path, json={"action": "cancel", "expectedUntil": started.json()["lastOrdersUntil"]})
+        assert canceled.json()["state"] == "open" and canceled.json()["lastOrdersUntil"] is None
+        started = await host.put(path, json={"action": "start"})
+        closed = await host.put(path, json={"action": "close", "expectedUntil": started.json()["lastOrdersUntil"]})
+        assert closed.json()["state"] == "paused" and closed.json()["lastOrdersUntil"] is None

@@ -3,12 +3,14 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction
+from party.access import utc
+from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, utcnow
 from party.schema import DisplaySettings, OrderAction, OrderDraft, OrderEdit, OrderRequest
 from party.stats import drink_alcohols
 
@@ -32,6 +34,12 @@ async def lock_event(db: AsyncSession, event_id: str) -> PartyEvent:
     if event is None:
         raise HTTPException(404, "Party not found.")
     return event
+
+
+def ordering_state(event: PartyEvent, now: datetime) -> str:
+    if event.state == "open" and event.last_orders_until and utc(event.last_orders_until) <= now:
+        return "paused"
+    return event.state
 
 
 def current_items(event: PartyEvent, draft: OrderDraft) -> list[dict]:
@@ -95,8 +103,10 @@ async def create_order(db: AsyncSession, event: PartyEvent, guest: str, draft: O
             raise HTTPException(409, "This submission already belongs to a different order.")
         return existing
 
-    if event.state == "closed" or (event.state != "open" and actor == "guest"):
-        raise HTTPException(409, "Orders are closed right now.")
+    state = ordering_state(event, utcnow())
+    if state == "closed" or (state != "open" and actor == "guest"):
+        detail = "Last orders have ended." if state == "paused" and event.last_orders_until else "Orders are closed right now."
+        raise HTTPException(409, detail)
     items = current_items(event, draft)
     settings = DisplaySettings.model_validate(event.settings)
     active = select(func.count()).select_from(PartyOrder).where(

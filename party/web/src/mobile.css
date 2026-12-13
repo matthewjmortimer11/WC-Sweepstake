@@ -268,3 +268,12 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 #guest-rules:empty { display: none; }
 #guest-rules ul { margin-block: .75rem 0; padding: 0; list-style: none; }
 #guest-rules li { border-top: 1px solid var(--line); padding-block: .55rem; }
+
+.service-state.last-call { color: #ffe3c0; border-color: #d28b75; background: #682e35; }
+.guest-last-orders, .last-orders-controls {
+  padding: .72rem .95rem; border: 1px solid #cf8c76; border-radius: .35rem; background: #482329;
+}
+.guest-last-orders { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
+.guest-last-orders strong, .last-orders-controls strong {
+  color: #ffe0a3; font-size: 1.16rem; font-variant-numeric: tabular-nums;
+}

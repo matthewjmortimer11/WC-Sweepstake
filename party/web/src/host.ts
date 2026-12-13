@@ -6,6 +6,7 @@ import { HostStats } from './host-stats';
 import { hostMusic } from './music';
 import { createSettingsForm, defaults } from './settings';
 import { hostScreen } from './screen';
+import { lastOrdersClock, timerText } from './timer';
 import type { HostData, Order, State } from './types';
 
 const next: Partial<Record<State, [State, string]>> = {
@@ -36,6 +37,8 @@ export async function host(app: HTMLElement, id: string) {
   let refreshMusic: (() => Promise<void>) | undefined;
   let syncScreen: ReturnType<typeof hostScreen> | undefined;
   let refreshCount = 0;
+  let serverOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
+  let changingOrders = false;
   app.classList.add('host-page');
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
@@ -62,9 +65,10 @@ export async function host(app: HTMLElement, id: string) {
   );
 
   function announce() {
-    const header = { open: 'Taking orders', paused: 'Orders paused', closed: 'Party ended' }[data.state];
+    const clock = lastOrdersClock(data, Date.now() + serverOffset);
+    const header = clock.remaining ? 'Last orders' : { open: 'Taking orders', paused: 'Orders paused', closed: 'Party ended' }[clock.state];
     const state = element(app, '#host-state');
-    state.className = 'pill service-state ' + data.state;
+    state.className = 'pill service-state ' + (clock.remaining ? 'last-call' : clock.state);
     state.textContent = header;
   }
 
@@ -75,6 +79,7 @@ export async function host(app: HTMLElement, id: string) {
       if (version !== refreshCount) return;
       if (desynced) { desynced = false; setFeedback(feedback, ''); }
       data = update;
+      serverOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
       manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
       announce();
       if (tab === 'orders') renderQueue();
@@ -212,7 +217,16 @@ export async function host(app: HTMLElement, id: string) {
         <section class="panel stack"><div class="split"><h3>Drink orders</h3><span class="pill" id="order-state"></span></div>
           <div class="flow"><button class="btn primary" data-state="open">Open orders</button>
           <button class="btn" data-state="paused">Pause orders</button>
+          <button class="btn" data-last-orders="start">Last orders</button>
           <button class="btn danger" data-state="closed">End party</button></div>
+          <section id="host-last-orders" class="last-orders-controls stack" hidden>
+            <div class="split"><h4>Last orders</h4><strong role="timer" aria-label="Time left for drink orders"></strong></div>
+            <div class="flow">
+              <button class="btn" data-last-orders="extend">Add 5 minutes</button>
+              <button class="btn quiet" data-last-orders="cancel">Cancel countdown</button>
+              <button class="btn danger" data-last-orders="close">Close orders now</button>
+            </div>
+          </section>
         </section>
         <section class="panel stack"><div class="split"><h3>Guest messages</h3><span class="pill" id="messages-state"></span></div>
           <p class="small">Signed-in guests choose whether to appear in the party’s messages directory.</p>
@@ -246,15 +260,28 @@ export async function host(app: HTMLElement, id: string) {
       : '';
   }
 
+  function drawOrderControls() {
+    const clock = lastOrdersClock(data, Date.now() + serverOffset);
+    element(body, '#order-state').textContent = clock.remaining ? 'Last orders'
+      : { open: 'Open', paused: clock.ended ? 'Last orders ended' : 'Paused', closed: 'Ended' }[clock.state];
+    for (const control of body.querySelectorAll<HTMLButtonElement>('[data-state]')) {
+      control.disabled = changingOrders || clock.state === 'closed' || clock.state === control.dataset.state;
+    }
+    const start = element<HTMLButtonElement>(body, '[data-last-orders=start]');
+    start.hidden = clock.remaining > 0;
+    start.disabled = changingOrders || clock.state !== 'open';
+    const panel = element<HTMLElement>(body, '#host-last-orders');
+    panel.hidden = !clock.remaining;
+    element(panel, '[role=timer]').textContent = timerText(clock.remaining);
+    for (const control of panel.querySelectorAll<HTMLButtonElement>('button')) control.disabled = changingOrders;
+  }
+
   function refreshEvent() {
     element(body, '#messages-state').textContent = data.messagesEnabled && data.state !== 'closed' ? 'Available' : 'Paused';
     const messagesToggle = element<HTMLButtonElement>(body, '[data-message-toggle]');
     messagesToggle.textContent = data.messagesEnabled ? 'Pause messages' : 'Enable messages';
     if (messagesToggle.getAttribute('aria-busy') !== 'true') messagesToggle.disabled = data.state === 'closed';
-    element(body, '#order-state').textContent = { open: 'Open', paused: 'Paused', closed: 'Ended' }[data.state];
-    for (const control of body.querySelectorAll<HTMLButtonElement>('[data-state]')) {
-      control.disabled = data.state === 'closed' || data.state === control.dataset.state;
-    }
+    drawOrderControls();
     if (qrUrl === data.guestUrl) return;
     qrUrl = data.guestUrl;
     const revision = ++qrRevision;
@@ -372,6 +399,22 @@ export async function host(app: HTMLElement, id: string) {
       if (order) orderAction(order, button.dataset.action as State, button, 'funny' in button.dataset);
       return;
     }
+    if (button.dataset.lastOrders) {
+      const action = button.dataset.lastOrders;
+      changingOrders = true;
+      drawOrderControls();
+      try {
+        await api(endpoint + '/last-orders', 'PUT', { action, expectedUntil: data.lastOrdersUntil ?? null });
+        await refresh();
+      } catch (error) {
+        await refresh();
+        setFeedback(feedback, message(error), true);
+      } finally {
+        changingOrders = false;
+        if (tab === 'event') drawOrderControls();
+      }
+      return;
+    }
     const action = button.dataset.host;
     const state = button.dataset.state as HostData['state'] | undefined;
     if (!action && !state && !button.dataset.notice) return;
@@ -406,6 +449,11 @@ export async function host(app: HTMLElement, id: string) {
   announce();
   renderTab();
   poll(refresh);
+  window.setInterval(() => {
+    if (!data.lastOrdersUntil) return;
+    announce();
+    if (tab === 'event') drawOrderControls();
+  }, 1000);
 }
 
 function cardRevision(order: Order) {

@@ -2,7 +2,7 @@ import { api, ApiError, element, escape, message, poll, setFeedback, useStorage 
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
-import { secondsLeft, timerText } from './timer';
+import { lastOrdersClock, secondsLeft, timerText } from './timer';
 import type { Drink, GuestData, Order } from './types';
 
 type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table';
@@ -67,6 +67,9 @@ export async function guest(app: HTMLElement, publicId: string) {
       <a class="btn guest-back" href="#home"><span aria-hidden="true">←</span> Party menu</a>
       <section id="drinks" class="section" aria-labelledby="drinks-title" hidden>
         <div class="split"><h2 id="drinks-title" tabindex="-1">Drinks menu</h2><span class="pill" id="guest-state"></span></div>
+        <div class="guest-last-orders" id="guest-last-orders" hidden>
+          <span>Last orders</span><strong role="timer" aria-label="Time left for drink orders"></strong>
+        </div>
         <p class="subtle" id="guest-availability" hidden></p>
         <a class="btn primary guest-browse-order" href="#drinks" hidden>Order a drink</a>
         <input id="drink-search" type="search" maxlength="80" aria-label="Find a drink" placeholder="Find a drink">
@@ -196,6 +199,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   let timerOffset = 0;
   let tableKey = '';
   let tableTick = 0;
+  const lastCall = () => lastOrdersClock(data, Date.now() + timerOffset);
   const tableTimer = element<HTMLElement>(app, '#guest-timer');
   function drawTimer() {
     const timer = data.screen?.timer;
@@ -249,7 +253,8 @@ export async function guest(app: HTMLElement, publicId: string) {
   }
 
   function updateCart() {
-    element<HTMLElement>(app, '#cart-bar').hidden = view !== 'drinks' || (composer.total === 0 && !composer.checking);
+    const canReview = composer.checking || (composer.total > 0 && (lastCall().state === 'open' || composer.editing));
+    element<HTMLElement>(app, '#cart-bar').hidden = view !== 'drinks' || !canReview;
     element(app, '#cart-size').textContent = composer.checking ? 'Waiting for a receipt'
       : `${composer.total} ${composer.total === 1 ? 'drink' : 'drinks'}`;
     element(app, '#cart-label').textContent = composer.checking ? 'Check order'
@@ -280,7 +285,8 @@ export async function guest(app: HTMLElement, publicId: string) {
 
   function renderMenu(force = false) {
     const browsing = view === 'menu';
-    const key = `${data.menuVersion}:${data.state}:${category}:${browsing}:${drinkQuery}`;
+    const ordering = lastCall();
+    const key = `${data.menuVersion}:${ordering.state}:${ordering.ended}:${category}:${browsing}:${drinkQuery}`;
     if (!force && key === menuState) return;
     menuState = key;
     const categories = [...new Set(data.menu.map(drink => drink.category))];
@@ -301,16 +307,18 @@ export async function guest(app: HTMLElement, publicId: string) {
       return button;
     }));
     const state = element(app, '#guest-state');
-    state.className = 'pill service-state ' + data.state;
+    state.className = 'pill service-state ' + ordering.state;
     state.textContent =
-      { open: 'Taking orders', paused: 'Orders paused', closed: 'Bar closed' }[data.state];
+      { open: 'Taking orders', paused: 'Orders paused', closed: 'Bar closed' }[ordering.state];
     element(app, '#drinks-title').textContent = browsing ? 'Drinks menu' : 'Order a drink';
-    element<HTMLElement>(app, '.guest-browse-order').hidden = !browsing || data.state !== 'open';
-    availability.hidden = data.state === 'open' || browsing;
-    availability.textContent = data.state === 'closed' ? 'That’s all for tonight.' : 'You can browse the menu while orders are paused.';
+    element<HTMLElement>(app, '.guest-browse-order').hidden = !browsing || ordering.state !== 'open';
+    availability.hidden = ordering.state === 'open' || browsing;
+    availability.textContent = ordering.state === 'closed' ? 'That’s all for tonight.'
+      : ordering.ended ? 'Last orders have ended. You can still browse the menu.'
+      : 'You can browse the menu while orders are paused.';
     menu.innerHTML = groups.map(group => `<section class="drink-section" aria-label="${escape(group)}">
       ${category ? '' : `<h3>${escape(group)}</h3>`}
-      ${matches.filter(drink => drink.category === group).map(drink => card(drink, !browsing && data.state === 'open')).join('')}
+      ${matches.filter(drink => drink.category === group).map(drink => card(drink, !browsing && ordering.state === 'open')).join('')}
     </section>`).join('') || (drinkQuery ? '<p>No drinks match that search.</p>' : '<p>The menu is being prepared.</p>');
   }
 
@@ -325,10 +333,20 @@ export async function guest(app: HTMLElement, publicId: string) {
       profileLink.hidden = !data.signIn && !data.profile;
     }
     renderReceipts();
+    drawOrdering();
+  }
+
+  function drawOrdering() {
+    const clock = lastCall();
     if (view === 'drinks' || view === 'menu') renderMenu();
-    element(app, '#welcome-drinks').textContent = {
-      open: 'We’ll bring it to you.', paused: 'Ordering is paused. Browse what’s on.', closed: 'The bar is closed.',
-    }[data.state];
+    const banner = element<HTMLElement>(app, '#guest-last-orders');
+    banner.hidden = !clock.remaining;
+    element(banner, '[role=timer]').textContent = timerText(clock.remaining);
+    element(app, '#welcome-drinks').textContent = clock.remaining
+      ? 'Last orders · ' + timerText(clock.remaining) + ' left'
+      : clock.ended ? 'Last orders have ended. Browse the menu.' : {
+        open: 'We’ll bring it to you.', paused: 'Ordering is paused. Browse what’s on.', closed: 'The bar is closed.',
+      }[clock.state];
     updateCart();
   }
 
@@ -390,6 +408,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   apply();
   showGuestView();
   poll(refresh);
+  window.setInterval(() => { if (data.lastOrdersUntil) drawOrdering(); }, 1000);
 }
 
 function card(drink: Drink, canOrder: boolean): string {
