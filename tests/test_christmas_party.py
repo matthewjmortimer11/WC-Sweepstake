@@ -715,7 +715,7 @@ async def test_starter_links_apply_to_unchanged_recipes(client, monkeypatch):
             starter["pink-gin-tonic"],
             {**starter["elderflower-gin-tonic"], "description": "Our new recipe uses soda water."},
             starter["gin-lemonade"],
-            starter["prosecco"],
+            starter["buck-s-fizz"],
         ]
     async with browser() as host:
         await sign_in(host)
@@ -899,10 +899,15 @@ async def test_house_menu_additions_only_add_and_the_host_chooses_the_drinks(cli
     await provision(monkeypatch)
     root = Path(__file__).resolve().parents[1] / "party"
     starter = json.loads((root / "menu.json").read_text())["drinks"]
-    added = {"honey-jack-sour", "vodka-lime-lemonade", "baileys-over-ice", "hot-chocolate"}
-    # A party set up from the earlier house menu, whose host already keeps "limes" on their own stock list.
+    wines = {drink["id"] for drink in starter if drink["category"] == "Wine & fizz"} - {"buck-s-fizz", "mulled-wine"}
+    added = {"honey-jack-sour", "vodka-lime-lemonade", "baileys-over-ice", "hot-chocolate"} | wines
+    # A party set up from the earlier house menu, whose host already keeps "limes" on their own stock list,
+    # still with the generic Prosecco and Red wine the wine list replaces.
     earlier = [{**drink, "groups": [g for g in drink.get("groups", []) if g["id"] not in ("garnish", "cream")]}
-               for drink in starter if drink["id"] not in added]
+               for drink in starter if drink["id"] not in added] + [
+        {"id": "prosecco", "name": "Prosecco", "category": "Wine & fizz", "serve": "Chilled", "groups": [], "alcohols": ["Prosecco"]},
+        {"id": "red-wine", "name": "Red wine", "category": "Wine & fizz", "serve": "Room temperature", "groups": [], "alcohols": ["Red wine"]},
+    ]
     stock = json.loads((root / "stock-defaults.json").read_text())
     own = [{"id": key, "label": label, "available": True} for key, label in stock["ingredients"].items()
            if key not in ("limes", "lemons", "squirty-cream")] + [{"id": "abc123", "label": "limes", "available": True}]
@@ -920,11 +925,13 @@ async def test_house_menu_additions_only_add_and_the_host_chooses_the_drinks(cli
         assert preview["ingredients"] == ["Lemons", "Squirty cream"]
         assert {drink["id"] for drink in preview["drinks"]} == added
         assert {row["label"]: len(row["drinks"]) for row in preview["options"]} == {"Garnish": 14, "Squirty cream": 7}
+        assert {row["id"] for row in preview["remove"]} == {"prosecco", "red-wine"}
 
         stale = await host.post(path + "/menu/house-updates", json={"revision": preview["revision"] + 1, "drinks": []})
         assert stale.status_code == 409
         result = await host.post(path + "/menu/house-updates", json={
-            "revision": preview["revision"], "drinks": ["honey-jack-sour", "hot-chocolate"], "options": True,
+            "revision": preview["revision"], "drinks": ["honey-jack-sour", "hot-chocolate", "i-heart-prosecco"], "options": True,
+            "remove": ["prosecco", "buck-s-fizz"],
         })
         assert result.status_code == 200, result.text
         snapshot = result.json()
@@ -932,6 +939,9 @@ async def test_house_menu_additions_only_add_and_the_host_chooses_the_drinks(cli
         assert labels.count("limes") == 1 and "Limes" not in labels and "Lemons" in labels
         recipes = {drink["id"]: drink for drink in snapshot["recipeMenu"]}
         assert "honey-jack-sour" in recipes and "hot-chocolate" in recipes and "vodka-lime-lemonade" not in recipes
+        # Only drinks the house menu retired can be taken off, and only when ticked.
+        assert "prosecco" not in recipes and "buck-s-fizz" in recipes and "red-wine" in recipes
+        assert recipes["i-heart-prosecco"]["stockIds"] == ["prosecco"]
         ids = [drink["id"] for drink in snapshot["recipeMenu"]]
         assert ids.index("honey-jack-sour") < ids.index("vodka-cranberry")  # sits with the other cocktails
         garnish = next(g for g in recipes["pink-gin-tonic"]["groups"] if g["id"] == "garnish")
@@ -940,7 +950,8 @@ async def test_house_menu_additions_only_add_and_the_host_chooses_the_drinks(cli
 
         after = (await host.get(path + "/menu/house-updates")).json()
         assert after["ingredients"] == [] and after["options"] == []
-        assert {drink["id"] for drink in after["drinks"]} == {"vodka-lime-lemonade", "baileys-over-ice"}
+        assert {drink["id"] for drink in after["drinks"]} == added - {"honey-jack-sour", "hot-chocolate", "i-heart-prosecco"}
+        assert [row["id"] for row in after["remove"]] == ["red-wine"]
 
         menu = (await host.put(path + "/stock/ingredients/lemons", json={"available": False, "expected": True})).json()["menu"]
         drinks = {drink["id"]: drink for drink in menu}

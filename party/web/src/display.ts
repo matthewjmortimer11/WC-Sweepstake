@@ -69,7 +69,8 @@ let orderService: OrderService | undefined;
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
 type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available'>;
 let drinks: DisplayDrink[] = previewMode
-  ? starterMenu.drinks.map(drink => ({ description: '', available: true, ...drink }))
+  ? starterMenu.drinks.map((drink: Omit<DisplayDrink, 'available' | 'description'> & { description?: string }) =>
+    ({ ...drink, description: drink.description ?? '', available: true }))
   : saved?.menu ?? [];
 let menuVersion = 0;
 let photoIndex = 0;

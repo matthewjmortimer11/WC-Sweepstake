@@ -406,7 +406,7 @@ async def apply_house_updates(event_id: str, change: StarterApply, request: Requ
         if recipe_revision(event) != change.revision:
             raise HTTPException(409, "The menu changed in another tab. Refresh before adding the new drinks.")
         try:
-            apply_starter_updates(event, change.drinks, change.options)
+            apply_starter_updates(event, change.drinks, change.options, change.remove)
         except ValueError as error:
             raise HTTPException(409, str(error)) from error
         event.recipe_revision = recipe_revision(event) + 1

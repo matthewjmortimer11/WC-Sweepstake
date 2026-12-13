@@ -1,7 +1,9 @@
 """Bring additions to the house menu (menu.json and stock-defaults.json) into a party that already exists.
 
-Only ever adds. It never renames, removes or relinks anything the host already has, so a menu the host
-has edited stays as they left it. The host chooses which new drinks to take.
+It adds, and never renames or relinks anything the host already has, so a menu the host has edited stays as
+they left it. The host chooses which new drinks to take. When the house menu replaces a drink (the generic
+Prosecco became the named one on the wine list), the host is offered the old one to take off, and nothing
+goes unless they tick it.
 """
 
 from party.models import PartyEvent
@@ -57,21 +59,26 @@ def starter_updates(event: PartyEvent) -> dict:
         if key in originals:
             for group in _new_groups(recipe, originals[key]):
                 options.setdefault(group["label"], []).append(recipe["name"])
+    stock, _ = starter_stock()
+    retired = stock.get("retired", {})
     return {
         "ingredients": [item["label"] for item in missing],
         "drinks": drinks,
         "options": [{"label": label, "drinks": names} for label, names in options.items()],
+        "remove": [{"id": key, "name": recipe["name"], "reason": retired[key]}
+                   for key, recipe in recipes.items() if key in retired],
     }
 
 
-def apply_starter_updates(event: PartyEvent, drink_ids: list[str], options: bool) -> None:
-    """Add the house ingredients, the chosen new drinks and (optionally) new option groups. Call after initialize_stock."""
-    _, originals = starter_stock()
-    stock, _ = starter_stock()
+def apply_starter_updates(event: PartyEvent, drink_ids: list[str], options: bool, remove: list[str] | None = None) -> None:
+    """Add the house ingredients, the chosen new drinks and (optionally) new option groups, and take off the
+    replaced drinks the host ticked. Call after initialize_stock."""
+    stock, originals = starter_stock()
+    retired = set(stock.get("retired", {})) & set(remove or [])
     mapping, missing = _ingredient_map(event)
     if len(event.ingredients or []) + len(missing) > MAX_INGREDIENTS:
         raise ValueError("The stock list is full.")
-    recipes = [dict(drink) for drink in recipes_for(event)]
+    recipes = [dict(drink) for drink in recipes_for(event) if drink["id"] not in retired]
     present = {drink["id"] for drink in recipes}
     if options:
         for recipe in recipes:

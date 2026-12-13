@@ -54,8 +54,15 @@
     "baileys-iced-coffee": ["baileys"],
     "baileys-iced-chocolate": ["baileys"],
     "hot-chocolate": [],
-    "prosecco": ["prosecco"],
-    "red-wine": ["red-wine"]
+    "i-heart-prosecco": ["prosecco"],
+    "benjamin-darnault-cotes-du-rhone": [],
+    "galodoro-reserva": [],
+    "kruger-maxime-reserve": [],
+    "feather-pluckers-daughter-merlot": [],
+    "rock-it-like-a-redhead-shiraz": [],
+    "carmen-stevens-angels-shiraz": [],
+    "villion-33-barrels-syrah": [],
+    "dominic-hentall-sangiovese-negroamaro": []
   },
   "choices": {
     "gin-lemonade": {
@@ -186,5 +193,9 @@
         "cream": ["squirty-cream"]
       }
     }
+  },
+  "retired": {
+    "prosecco": "Now I Heart Prosecco Extra Dry on the wine list",
+    "red-wine": "Now on the wine list by name"
   }
 }

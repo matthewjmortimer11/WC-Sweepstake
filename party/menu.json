@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "drinks": [
     {
       "id": "cranberry-fizz",
@@ -536,6 +536,105 @@
       "category": "Wine & fizz",
       "description": "Warm red wine, orange & Christmas spices",
       "serve": "Hot",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "i-heart-prosecco",
+      "name": "I Heart Prosecco Extra Dry",
+      "category": "Wine & fizz",
+      "description": "Italy. Light, crisp and gently off dry, with green apple, pear and white peach.",
+      "serve": "Chilled",
+      "groups": [],
+      "alcohols": [
+        "Prosecco"
+      ]
+    },
+    {
+      "id": "benjamin-darnault-cotes-du-rhone",
+      "name": "Benjamin Darnault Côtes du Rhône 2024",
+      "category": "Wine & fizz",
+      "description": "Rhône Valley, France. Grenache, Syrah and Mourvèdre. Plum, cherry and blackberry with gentle spice and light oak.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "galodoro-reserva",
+      "name": "Galodoro Reserva Vinho Regional Lisboa",
+      "category": "Wine & fizz",
+      "description": "Lisboa, Portugal. Smooth and velvety, with ripe red and black fruit, warm spice, vanilla and a hint of chocolate.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "kruger-maxime-reserve",
+      "name": "Kruger Family Wines Maxime Reserve 2024",
+      "category": "Wine & fizz",
+      "description": "Coastal Region, South Africa. Full bodied and structured, with bold spice and smooth dark and red fruit.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "feather-pluckers-daughter-merlot",
+      "name": "The Feather Plucker’s Daughter Merlot 2025",
+      "category": "Wine & fizz",
+      "description": "Australia. Soft and easy drinking, with jammy raspberry and morello cherry. Great for mulled wine too.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "rock-it-like-a-redhead-shiraz",
+      "name": "Jen Pfeiffer ‘Rock it like a Redhead’ The Diamond Shiraz 2021",
+      "category": "Wine & fizz",
+      "description": "Australia. Full bodied and barrel aged, with lush dark fruit, spice and firm, velvety tannins.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "carmen-stevens-angels-shiraz",
+      "name": "Carmen Stevens Angel’s Selection Shiraz 2025",
+      "category": "Wine & fizz",
+      "description": "Western Cape, South Africa. Rich and full bodied: elderberry, blackberry, black pepper and a long finish.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "villion-33-barrels-syrah",
+      "name": "Villion Syrah ‘33 Barrels’ 2020",
+      "category": "Wine & fizz",
+      "description": "Cape South Coast, South Africa. Syrah with Mourvèdre, Grenache and Viognier. Savoury red berry, plum, white pepper, vanilla and tobacco.",
+      "serve": "Room temperature",
+      "groups": [],
+      "alcohols": [
+        "Red wine"
+      ]
+    },
+    {
+      "id": "dominic-hentall-sangiovese-negroamaro",
+      "name": "Dominic Hentall Puglia Sangiovese & Negroamaro 2024",
+      "category": "Wine & fizz",
+      "description": "Puglia, Italy. Juicy and balanced: bright red cherry from the Sangiovese, dark berry and plum from the Negroamaro.",
+      "serve": "Room temperature",
       "groups": [],
       "alcohols": [
         "Red wine"
@@ -1152,24 +1251,6 @@
         }
       ],
       "alcohols": []
-    },
-    {
-      "id": "prosecco",
-      "name": "Prosecco",
-      "category": "Wine & fizz",
-      "serve": "Chilled",
-      "alcohols": [
-        "Prosecco"
-      ]
-    },
-    {
-      "id": "red-wine",
-      "name": "Red wine",
-      "category": "Wine & fizz",
-      "serve": "Room temperature",
-      "alcohols": [
-        "Red wine"
-      ]
     }
   ]
 }

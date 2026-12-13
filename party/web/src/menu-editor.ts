@@ -19,6 +19,7 @@ type HouseUpdates = {
   revision: number; ingredients: string[];
   drinks: { id: string; name: string; category: string; description: string }[];
   options: { label: string; drinks: string[] }[];
+  remove?: { id: string; name: string; reason: string }[];
 };
 const listWords = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
 
@@ -66,7 +67,7 @@ export class MenuEditor {
     const panel = this.root.querySelector<HTMLElement>('[data-house-updates]');
     if (!panel) return;
     const house = this.house;
-    const empty = !house || (!house.ingredients.length && !house.drinks.length && !house.options.length);
+    const empty = !house || (!house.ingredients.length && !house.drinks.length && !house.options.length && !house.remove?.length);
     panel.hidden = empty || this.houseDismissed;
     if (panel.hidden || !house) return;
     const options = house.options.map(row => `the ${row.label} choice to ${row.drinks.length} ${row.drinks.length === 1 ? 'drink' : 'drinks'}`);
@@ -78,6 +79,10 @@ export class MenuEditor {
           <span><strong>${escape(drink.name)}</strong><small>${escape(drink.category)}${drink.description ? ' · ' + escape(drink.description) : ''}</small></span></label>`).join('')}
       </fieldset>` : ''}
       ${options.length ? `<label class="check"><input type="checkbox" name="house-options" checked>Add ${escape(listWords(options))}</label>` : ''}
+      ${house.remove?.length ? `<fieldset class="house-drinks"><legend>Take off the menu</legend>${house.remove.map(drink => `
+        <label class="check"><input type="checkbox" name="house-remove" value="${escape(drink.id)}" checked>
+          <span><strong>${escape(drink.name)}</strong><small>${escape(drink.reason)}</small></span></label>`).join('')}
+      </fieldset>` : ''}
       <p class="small" data-house-blocked ${this.changed ? '' : 'hidden'}>Publish or reload your recipe edits first.</p>
       <p class="feedback" data-house-feedback role="status"></p>
       <div class="flow"><button class="btn primary" type="button" data-house-apply ${this.changed ? 'disabled' : ''}>Add to the menu</button>
@@ -93,9 +98,10 @@ export class MenuEditor {
     }
     const drinks = [...panel.querySelectorAll<HTMLInputElement>('input[name=house-drink]:checked')].map(input => input.value);
     const options = panel.querySelector<HTMLInputElement>('input[name=house-options]')?.checked ?? false;
+    const remove = [...panel.querySelectorAll<HTMLInputElement>('input[name=house-remove]:checked')].map(input => input.value);
     setBusy(button, true);
     try {
-      const result = await api<StockMenu>(this.endpoint + '/menu/house-updates', 'POST', { revision: this.house.revision, drinks, options });
+      const result = await api<StockMenu>(this.endpoint + '/menu/house-updates', 'POST', { revision: this.house.revision, drinks, options, remove });
       const added = drinks.length;
       this.sync(result);
       setFeedback(element(this.root, '[data-stock-feedback]'), added

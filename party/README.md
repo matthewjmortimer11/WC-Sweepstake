@@ -48,9 +48,11 @@ For a quick look without the host phone, add `?preview=1&menu=off` with `rules=`
 
 ## House menu updates
 
-`party/menu.json` and `party/stock-defaults.json` are the house menu. New parties start from it. A party that already exists picks up later additions from a **New on the house menu** panel at the top of the host **Drinks** tab: it lists new stock ingredients, the new drinks (each can be unticked) and new option choices for drinks already on the menu, and **Add to the menu** applies them. It only ever adds: existing drinks, names and stock links the host has set stay as they are, and an ingredient the host already has under the same name is reused rather than duplicated.
+`party/menu.json` and `party/stock-defaults.json` are the house menu. New parties start from it. A party that already exists picks up later additions from a **New on the house menu** panel at the top of the host **Drinks** tab: it lists new stock ingredients, the new drinks (each can be unticked) and new option choices for drinks already on the menu, and **Add to the menu** applies them. It adds without touching what the host has set: existing drinks, names and stock links stay as they are, and an ingredient the host already has under the same name is reused rather than duplicated. When the house menu replaces a drink, the panel also offers the old one under **Take off the menu**, and it only goes if it stays ticked.
 
 December 2026 additions: Squirty cream, Limes and Lemons on the stock list; a Garnish choice (Lime, Lemon or No garnish) on the gin, vodka, rum and Honey Jack mixes; a Squirty cream choice on the hot chocolates, Baileys coffees and iced drinks; and four new drinks: Honey Jack Sour, Vodka, Lime & Lemonade, Baileys over Ice and an alcohol-free Hot Chocolate. When limes, lemons or squirty cream run out, only that choice greys out, so the drinks stay orderable.
+
+The wine list: I Heart Prosecco Extra Dry and eight reds (Benjamin Darnault Côtes du Rhône, Galodoro Reserva Lisboa, Kruger Maxime Reserve, The Feather Plucker’s Daughter Merlot, Jen Pfeiffer The Diamond Shiraz, Carmen Stevens Angel’s Selection Shiraz, Villion Syrah 33 Barrels and Dominic Hentall Sangiovese & Negroamaro) in Wine & fizz, with origin and tasting notes. They replace the generic Prosecco and Red wine entries. Mark a bottle sold out on its own row when it's finished; the Prosecco also follows the Prosecco stock item.
 
 ## Railway preview and live checks
 
