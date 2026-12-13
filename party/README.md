@@ -24,6 +24,16 @@ Open `http://127.0.0.1:8765/christmas/host/christmas` and sign in. The **Party**
 
 The starting menu is `party/menu.json`, based on the current Christmas drinks list. After setup, make edits in the **Drinks** tab and publish. It is safe to change the menu when guests already have orders. Their receipts keep the original items and choices. To check ambient layout without pairing, use the TV URL with `?preview=1&menu=off`.
 
+## TV designs
+
+**Settings → TV designs** switches between interchangeable looks. Every earlier design stays available, so switching never removes a feature.
+
+- **Game rules.** *Presentation* (default) pages the card in large type: a worked hand chart for poker, character cards for Coup and numbered steps for the rest, advancing every 14 seconds (20 for the Coup characters). *Spotlight* shows the whole card and lights one step every 6 seconds. *Card* is the original illustrated quick-reference card. Custom cards work in all three; long ones shrink to fit.
+- **Opening animation.** Plays when the TV page loads. *Crystal* grows an ice crystal with the load counter, shatters it into snow and opens the photo with an iris. *Frost* fogs the screen with ice ferns and a counter, then wipes it clear. *None* goes straight to the photos.
+- **Photo change.** *Crystal* (default) grows and shatters a crystal, then opens the next photo from it. *Iris*, *Slices* and *Blur* are quieter. *Crossfade* is the original slow fade.
+
+For a quick look without the host phone, add `?preview=1&menu=off` with `rules=`, `intro=` or `transition=` to the TV URL, for example `&intro=frost&transition=slices&photoMinutes=1`. Reduced-motion displays skip the opening and use the crossfade.
+
 ## Railway preview and live checks
 
 1. Confirm the Wheesht service and custom domain in Railway. Verify the existing root, `/healthz`, and `/readyz`. Use a staging environment with its own database for rehearsal.

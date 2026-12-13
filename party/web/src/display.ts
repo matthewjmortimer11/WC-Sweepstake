@@ -10,6 +10,8 @@ import { rulesIllustration } from './rules-illustrations';
 import { boardPage, pageAt, planRules, SPOT_SECONDS, type RulesPage } from './rules-plan';
 import { pageMarkup, presentationMarkup } from './rules-present';
 import { createSnow } from './snow';
+import { playIntro } from './intro';
+import { createCrystals } from './stage-fx';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
 import type { DisplayData, DisplayNotice, Drink, GamePoll, OrderService, RulesCard, ScreenState, Settings } from './types';
@@ -41,6 +43,8 @@ const previewMode = query.get('preview') === '1';
 const noMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const saved = useStorage<Pick<DisplayData, 'settings' | 'menu'>>('localStorage', storageKey);
 const snow = createSnow(element(stage, '#snow'));
+const crystals = createCrystals(element<HTMLCanvasElement>(stage, '#stage-fx'));
+let changingPhoto = false;
 
 let screen: ScreenState = { rules: null, timer: null };
 let rulesKey = '';
@@ -134,7 +138,63 @@ function startPhotos() {
   showPhoto(photoIndex);
   clearInterval(photoTimer);
   if (activePhotos.length > 1) {
-    photoTimer = window.setInterval(() => showPhoto((photoIndex + 1) % activePhotos.length), ms);
+    photoTimer = window.setInterval(() => changePhoto((photoIndex + 1) % activePhotos.length), ms);
+  }
+}
+
+// Photo changes. Crossfade is the original slow fade; the others draw the
+// incoming photo over the current one, then hand back to the normal slides.
+function changePhoto(index: number) {
+  const look = settings.look.transition;
+  const slides = [...stage.querySelectorAll<HTMLElement>('.slide')];
+  const incoming = slides[index], outgoing = slides[photoIndex];
+  if (look === 'crossfade' || changingPhoto || !incoming || !outgoing || incoming === outgoing || noMotion.matches ||
+      document.hidden || stage.classList.contains('intro-on') || !incoming.animate) { showPhoto(index); return; }
+  changingPhoto = true;
+  const photosEl = element<HTMLElement>(stage, '#photos');
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    photosEl.classList.add('tx-instant');
+    showPhoto(index);
+    incoming.classList.remove('tx-in');
+    incoming.getAnimations().forEach(animation => animation.cancel());
+    outgoing.getAnimations().forEach(animation => animation.cancel());
+    photosEl.querySelector('.tx-strips')?.remove();
+    requestAnimationFrame(() => requestAnimationFrame(() => photosEl.classList.remove('tx-instant')));
+    changingPhoto = false;
+  };
+  window.setTimeout(finish, 9000);
+  const irisFrom = (x: number, y: number) => {
+    incoming.classList.add('tx-in');
+    const at = `${(x * 100).toFixed(1)}% ${(y * 100).toFixed(1)}%`;
+    incoming.animate([{ clipPath: `circle(0% at ${at})`, transform: 'scale(1.14)' }, { clipPath: `circle(150% at ${at})`, transform: 'scale(1)' }],
+      { duration: 2600, easing: 'cubic-bezier(.77,0,.18,1)', fill: 'both' }).onfinish = finish;
+  };
+  if (look === 'iris') irisFrom(0.5, 0.42);
+  else if (look === 'crystal') {
+    const x = 0.64, y = 0.4;
+    crystals.grow({ x: stage.clientWidth * x, y: stage.clientHeight * y, r: stage.clientHeight * 0.23, grow: 2300, hold: 500, onShatter: () => irisFrom(x, y) });
+  } else if (look === 'blur') {
+    incoming.classList.add('tx-in');
+    incoming.animate([{ opacity: 0, filter: 'blur(28px)', transform: 'scale(1.06)' }, { opacity: 1, filter: 'blur(0px)', transform: 'scale(1)' }],
+      { duration: 2400, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'both' }).onfinish = finish;
+    outgoing.animate([{ filter: 'blur(0px)' }, { filter: 'blur(18px)' }], { duration: 2400, easing: 'ease-in', fill: 'both' });
+  } else {
+    // Slices: vertical blinds, each showing its part of the incoming photo.
+    const image = incoming.querySelector('img')!, count = 8, strips = document.createElement('div');
+    const transform = getComputedStyle(image).transform;
+    strips.className = 'tx-strips';
+    strips.innerHTML = Array.from({ length: count }, (_, i) => `<div style="left:${(i * 100) / count}%;width:${100 / count + 0.08}%">
+      <img alt="" src="${image.getAttribute('src')}" style="left:${-i * 100}%;width:${count * 100}%;object-position:${image.style.objectPosition};transform-origin:${image.style.transformOrigin};transform:${transform === 'none' ? '' : transform}"></div>`).join('');
+    photosEl.append(strips);
+    const parts = [...strips.children] as HTMLElement[];
+    parts.forEach((part, i) => {
+      const animation = part.animate([{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0 0 0 0)' }],
+        { duration: 1150, delay: i * 85, easing: 'cubic-bezier(.77,0,.18,1)', fill: 'both' });
+      if (i === parts.length - 1) animation.onfinish = finish;
+    });
   }
 }
 
@@ -646,6 +706,7 @@ void document.fonts?.ready.then(fitRules);
 renderPhotos();
 apply(settings);
 startPhotos();
+playIntro(stage, settings.look.intro, crystals);
 renderMenu();
 snow.start(settings.snow);
 showClock(new Date());
