@@ -13,6 +13,7 @@ from party.access import utc
 from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, utcnow
 from party.schema import DisplaySettings, OrderAction, OrderDraft, OrderEdit, OrderRequest
 from party.stats import drink_alcohols
+from party.stock import effective_menu, recipes_for, unavailable_stock
 
 ACTIVE = ("new", "accepted", "making", "ready", "needs_change")
 HOST_TRANSITIONS = {
@@ -49,7 +50,7 @@ def current_items(event: PartyEvent, draft: OrderDraft) -> list[dict]:
     if sum(line.quantity for line in draft.items) > settings.maxPerOrder:
         raise HTTPException(422, f"Choose up to {settings.maxPerOrder} drinks per order.")
 
-    drinks = {drink["id"]: drink for drink in event.menu}
+    drinks = {drink["id"]: drink for drink in effective_menu(recipes_for(event), unavailable_stock(event))}
     items = []
     for line in draft.items:
         drink = drinks.get(line.drink)
@@ -59,6 +60,7 @@ def current_items(event: PartyEvent, draft: OrderDraft) -> list[dict]:
         if line.choices.keys() - groups.keys():
             raise HTTPException(409, f"Review the options for {drink['name']}.")
         chosen = []
+        stock_ids = set(drink.get("stockIds", []))
         for group in groups.values():
             option_id = line.choices.get(group["id"])
             if option_id is None and not group["required"]:
@@ -67,11 +69,13 @@ def current_items(event: PartyEvent, draft: OrderDraft) -> list[dict]:
             if option is None:
                 raise HTTPException(422, f"Choose an available {group['label'].lower()} for {drink['name']}.")
             chosen.append(option["label"])
+            stock_ids.update(option.get("stockIds", []))
         items.append({
             **line.model_dump(),
             "name": drink["name"],
             "description": drink["description"],
             "selected": chosen,
+            "stockIds": sorted(stock_ids),
             "alcohols": drink_alcohols(drink, id_field="id"),
         })
     return items
@@ -177,14 +181,14 @@ async def change_order(db: AsyncSession, event: PartyEvent, order_id: str, chang
     return order
 
 
-def affected_items(order: PartyOrder, menu: list[dict]) -> list[str]:
+def affected_items(order: PartyOrder, menu: list[dict], unavailable: set[str]) -> list[str]:
     if order.state not in ACTIVE:
         return []
     drinks = {drink["id"]: drink for drink in menu}
     affected = []
     for line in order.items:
         drink = drinks.get(line["drink"])
-        if not drink or not drink["available"]:
+        if not drink or not drink["available"] or not unavailable.isdisjoint(line.get("stockIds", [])):
             affected.append(line["name"])
             continue
         available = {
@@ -197,6 +201,7 @@ def affected_items(order: PartyOrder, menu: list[dict]) -> list[str]:
 
 
 def order_view(order: PartyOrder) -> dict:
-    return {k: getattr(order, k) for k in (
-        "id", "number", "label", "note", "items", "state", "revision", "reason", "created"
-    )}
+    return {
+        **{k: getattr(order, k) for k in ("id", "number", "label", "note", "state", "revision", "reason", "created")},
+        "items": [{k: value for k, value in item.items() if k != "stockIds"} for item in order.items],
+    }

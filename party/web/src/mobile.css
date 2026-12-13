@@ -277,3 +277,14 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .guest-last-orders strong, .last-orders-controls strong {
   color: #ffe0a3; font-size: 1.16rem; font-variant-numeric: tabular-nums;
 }
+
+.ingredient-stock > summary { font: 400 1.72rem/1.15 var(--serif); }
+.stock-row { display: flex; align-items: center; justify-content: space-between; gap: .7rem;
+  padding-block: .42rem; border-bottom: 1px solid var(--line); }
+.stock-row strong, .stock-row small { display: block; overflow-wrap: anywhere; }
+.stock-row .btn { flex: none; }
+.stock-menu-row { position: relative; }
+.stock-menu-row > details > summary { padding-right: 7.8rem; min-height: 2.55rem; }
+.stock-menu-row > .btn { position: absolute; top: .75rem; right: .55rem; padding-inline: .65rem; }
+.stock-menu-row summary small:not(:empty) { display: block; margin-left: 1rem; color: var(--error); }
+.recipe-stock-links { padding: .65rem 0; border-block: 1px solid var(--line); }

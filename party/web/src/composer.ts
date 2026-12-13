@@ -123,10 +123,14 @@ export class Composer {
   cart() {
     const lines = this.lines.map((line, i) => {
       const drink = this.menu.find(item => item.id === line.drink);
-      const choices = Object.entries(line.choices).map(([id, key]) =>
-        drink?.groups.find(group => group.id === id)?.choices.find(choice => choice.id === key)?.label ?? key);
+      const options = Object.entries(line.choices).map(([id, key]) => ({
+        key, choice: drink?.groups.find(group => group.id === id)?.choices.find(choice => choice.id === key),
+      }));
+      const choices = options.map(({ key, choice }) => choice?.label ?? key);
+      const unavailable = !drink?.available ? 'Drink unavailable'
+        : options.some(({ choice }) => !choice?.available) ? 'Selected option unavailable' : '';
       return `<li class="row"><div>${line.quantity} × ${escape(drink?.name ?? line.drink)}
-        <div class="small">${escape(choices.join(' · '))}${drink?.available === false || !drink ? ' · Unavailable' : ''}</div></div>
+        <div class="small">${escape([...choices, unavailable].filter(Boolean).join(' · '))}</div></div>
         ${this.pending ? '' : `<button type="button" class="btn quiet" data-remove="${i}">Remove</button>`}</li>`;
     }).join('');
     const name = this.pending?.draft.label || (this.edit ? this.label : this.defaultName || this.label);

@@ -21,6 +21,7 @@ class Choice(Payload):
     id: Key
     label: Short
     available: bool = True
+    stockIds: list[Key] = Field(default_factory=list, max_length=12)
 
 
 class Group(Payload):
@@ -45,6 +46,7 @@ class Drink(Payload):
     available: bool = True
     groups: list[Group] = Field(default_factory=list, max_length=8)
     alcohols: list[Alcohol] = Field(default_factory=list, max_length=8)
+    stockIds: list[Key] = Field(default_factory=list, max_length=12)
 
     @model_validator(mode="after")
     def unique_groups(self):
@@ -66,6 +68,15 @@ class MenuUpdate(Payload):
         if len({item.id for item in self.drinks}) != len(self.drinks):
             raise ValueError("Drink IDs must be unique")
         return self
+
+
+class IngredientCreate(Payload):
+    label: Short
+
+
+class StockUpdate(Payload):
+    available: bool
+    expected: bool
 
 
 class MenuSettings(Payload):

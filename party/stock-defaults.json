@@ -1,0 +1,61 @@
+{
+  "ingredients": {
+    "baileys": "Baileys",
+    "cloudy-apple": "Cloudy apple juice",
+    "cranberry": "Cranberry juice",
+    "elderflower-gin": "Elderflower gin",
+    "honey-jack": "Honey Jack",
+    "lemonade": "Lemonade",
+    "orange-juice": "Orange juice",
+    "pepsi": "Pepsi",
+    "pink-gin": "Pink gin",
+    "prosecco": "Prosecco",
+    "red-wine": "Red wine",
+    "spiced-rum": "Spiced rum",
+    "tonic": "Tonic",
+    "vodka": "Vodka"
+  },
+  "drinks": {
+    "cranberry-fizz": ["prosecco", "cranberry"],
+    "pink-gin-cranberry": ["pink-gin", "cranberry", "lemonade"],
+    "spiced-apple-rum": ["spiced-rum", "cloudy-apple", "lemonade"],
+    "honey-jack-apple": ["honey-jack", "cloudy-apple"],
+    "vodka-fruit-punch": ["vodka", "cranberry", "orange-juice", "lemonade"],
+    "elderflower-apple-cooler": ["elderflower-gin", "cloudy-apple", "lemonade"],
+    "honey-cranberry-cooler": ["honey-jack", "cranberry", "lemonade"],
+    "honey-jack-hot-toddy": ["honey-jack"],
+    "elderflower-spritz": ["elderflower-gin", "prosecco", "lemonade"],
+    "pink-gin-spritz": ["pink-gin", "prosecco", "lemonade"],
+    "apple-prosecco": ["prosecco", "cloudy-apple"],
+    "cranberry-vodka-fizz": ["vodka", "cranberry", "lemonade"],
+    "elderflower-cranberry": ["elderflower-gin", "cranberry", "lemonade"],
+    "red-wine-spritzer": ["red-wine", "lemonade"],
+    "mulled-wine": ["red-wine"],
+    "vodka-cranberry": ["vodka", "cranberry"],
+    "vodka-orange": ["vodka", "orange-juice"],
+    "vodka-pepsi": ["vodka", "pepsi"],
+    "spiced-rum-pepsi": ["spiced-rum", "pepsi"],
+    "pink-gin-tonic": ["pink-gin", "tonic"],
+    "elderflower-gin-tonic": ["elderflower-gin", "tonic"],
+    "gin-lemonade": ["lemonade"],
+    "honey-jack-pepsi": ["honey-jack", "pepsi"],
+    "baileys-hot-chocolate": ["baileys"],
+    "baileys-mocha": ["baileys"],
+    "baileys-coffee": ["baileys"],
+    "baileys-espresso-martini": ["baileys", "vodka"],
+    "spiced-rum-hot-chocolate": ["spiced-rum"],
+    "honey-jack-hot-chocolate": ["honey-jack"],
+    "baileys-iced-coffee": ["baileys"],
+    "baileys-iced-chocolate": ["baileys"],
+    "prosecco": ["prosecco"],
+    "red-wine": ["red-wine"]
+  },
+  "choices": {
+    "gin-lemonade": {
+      "gin": {
+        "pink": ["pink-gin"],
+        "elderflower": ["elderflower-gin"]
+      }
+    }
+  }
+}

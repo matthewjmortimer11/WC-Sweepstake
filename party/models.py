@@ -22,6 +22,8 @@ class PartyEvent(Base):
     state: Mapped[str] = mapped_column(String(12), default="paused")
     menu: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
     menu_version: Mapped[int] = mapped_column(Integer, default=1)
+    recipe_revision: Mapped[int | None] = mapped_column(Integer)
+    ingredients: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON)
     settings: Mapped[dict[str, Any]] = mapped_column(JSON)
     settings_version: Mapped[int] = mapped_column(Integer, default=1)
     open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

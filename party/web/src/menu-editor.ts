@@ -1,6 +1,6 @@
 import { api, element, escape, message, setBusy, setFeedback } from './common';
 import { alcoholTypes } from './types';
-import type { Choice, Drink, HostData } from './types';
+import type { Choice, Drink, StockMenu } from './types';
 
 const key = () => crypto.randomUUID().slice(0, 16);
 
@@ -13,36 +13,140 @@ export class MenuEditor {
   private spirits = new Set<string>();
   private query = '';
   private pendingAlcohol = new Map<string, string>();
+  private stock: StockMenu;
+  private stockBusy = false;
+  private stockListKey = '';
+  private stockOptionsKey = '';
+  private ingredientQuery = '';
+  private form?: HTMLFormElement;
 
-  constructor(private root: HTMLElement, private endpoint: string, data: HostData,
+  constructor(private root: HTMLElement, private endpoint: string, data: StockMenu,
               private refresh: () => Promise<void>) {
-    this.draft = structuredClone(data.menu);
-    this.revision = data.menuVersion;
+    this.stock = data;
+    this.draft = structuredClone(data.recipeMenu);
+    this.revision = data.recipeRevision;
     this.render();
   }
 
-  sync(data: HostData) {
-    if (this.publishing || data.menuVersion === this.revision) return;
-    if (this.changed) {
+  sync(data: StockMenu) {
+    if (this.publishing || this.stockBusy) return;
+    this.stock = data;
+    if (data.recipeRevision === this.revision) {
+      this.paintStock();
+    } else if (this.changed) {
       this.stale = true;
-      setFeedback(element(this.root, '.menu-feedback'), 'This menu changed elsewhere. Reload the published menu to continue.', true);
+      this.paintStock();
+      setFeedback(element(this.root, '.menu-feedback'), 'The recipes changed elsewhere. Reload the published menu before saving.', true);
     } else {
-      this.draft = structuredClone(data.menu);
-      this.revision = data.menuVersion;
+      this.draft = structuredClone(data.recipeMenu);
+      this.revision = data.recipeRevision;
       this.stale = false;
       this.render();
     }
   }
 
+  private async changeStock(path: string, method: 'PUT' | 'POST', body: unknown, resultMessage: string) {
+    if (this.publishing || this.stockBusy) return false;
+    const mounted = this.form;
+    this.stockBusy = true;
+    this.paintStock();
+    let result: StockMenu | undefined;
+    let feedback = resultMessage;
+    try { result = await api<StockMenu>(this.endpoint + '/stock/' + path, method, body); }
+    catch (error) { feedback = message(error); }
+    this.stockBusy = false;
+    if (mounted?.isConnected && mounted === this.form) {
+      if (result) this.sync(result);
+      else this.paintStock();
+      setFeedback(element(this.root, '[data-stock-feedback]'), feedback, !result);
+    }
+    await this.refresh();
+    return Boolean(result);
+  }
+
+  private paintStock() {
+    const form = this.form;
+    if (!form?.isConnected) return;
+    const ingredients = [...this.stock.ingredients].sort((a, b) => a.label.localeCompare(b.label));
+    const usage = new Map<string, number>();
+    for (const drink of this.stock.recipeMenu) {
+      const ids = new Set([...(drink.stockIds ?? []),
+        ...drink.groups.flatMap(group => group.choices.flatMap(choice => choice.stockIds ?? []))]);
+      for (const id of ids) usage.set(id, (usage.get(id) ?? 0) + 1);
+    }
+    const list = element(this.root, '[data-stock-list]');
+    const query = this.ingredientQuery.trim().toLowerCase();
+    const key = JSON.stringify([ingredients, [...usage], query]);
+    if (this.stockListKey !== key) {
+      this.stockListKey = key;
+      list.innerHTML = ingredients.filter(item => item.label.toLowerCase().includes(query)).map(item => {
+        const count = usage.get(item.id) ?? 0;
+        return `<div class="stock-row">
+          <div><strong>${escape(item.label)}</strong>
+          <small>${item.available ? 'In stock' : 'Sold out'} · ${count ? count + (count === 1 ? ' drink' : ' drinks') : 'No linked drinks'}</small></div>
+          <button class="btn${item.available ? ' quiet' : ''}" type="button" data-stock-toggle="ingredients" data-stock-id="${escape(item.id)}"
+            aria-label="${item.available ? 'Mark ' + escape(item.label) + ' sold out' : 'Restore ' + escape(item.label)}">${item.available ? 'Mark sold out' : 'Restore'}</button>
+        </div>`;
+      }).join('') || (query ? '<p class="small">No ingredients match that search.</p>'
+        : '<p class="small">Add a bottle or mixer to start tracking stock.</p>');
+    }
+    const optionsKey = JSON.stringify(ingredients.map(item => [item.id, item.label]));
+    if (this.stockOptionsKey !== optionsKey) {
+      this.stockOptionsKey = optionsKey;
+      for (const select of form.querySelectorAll<HTMLSelectElement>('[data-link-stock]')) {
+        const drink = this.draft.find(row => row.id === select.closest<HTMLElement>('[data-drink]')?.dataset.drink);
+        const group = drink?.groups.find(row => row.id === select.closest<HTMLElement>('[data-group]')?.dataset.group);
+        const choice = group?.choices.find(row => row.id === select.closest<HTMLElement>('[data-choice]')?.dataset.choice);
+        select.innerHTML = this.stockOptions((choice ?? drink)?.stockIds ?? []);
+      }
+    }
+    for (const row of form.querySelectorAll<HTMLElement>('[data-menu-row]')) {
+      const id = row.dataset.menuRow;
+      const recipe = this.stock.recipeMenu.find(drink => drink.id === id);
+      const available = this.stock.menu.find(drink => drink.id === id)?.available;
+      const button = element<HTMLButtonElement>(row, '[data-stock-toggle]');
+      button.hidden = !recipe;
+      if (!recipe) continue;
+      button.disabled = this.stockBusy || this.publishing;
+      button.textContent = recipe.available ? 'Mark sold out' : 'Restore';
+      button.classList.toggle('quiet', recipe.available);
+      button.setAttribute('aria-label', recipe.available ? 'Mark ' + recipe.name + ' sold out' : 'Restore ' + recipe.name);
+      element(row, '[data-drink-stock-label]').textContent =
+        recipe.available ? (available ? '' : 'Ingredient unavailable') : 'Sold out';
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-stock-list] button, [data-new-ingredient] button')) {
+      button.disabled = this.stockBusy || this.publishing;
+    }
+  }
+
   private render(open?: string) {
+    const stockOpen = this.root.querySelector<HTMLDetailsElement>('[data-ingredient-stock]')?.open ?? false;
+    const ingredientText = this.root.querySelector<HTMLInputElement>('[data-new-ingredient] input')?.value ?? '';
+    const stockMessage = this.root.querySelector<HTMLElement>('[data-stock-feedback]');
+    const stockFeedback = stockMessage?.textContent ?? '';
+    const stockError = stockMessage?.classList.contains('error') ?? false;
+    this.stockListKey = '';
+    this.stockOptionsKey = '';
     this.root.innerHTML = `
+      <details class="panel ingredient-stock" data-ingredient-stock ${stockOpen ? 'open' : ''}>
+        <summary>Ingredient stock</summary>
+        <div class="stack">
+          <input type="search" data-ingredient-search aria-label="Find an ingredient" placeholder="Find an ingredient" value="${escape(this.ingredientQuery)}">
+          <div data-stock-list></div>
+          <form class="spirit-control" data-new-ingredient>
+            <label>New ingredient <input name="label" maxlength="80" required value="${escape(ingredientText)}" placeholder="e.g. Soda water"></label>
+            <button class="btn" type="submit">Add ingredient</button>
+          </form>
+        </div>
+      </details>
+      <p data-stock-feedback class="feedback" role="status"></p>
       <form class="menu-editor stack">
         <div class="split"><h2>Drinks list</h2><div class="flow">
           <button class="btn" type="button" data-add-drink>Add drink</button>
           <button class="btn" type="button" data-add-spirit>Add spirit</button>
         </div></div>
         <datalist id="alcohol-labels">${this.alcoholLabels().map(label => `<option value="${escape(label)}"></option>`).join('')}</datalist>
-        <p class="small">Menu changes appear on the guest page and TV when you publish.</p>
+        <p class="small">Stock switches take effect straight away. Publish to save changes to recipes.</p>
         <input type="search" data-menu-search aria-label="Find a menu item" placeholder="Find a menu item" value="${escape(this.query)}">
         <p class="small" data-no-menu-results hidden>No drinks match that search.</p>
         <div class="stack">${this.draft.map((drink, i) => this.card(drink, i, open)).join('')}</div>
@@ -50,16 +154,52 @@ export class MenuEditor {
         <div class="flow"><button class="btn primary" type="submit">Publish menu</button>
         <button class="btn quiet" type="button" data-reload>Reload published menu</button></div>
       </form>`;
-    const form = element<HTMLFormElement>(this.root, 'form');
+    const form = element<HTMLFormElement>(this.root, '.menu-editor');
+    this.form = form;
+    setFeedback(element(this.root, '[data-stock-feedback]'), stockFeedback, stockError);
+    this.paintStock();
+    const ingredientPanel = element(this.root, '[data-ingredient-stock]');
+    const ingredientSearch = element<HTMLInputElement>(ingredientPanel, '[data-ingredient-search]');
+    ingredientSearch.addEventListener('input', () => {
+      this.ingredientQuery = ingredientSearch.value;
+      this.paintStock();
+    });
+    const addIngredient = element<HTMLFormElement>(ingredientPanel, 'form');
+    addIngredient.addEventListener('submit', async event => {
+      event.preventDefault();
+      const input = element<HTMLInputElement>(addIngredient, 'input');
+      const label = input.value.trim();
+      if (!label) return;
+      if (await this.changeStock('ingredients', 'POST', { label }, label + ' added.')) {
+        const current = this.root.querySelector<HTMLInputElement>('[data-new-ingredient] input');
+        if (current?.value.trim() === label) current.value = '';
+      }
+    });
+    const stockClick = (event: Event) => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-stock-toggle]');
+      if (!button || button.disabled) return;
+      const id = button.dataset.stockId;
+      if (button.dataset.stockToggle === 'ingredients') {
+        const item = this.stock.ingredients.find(row => row.id === id);
+        if (item) void this.changeStock('ingredients/' + item.id, 'PUT', { available: !item.available, expected: item.available },
+          item.label + (item.available ? ' marked sold out.' : ' restored.'));
+      } else {
+        const item = this.stock.recipeMenu.find(row => row.id === id);
+        if (item) void this.changeStock('drinks/' + item.id, 'PUT', { available: !item.available, expected: item.available },
+          item.name + (item.available ? ' marked sold out.' : ' manual sold-out mark removed.'));
+      }
+    };
+    ingredientPanel.addEventListener('click', stockClick);
+    form.addEventListener('click', stockClick);
     const feedback = element<HTMLElement>(form, '.menu-feedback');
     const search = element<HTMLInputElement>(form, '[data-menu-search]');
     const filter = (keepOpen = false) => {
       const query = this.query.trim().toLowerCase();
       let visible = 0;
-      for (const card of form.querySelectorAll<HTMLDetailsElement>('[data-drink]')) {
-        const drink = this.draft.find(item => item.id === card.dataset.drink);
+      for (const card of form.querySelectorAll<HTMLElement>('[data-menu-row]')) {
+        const drink = this.draft.find(item => item.id === card.dataset.menuRow);
         if (!drink) continue;
-        card.hidden = !(keepOpen && card.dataset.drink === open) && ![drink.name, drink.category, drink.description, ...(drink.alcohols ?? [])]
+        card.hidden = !(keepOpen && card.dataset.menuRow === open) && ![drink.name, drink.category, drink.description, ...(drink.alcohols ?? [])]
           .some(value => value.toLowerCase().includes(query));
         if (!card.hidden) visible++;
       }
@@ -70,7 +210,8 @@ export class MenuEditor {
 
     form.addEventListener('invalid', event => {
       const card = (event.target as HTMLElement).closest<HTMLDetailsElement>('details');
-      if (card) { card.hidden = false; card.open = true; }
+      const row = card?.closest<HTMLElement>('[data-menu-row]');
+      if (row && card) { row.hidden = false; card.open = true; }
     }, true);
     form.addEventListener('input', event => {
       const field = event.target as HTMLInputElement | HTMLTextAreaElement;
@@ -89,7 +230,6 @@ export class MenuEditor {
         case 'category': drink.category = field.value; break;
         case 'description': drink.description = field.value; break;
         case 'serve': drink.serve = field.value; break;
-        case 'available': drink.available = checked; break;
         case 'group-label': if (group) group.label = field.value; break;
         case 'required': if (group) group.required = checked; break;
         case 'choice-label': if (choice) choice.label = field.value; break;
@@ -97,6 +237,20 @@ export class MenuEditor {
         default: return;
       }
       this.changed = true;
+    });
+
+    form.addEventListener('change', event => {
+      const field = event.target as HTMLSelectElement;
+      if (!field.matches('[data-link-stock]') || !field.value) return;
+      const card = field.closest<HTMLElement>('[data-drink]');
+      const drink = this.draft.find(row => row.id === card?.dataset.drink);
+      if (!drink) return;
+      const group = drink.groups.find(row => row.id === field.closest<HTMLElement>('[data-group]')?.dataset.group);
+      const choice = group?.choices.find(row => row.id === field.closest<HTMLElement>('[data-choice]')?.dataset.choice);
+      const target = choice ?? drink;
+      target.stockIds = [...(target.stockIds ?? []), field.value];
+      this.changed = true;
+      this.render(drink.id);
     });
 
     form.addEventListener('keydown', event => {
@@ -107,7 +261,7 @@ export class MenuEditor {
     });
     form.addEventListener('click', async event => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[type=button]');
-      if (!button) return;
+      if (!button || button.dataset.stockToggle) return;
       if ('reload' in button.dataset) {
         if (this.changed && !confirm('Discard the unsaved menu changes?')) return;
         this.changed = false;
@@ -135,7 +289,11 @@ export class MenuEditor {
       const drink = this.draft[position];
       const groupId = button.closest<HTMLElement>('[data-group]')?.dataset.group;
       const group = drink.groups.find(g => g.id === groupId);
-      if ('addAlcohol' in button.dataset) {
+      if (button.dataset.unlinkStock) {
+        const choice = group?.choices.find(row => row.id === button.closest<HTMLElement>('[data-choice]')?.dataset.choice);
+        const target = choice ?? drink;
+        target.stockIds = (target.stockIds ?? []).filter(id => id !== button.dataset.unlinkStock);
+      } else if ('addAlcohol' in button.dataset) {
         const field = element<HTMLInputElement>(card!, '[data-custom-alcohol]');
         const name = field.value.trim();
         const selected = drink.alcohols ?? [];
@@ -182,7 +340,7 @@ export class MenuEditor {
 
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (this.publishing) return;
+      if (this.publishing || this.stockBusy) return;
       const unadded = Array.from(form.querySelectorAll<HTMLInputElement>('[data-custom-alcohol]')).find(field => field.value.trim());
       if (unadded) {
         unadded.closest('fieldset')?.querySelector<HTMLButtonElement>('[data-add-alcohol]')?.click();
@@ -197,29 +355,33 @@ export class MenuEditor {
       const openDrink = form.querySelector<HTMLElement>('[data-drink][open]')?.dataset.drink;
       setBusy(button, true);
       this.publishing = true;
+      this.paintStock();
       form.inert = true;
       let saved = false;
       try {
         const drinks = this.draft.map(drink => this.spirits.has(drink.id) && !drink.alcohols?.length
           ? { ...drink, alcohols: [drink.name.trim().slice(0, 40)] } : drink);
-        const result = await api<{ menuVersion: number }>(this.endpoint + '/menu', 'PUT', {
-          drinks, revision: this.revision,
-        });
+        const result = await api<StockMenu>(this.endpoint + '/recipes', 'PUT', { drinks, revision: this.revision });
+        this.stock = result;
         this.spirits.clear();
         this.pendingAlcohol.clear();
-        this.draft = drinks;
-        this.revision = result.menuVersion;
+        this.draft = structuredClone(result.recipeMenu);
+        this.revision = result.recipeRevision;
         this.changed = false;
         this.stale = false;
         saved = true;
-        this.render(openDrink);
-        setFeedback(element(this.root, '.menu-feedback'), 'Menu published.');
+        if (form.isConnected) {
+          this.publishing = false;
+          this.render(openDrink);
+          setFeedback(element(this.root, '.menu-feedback'), 'Menu published.');
+        }
       } catch (error) {
         setFeedback(feedback, message(error), true);
       } finally {
         this.publishing = false;
         form.inert = false;
         setBusy(button, false);
+        this.paintStock();
       }
       if (saved) await this.refresh();
     });
@@ -230,11 +392,30 @@ export class MenuEditor {
       .map(label => [label.toLowerCase(), label])).values()].sort((a, b) => a.localeCompare(b));
   }
 
+  private stockOptions(selected: string[]) {
+    return '<option value="">Link an ingredient</option>' +
+      this.stock.ingredients.filter(item => !selected.includes(item.id))
+        .map(item => `<option value="${escape(item.id)}">${escape(item.label)}</option>`).join('');
+  }
+
+  private stockLinks(ids: string[] = [], choice = false) {
+    const linked = this.stock.ingredients.filter(item => ids.includes(item.id));
+    return `<div class="recipe-stock-links stack">
+      ${linked.length ? `<div class="flow">${linked.map(item =>
+        `<button type="button" class="btn spirit-label" data-unlink-stock="${escape(item.id)}" aria-label="Unlink ${escape(item.label)}">
+          ${escape(item.label)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}
+      <label>${choice ? 'Stock ingredient for this choice' : 'Stock ingredients required for this drink'}
+        <select data-link-stock ${linked.length >= 12 ? 'disabled' : ''}>${this.stockOptions(ids)}</select>
+      </label>
+    </div>`;
+  }
+
   private newChoice(): Choice { return { id: key(), label: '', available: true }; }
 
   private card(drink: Drink, i: number, open?: string) {
-    return `<details class="panel" data-drink="${drink.id}" ${open === drink.id ? 'open' : ''}>
-      <summary>${escape(drink.name || 'New drink')}${drink.available ? '' : ' · Sold out'}</summary>
+    return `<div class="stock-menu-row" data-menu-row="${escape(drink.id)}">
+      <details class="panel" data-drink="${escape(drink.id)}" ${open === drink.id ? 'open' : ''}>
+      <summary>${escape(drink.name || 'New drink')} <small data-drink-stock-label></small></summary>
       <div class="stack">
         <div class="form-grid">
           <label>Name <input data-field="name" value="${escape(drink.name)}" maxlength="80" required></label>
@@ -243,8 +424,8 @@ export class MenuEditor {
         <label>Ingredients <textarea data-field="description" maxlength="200" rows="2">${escape(drink.description)}</textarea></label>
         <div class="form-grid">
           <label>Served <input data-field="serve" value="${escape(drink.serve)}" maxlength="24"></label>
-          <label class="check"><input data-field="available" type="checkbox" ${drink.available ? 'checked' : ''}>Available to order</label>
         </div>
+        ${this.stockLinks(drink.stockIds)}
         <fieldset class="stack"><legend>Alcohol in this drink · used in stats</legend>
           ${drink.alcohols?.length ? `<div class="flow">${drink.alcohols.map((alcohol, index) =>
             `<button class="btn spirit-label" type="button" data-remove-alcohol="${index}" aria-label="Remove ${escape(alcohol)}">${escape(alcohol)} <span aria-hidden="true">×</span></button>`).join('')}</div>` : ''}
@@ -261,6 +442,7 @@ export class MenuEditor {
             <label>Choice <input data-field="choice-label" value="${escape(choice.label)}" maxlength="80" required></label>
             <div class="split"><label class="check"><input data-field="choice-available" type="checkbox" ${choice.available ? 'checked' : ''}>Available</label>
             <button class="btn quiet" type="button" data-delete-choice>Remove choice</button></div>
+            ${this.stockLinks(choice.stockIds, true)}
           </div>`).join('')}
           <div class="flow"><button class="btn" type="button" data-add-choice>Add choice</button><button class="btn quiet" type="button" data-delete-group>Remove group</button></div>
         </fieldset>`).join('')}
@@ -269,6 +451,8 @@ export class MenuEditor {
         <button class="btn quiet" type="button" data-move="1" ${i === this.draft.length - 1 ? 'disabled' : ''}>Move down</button>
         <button class="btn quiet danger" type="button" data-delete-drink>Remove drink</button></div>
       </div>
-    </details>`;
+    </details>
+    <button class="btn quiet" type="button" data-stock-toggle="drinks" data-stock-id="${escape(drink.id)}" hidden></button>
+    </div>`;
   }
 }

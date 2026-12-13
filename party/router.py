@@ -4,7 +4,9 @@ import os
 import secrets
 from datetime import timedelta
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
@@ -21,11 +23,12 @@ from party.orders import (
 )
 from party.social import google_client_id, router as social_router
 from party.stats import menu_with_alcohols, order_stats
+from party.stock import effective_menu, ingredients_for, initialize_stock, recipe_revision, recipes_for, unavailable_stock
 from party.music import can_request, music_enabled, router as music_router
 from party.screen import router as screen_router, screen_view
 from party.schema import (
-    DisplaySettings, EventState, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
-    OrderRequest, PairCode, SettingsUpdate,
+    DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
+    OrderRequest, PairCode, SettingsUpdate, StockUpdate,
 )
 
 ROOT = Path(__file__).resolve().parents[1] / "static" / "party"
@@ -157,7 +160,7 @@ async def guest_view(public_id: str, request: Request):
         ))).one_or_none() if guest and guest.profile_id else None
         return {
             "name": event.name, **ordering_snapshot(event), "menuVersion": event.menu_version,
-            "menu": event.menu, "orders": [order_view(order) for order in orders],
+            "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "orders": [order_view(order) for order in orders],
             "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
             "signIn": bool(google_client_id()) and event.state != "closed",
             "profile": {"id": profile.id, "name": profile.name} if profile else None,
@@ -241,12 +244,14 @@ async def host_view(event_id: str, request: Request):
             PartySession.event_id == event_id, PartySession.role == "display", PartySession.expires > utcnow()
         )))
         notices = await active_notices(db, event_id)
+        stock = stock_snapshot(event)
+        unavailable = unavailable_stock(event)
         return {
             "name": event.name, **ordering_snapshot(event), "guestUrl": guest_url(request, event), "screen": screen_view(event),
             "messagesEnabled": event.messages_enabled,
-            "menu": menu_with_alcohols(event.menu), "menuVersion": event.menu_version, "settings": event.settings,
+            **stock, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
-            "orders": [{**order_view(order), "affected": affected_items(order, event.menu)} for order in [*active, *history]],
+            "orders": [{**order_view(order), "affected": affected_items(order, stock["menu"], unavailable)} for order in [*active, *history]],
             "notices": [notice_view(notice) for notice in notices], "music": music_enabled(),
             "displayOnline": any(d.last_seen and utc(d.last_seen) > utcnow() - timedelta(seconds=45) for d in displays),
         }
@@ -299,18 +304,103 @@ async def host_action(event_id: str, order_id: str, change: OrderAction, request
         return order_view(order)
 
 
+def stock_snapshot(event: PartyEvent) -> dict:
+    recipes = recipes_for(event)
+    return {
+        "recipeMenu": menu_with_alcohols(recipes),
+        "menu": menu_with_alcohols(effective_menu(recipes, unavailable_stock(event))),
+        "ingredients": ingredients_for(event),
+        "recipeRevision": recipe_revision(event),
+        "menuVersion": event.menu_version,
+    }
+
+
+async def stock_event(db, event_id: str, request: Request) -> PartyEvent:
+    check_browser_write(request)
+    event = await get_event(db, event_id)
+    await get_session(db, request, event, "host")
+    event = await lock_event(db, event_id)
+    initialize_stock(event)
+    return event
+
+
 @api.put("/host/{event_id}/menu")
 async def host_menu(event_id: str, change: MenuUpdate, request: Request):
-    check_browser_write(request)
+    return await publish_recipes(event_id, change, request, preserve_stock=False)
+
+
+@api.put("/host/{event_id}/recipes")
+async def host_recipes(event_id: str, change: MenuUpdate, request: Request):
+    return await publish_recipes(event_id, change, request, preserve_stock=True)
+
+
+async def publish_recipes(event_id: str, change: MenuUpdate, request: Request, *, preserve_stock: bool):
     async with AsyncSessionLocal.begin() as db:
-        event = await get_event(db, event_id)
-        await get_session(db, request, event, "host")
-        event = await lock_event(db, event_id)
-        if event.menu_version != change.revision:
+        event = await stock_event(db, event_id, request)
+        expected = recipe_revision(event) if preserve_stock else event.menu_version
+        if expected != change.revision:
             raise HTTPException(409, "The menu changed in another tab. Refresh your draft before saving.")
-        event.menu = [drink.model_dump() for drink in change.drinks]
+        known = {item["id"] for item in ingredients_for(event)}
+        previous = {drink["id"]: drink for drink in recipes_for(event)}
+        recipes = []
+        for drink in change.drinks:
+            recipe = drink.model_dump()
+            original = previous.get(drink.id)
+            if original and preserve_stock:
+                recipe["available"] = original["available"]
+            if original and "stockIds" not in drink.model_fields_set:
+                recipe["stockIds"] = original.get("stockIds", [])
+            previous_choices = {(group["id"], choice["id"]): choice for group in (original or {}).get("groups", [])
+                                for choice in group["choices"]}
+            for group, group_dump in zip(drink.groups, recipe["groups"]):
+                for choice, choice_dump in zip(group.choices, group_dump["choices"]):
+                    previous_choice = previous_choices.get((group.id, choice.id))
+                    if previous_choice and "stockIds" not in choice.model_fields_set:
+                        choice_dump["stockIds"] = previous_choice.get("stockIds", [])
+                    if not known.issuperset(choice_dump["stockIds"]):
+                        raise HTTPException(422, "Link an ingredient from the stock list.")
+            if not known.issuperset(recipe["stockIds"]):
+                raise HTTPException(422, "Link an ingredient from the stock list.")
+            recipes.append(recipe)
+        event.menu = recipes
+        event.recipe_revision = recipe_revision(event) + 1
         event.menu_version += 1
-        return {"menuVersion": event.menu_version}
+        return stock_snapshot(event)
+
+
+@api.post("/host/{event_id}/stock/ingredients", status_code=201)
+async def add_ingredient(event_id: str, body: IngredientCreate, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        event = await stock_event(db, event_id, request)
+        items = ingredients_for(event)
+        if any(item["label"].casefold() == body.label.casefold() for item in items):
+            raise HTTPException(409, "That ingredient is already in the stock list.")
+        if len(items) >= 100:
+            raise HTTPException(409, "The stock list is full.")
+        event.ingredients = [*items, {"id": uuid4().hex, "label": body.label, "available": True}]
+        return stock_snapshot(event)
+
+
+@api.put("/host/{event_id}/stock/{kind}/{item_id}")
+async def change_stock(event_id: str, kind: Literal["ingredients", "drinks"], item_id: str,
+                       change: StockUpdate, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        event = await stock_event(db, event_id, request)
+        items = ingredients_for(event) if kind == "ingredients" else recipes_for(event)
+        item = next((row for row in items if row["id"] == item_id), None)
+        if item is None:
+            raise HTTPException(404, "This item is no longer on the list.")
+        if item["available"] == change.available:
+            return stock_snapshot(event)
+        if item["available"] != change.expected:
+            raise HTTPException(409, "Stock changed in another tab. Check the latest status.")
+        updated = [{**row, "available": change.available} if row["id"] == item_id else row for row in items]
+        if kind == "ingredients":
+            event.ingredients = updated
+        else:
+            event.menu = updated
+        event.menu_version += 1
+        return stock_snapshot(event)
 
 
 @api.put("/host/{event_id}/settings")
@@ -493,7 +583,7 @@ async def display_view(event_id: str, request: Request):
             **ordering_snapshot(event), "settings": event.settings, "screen": screen_view(event),
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
-            "menu": event.menu, "menuVersion": event.menu_version,
+            "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "menuVersion": event.menu_version,
             "notices": display_notices,
             "musicRequestsOpen": music_enabled() and can_request(event, await db.get(PartyMusic, event_id)),
         }

@@ -592,3 +592,115 @@ async def test_last_orders_cuts_off_new_drinks_without_interrupting_the_queue(cl
         started = await host.put(path, json={"action": "start"})
         closed = await host.put(path, json={"action": "close", "expectedUntil": started.json()["lastOrdersUntil"]})
         assert closed.json()["state"] == "paused" and closed.json()["lastOrdersUntil"] is None
+
+
+@pytest.mark.asyncio
+async def test_ingredient_stock_updates_linked_drinks_and_keeps_manual_overrides(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest, browser() as second, browser() as tv:
+        await sign_in(host)
+        await join(guest)
+        await join(second)
+        await pair(host, tv)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+        asset = host_path + "/stock/ingredients"
+        created = await host.post(asset, json={"label": "Test fizz"})
+        assert created.status_code == 201, created.text
+        assert (await host.post(asset, json={"label": "test fizz"})).status_code == 409
+        assert (await guest.post(asset, json={"label": "Other"})).status_code == 401
+        fizz = next(item["id"] for item in created.json()["ingredients"] if item["label"] == "Test fizz")
+        fixed = {"id": "fixed", "name": "Bottle and fizz", "category": "Mixes", "stockIds": [fizz]}
+        tonic = {"id": "fizz", "label": "Fizz", "stockIds": [fizz]}
+        soda = {"id": "soda", "label": "Soda water"}
+        flexible = {"id": "flexible", "name": "Highball", "category": "Mixes", "groups": [
+            {"id": "mixer", "label": "Mixer", "required": True, "choices": [tonic, soda]},
+        ]}
+        only = {"id": "only", "name": "Tall fizz", "category": "Mixes", "groups": [
+            {"id": "mixer", "label": "Mixer", "required": True, "choices": [tonic]},
+        ]}
+        recipes = [fixed, flexible, only]
+        invalid = await host.put(host_path + "/recipes", json={
+            "revision": 1, "drinks": [{**fixed, "stockIds": ["unknown"]}],
+        })
+        assert invalid.status_code == 422
+        saved = await host.put(host_path + "/recipes", json={"revision": 1, "drinks": recipes})
+        assert saved.status_code == 200, saved.text
+        revision = saved.json()["recipeRevision"]
+
+        payload = draft(menuVersion=saved.json()["menuVersion"], items=[
+            {"drink": "fixed", "quantity": 1},
+            {"drink": "flexible", "quantity": 1, "choices": {"mixer": "fizz"}},
+        ])
+        placed = await guest.post(guest_path + "/orders", json=payload)
+        assert placed.status_code == 201, placed.text
+        assert placed.json()["items"][1]["selected"] == ["Fizz"]
+
+        path = asset + "/" + fizz
+        off_request = {"available": False, "expected": True}
+        turned_off = await host.put(path, json=off_request)
+        assert turned_off.status_code == 200, turned_off.text
+        off_version = turned_off.json()["menuVersion"]
+        assert (await host.put(path, json=off_request)).json()["menuVersion"] == off_version
+        for device, route in ((guest, guest_path), (tv, tv_path)):
+            menu = (await device.get(route)).json()["menu"]
+            assert [item["available"] for item in menu] == [False, True, False]
+            assert [choice["available"] for choice in menu[1]["groups"][0]["choices"]] == [False, True]
+        data = (await host.get(host_path)).json()
+        assert data["orders"][0]["affected"] == ["Bottle and fizz", "Highball"]
+        assert (await guest.get(guest_path)).json()["orders"][0]["items"][1]["selected"] == ["Fizz"]
+        assert (await guest.post(guest_path + "/orders", json=payload)).json()["id"] == placed.json()["id"]
+        blocked = await second.post(guest_path + "/orders", json=draft(menuVersion=off_version, items=[
+            {"drink": "flexible", "quantity": 1, "choices": {"mixer": "fizz"}},
+        ]))
+        assert blocked.status_code == 422
+        alternative = await second.post(guest_path + "/orders", json=draft(menuVersion=off_version, items=[
+            {"drink": "flexible", "quantity": 1, "choices": {"mixer": "soda"}},
+        ]))
+        assert alternative.status_code == 201, alternative.text
+
+        # A draft started before the stock changes publishes without restoring
+        # a drink that another host has just marked sold out.
+        manual = await host.put(host_path + "/stock/drinks/fixed", json=off_request)
+        assert manual.status_code == 200
+        recipes[1]["description"] = "A long drink"
+        published = await host.put(host_path + "/recipes", json={"revision": revision, "drinks": recipes})
+        assert published.status_code == 200, published.text
+        restored = await host.put(path, json={"available": True, "expected": False})
+        assert [item["available"] for item in restored.json()["menu"]] == [False, True, True]
+        assert restored.json()["menu"][1]["description"] == "A long drink"
+        orders = (await host.get(host_path)).json()["orders"]
+        flagged = next(item for item in orders if item["id"] == placed.json()["id"])
+        assert flagged["affected"] == ["Bottle and fizz"]
+        reopened = await host.put(host_path + "/stock/drinks/fixed", json={"available": True, "expected": False})
+        assert all(drink["available"] for drink in reopened.json()["menu"])
+
+
+@pytest.mark.asyncio
+async def test_starter_links_apply_to_unchanged_recipes(client, monkeypatch):
+    import json
+    from pathlib import Path
+
+    await provision(monkeypatch)
+    starter = {row["id"]: row for row in json.loads(
+        (Path(__file__).resolve().parents[1] / "party" / "menu.json").read_text()
+    )["drinks"]}
+    async with AsyncSessionLocal.begin() as db:
+        event = await db.get(PartyEvent, "christmas")
+        event.menu = [
+            starter["pink-gin-tonic"],
+            {**starter["elderflower-gin-tonic"], "description": "Our new recipe uses soda water."},
+            starter["gin-lemonade"],
+            starter["prosecco"],
+        ]
+    async with browser() as host:
+        await sign_in(host)
+        path = "/christmas/api/host/christmas"
+        snapshot = (await host.get(path)).json()
+        assert "tonic" in snapshot["recipeMenu"][0]["stockIds"]
+        assert not snapshot["recipeMenu"][1].get("stockIds")
+        result = await host.put(path + "/stock/ingredients/tonic", json={"available": False, "expected": True})
+        assert [drink["available"] for drink in result.json()["menu"]] == [False, True, True, True]
+        result = await host.put(path + "/stock/ingredients/pink-gin", json={"available": False, "expected": True})
+        assert [choice["available"] for choice in result.json()["menu"][2]["groups"][0]["choices"]] == [False, True]
