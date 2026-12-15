@@ -150,3 +150,27 @@ async def test_a_whole_game_to_a_winner_through_the_api(client, monkeypatch, clo
         assert sum(p["coins"] for p in table["players"]) + table["bank"] == 50
         again = await host.post(HOST + "/again")
         assert again.json()["table"]["phase"] == "lobby" and len(again.json()["table"]["players"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_answers_still_count_after_someone_else_answers_first(client, monkeypatch, clock):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as a, browser() as b, browser() as c:
+        await sign_in(host)
+        for guest in (a, b, c):
+            await join(guest)
+        await host.post(HOST + "/open", json={"respond": 20, "turn": 0})
+        for name, guest in (("Ann", a), ("Bob", b), ("Cat", c)):
+            await guest.post(GUEST + "/join", json={"name": name})
+        await host.post(HOST + "/start")
+        seats = await seat_map({"Ann": a, "Bob": b, "Cat": c})
+        table = (await host.get(HOST)).json()["table"]
+        actor = table["turn"]
+        acted = await seats[actor][1].post(GUEST + "/act", json={"step": table["step"], "kind": "tax"})
+        window = acted.json()["table"]["window"]["id"]
+        first, second = [seats[s][1] for s in (0, 1, 2) if s != actor]
+        assert (await first.post(GUEST + "/respond", json={"step": window, "choice": "pass"})).status_code == 200
+        await host.put(HOST + "/settings", json={"respond": 15, "turn": 0})
+        challenged = await second.post(GUEST + "/respond", json={"step": window, "choice": "challenge"})
+        assert challenged.status_code == 200, challenged.text
+        assert any(e["kind"] in ("proved", "caught") for e in challenged.json()["table"]["log"])

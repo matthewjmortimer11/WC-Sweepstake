@@ -21,7 +21,7 @@ export interface CoupTable {
   players: CoupPlayer[]; bank: number; sack: number; turn: number | null;
   action: { kind: string; actor: number; target: number | null; claim: Role | null } | null;
   block: { by: number; role: Role } | null;
-  window: { kind: 'action' | 'target' | 'block'; eligible: number[]; passed: number[] } | null;
+  window: { id: number; kind: 'action' | 'target' | 'block'; eligible: number[]; passed: number[] } | null;
   losing: number | null; deadline: number | null; winner: number | null;
   wins: { name: string; n: number }[]; log: CoupLog[]; logId: number;
   settings: { respond: number; turn: number }; serverNow: number; version: number;

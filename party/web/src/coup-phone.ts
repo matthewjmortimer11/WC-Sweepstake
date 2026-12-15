@@ -35,6 +35,7 @@ export function coupPhone(section: HTMLElement, endpoint: string, defaultName: (
   let lastStep = -1;
   let drawnKey = '';
   let loaded = false;
+  let buzzed = '';
 
   section.classList.add('coup-phone');
 
@@ -159,8 +160,12 @@ export function coupPhone(section: HTMLElement, endpoint: string, defaultName: (
     if (table && table.step !== lastStep) {
       lastStep = table.step;
       pick = null; target = null; loseSlot = null; keep = [];
-      if (me?.act || me?.respond.pass || me?.lose || me?.swap) navigator.vibrate?.(40);
     }
+    // Buzz once when something new needs this player, not every time someone else answers.
+    const need = me?.act ? `act:${table?.step}` : me?.respond.pass ? `respond:${table?.window?.id}`
+      : me?.lose ? `lose:${table?.step}` : me?.swap ? `swap:${table?.step}` : '';
+    if (need && need !== buzzed) navigator.vibrate?.(40);
+    buzzed = need;
     const key = JSON.stringify([table, me, canJoin]);
     if (key !== drawnKey) {
       drawnKey = key;
@@ -221,8 +226,8 @@ export function coupPhone(section: HTMLElement, endpoint: string, defaultName: (
     const step = table.step;
     if (el.dataset.move) { pick = el.dataset.move; target = null; draw(); return; }
     if (el.dataset.target) { target = Number(el.dataset.target); draw(); return; }
-    if (el.dataset.answer) { void send('respond', { step, choice: el.dataset.answer }); return; }
-    if (el.dataset.block) { void send('respond', { step, choice: 'block', role: el.dataset.block }); return; }
+    if (el.dataset.answer) { void send('respond', { step: table.window?.id ?? step, choice: el.dataset.answer }); return; }
+    if (el.dataset.block) { void send('respond', { step: table.window?.id ?? step, choice: 'block', role: el.dataset.block }); return; }
     if (el.dataset.keep) {
       const index = Number(el.dataset.keep);
       keep = keep.includes(index) ? keep.filter(i => i !== index) : [...keep, index].slice(-(me?.swap?.keep ?? 2));

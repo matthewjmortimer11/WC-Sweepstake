@@ -198,6 +198,13 @@ def seated(seat: int | None) -> int:
     return seat
 
 
+def on_window(game: Coup, step: int) -> None:
+    """Answers are matched to the open window, so others answering first is fine."""
+    window = game.s["window"]
+    if not window or window.get("id", game.s["step"]) != step:
+        raise CoupError("Too late. The table has moved on.")
+
+
 def on_step(game: Coup, step: int) -> None:
     if step != game.s["step"]:
         raise CoupError("Too late. The table has moved on.")
@@ -228,7 +235,7 @@ async def act(public_id: str, body: CoupAct, request: Request):
 @router.post("/guest/{public_id}/coup/respond")
 async def respond(public_id: str, body: CoupRespond, request: Request):
     def move(game, seat, guest, now):
-        on_step(game, body.step)
+        on_window(game, body.step)
         game.respond(seated(seat), body.choice, body.role, now)
     return await guest_move(public_id, request, move)
 
@@ -276,9 +283,16 @@ async def host_coup(event_id: str, request: Request, since: int | None = None):
             "settings": (row.game["settings"] if row else CoupSettings().model_dump())}
 
 
-async def host_move(event_id: str, request: Request, move):
+async def host_move(event_id: str, request: Request, move, after_close: bool = False):
     async with AsyncSessionLocal.begin() as db:
-        event = await screen_event(db, request, event_id)
+        if after_close:
+            # Ending or closing the table must still work once the party itself has ended.
+            check_browser_write(request)
+            event = await get_event(db, event_id)
+            await get_session(db, request, event, "host")
+            event = await lock_event(db, event_id)
+        else:
+            event = await screen_event(db, request, event_id)
         row = await load(db, event)
         now = clock()
         game = Coup(copy_state(row.game)) if row else None
@@ -322,7 +336,6 @@ async def table_settings(event_id: str, body: CoupSettings, request: Request):
     def move(game, now):
         game = need(game)
         game.s["settings"] = body.model_dump()
-        game.bump()
         return game
     return await host_move(event_id, request, move)
 
@@ -376,7 +389,7 @@ async def end_game(event_id: str, request: Request):
         game.cancel_swap()
         game.again()
         return game
-    return await host_move(event_id, request, move)
+    return await host_move(event_id, request, move, after_close=True)
 
 
 @router.post("/host/{event_id}/coup/close")
@@ -387,4 +400,4 @@ async def close_table(event_id: str, request: Request):
                        "losing": None, "swap": None, "queue": [], "deck": [], "log": []})
         game.bump()
         return game
-    return await host_move(event_id, request, move)
+    return await host_move(event_id, request, move, after_close=True)

@@ -277,6 +277,7 @@ class Coup:
             "deadline": now + self.s["settings"]["respond"],
         }})
         self.bump()
+        self.s["window"]["id"] = self.s["step"]
 
     def can_respond(self, seat: int) -> dict:
         """What this seat may do in the open window."""
@@ -640,7 +641,8 @@ class Coup:
             "bank": self.s["bank"], "sack": len(self.s["deck"]), "turn": self.s["turn"],
             "action": {key: self.s["action"][key] for key in ("kind", "actor", "target", "claim")} if self.s["action"] else None,
             "block": self.s["block"],
-            "window": {"kind": window["kind"], "eligible": window["eligible"], "passed": window["passed"]} if window else None,
+            "window": {"id": window.get("id", self.s["step"]), "kind": window["kind"], "eligible": window["eligible"],
+                       "passed": window["passed"]} if window else None,
             "losing": self.s["losing"]["seat"] if self.s["losing"] else None,
             "deadline": self.deadline(), "winner": self.s["winner"],
             "wins": sorted(({"name": tally["name"], "n": tally["n"]} for tally in self.s["wins"].values()),
