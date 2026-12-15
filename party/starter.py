@@ -47,6 +47,18 @@ def _new_groups(recipe: dict, original: dict) -> list[dict]:
             if group["id"] not in ids and group["label"].casefold() not in labels]
 
 
+def _rename(recipe: dict, original: dict, mapping: dict[str, str], renamed: dict | None) -> None:
+    """Move a drink to its new house name, only if the host never changed the old one."""
+    if not renamed or recipe.get("name") != renamed["from"]:
+        return
+    recipe["name"] = original["name"]
+    if recipe.get("description") == renamed.get("description"):
+        recipe["description"] = original.get("description", "")
+    # The base no longer needs this stock: the new choice carries it, so one running out leaves the other.
+    gone = {mapping.get(key, key) for key in renamed.get("unlink", [])}
+    recipe["stockIds"] = [item for item in recipe.get("stockIds", []) if item not in gone]
+
+
 def starter_updates(event: PartyEvent) -> dict:
     """What the house menu has that this party doesn't yet."""
     _, originals = starter_stock()
@@ -86,8 +98,11 @@ def apply_starter_updates(event: PartyEvent, drink_ids: list[str], options: bool
             if original:
                 added = _new_groups(recipe, original)
                 if added and len(recipe.get("groups", [])) + len(added) <= 8:
-                    recipe["groups"] = [*recipe.get("groups", []),
-                                        *(_linked_group(recipe["id"], group, mapping) for group in added)]
+                    linked = [_linked_group(recipe["id"], group, mapping) for group in added]
+                    # A required choice (such as the mixer) reads best first.
+                    recipe["groups"] = [*(g for g in linked if g.get("required")), *recipe.get("groups", []),
+                                        *(g for g in linked if not g.get("required"))]
+                    _rename(recipe, original, mapping, stock.get("renamed", {}).get(recipe["id"]))
     for key in [key for key in originals if key in set(drink_ids) and key not in present]:
         original = originals[key]
         drink = {

@@ -63,6 +63,8 @@ December 2026 additions: Squirty cream, Limes and Lemons on the stock list; a Ga
 
 The wine list: I Heart Prosecco Extra Dry and eight reds (Benjamin Darnault Côtes du Rhône, Galodoro Reserva Lisboa, Kruger Maxime Reserve, The Feather Plucker’s Daughter Merlot, Jen Pfeiffer The Diamond Shiraz, Carmen Stevens Angel’s Selection Shiraz, Villion Syrah 33 Barrels and Dominic Hentall Sangiovese & Negroamaro) in Wine & fizz, with origin and tasting notes. They replace the generic Prosecco and Red wine entries. Mark a bottle sold out on its own row when it's finished; the Prosecco also follows the Prosecco stock item.
 
+The cola mixes are now Vodka & Cola, Spiced Rum & Cola and Honey Jack & Cola, with a required Mixer choice of Pepsi Max or Coke, each linked to its own stock item so one running out leaves the other. A live party gets Coke on the stock list and the Mixer choice from the same panel, and a drink still carrying its old house name (Vodka & Pepsi and so on) moves to the new name; a drink the host renamed keeps its name.
+
 ## Railway preview and live checks
 
 1. Confirm the Wheesht service and custom domain in Railway. Verify the existing root, `/healthz`, and `/readyz`. Use a staging environment with its own database for rehearsal.

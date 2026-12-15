@@ -2,6 +2,7 @@
   "ingredients": {
     "baileys": "Baileys",
     "cloudy-apple": "Cloudy apple juice",
+    "coke": "Coke",
     "cranberry": "Cranberry juice",
     "elderflower-gin": "Elderflower gin",
     "honey-jack": "Honey Jack",
@@ -9,7 +10,7 @@
     "lemons": "Lemons",
     "limes": "Limes",
     "orange-juice": "Orange juice",
-    "pepsi": "Pepsi",
+    "pepsi": "Pepsi Max",
     "pink-gin": "Pink gin",
     "prosecco": "Prosecco",
     "red-wine": "Red wine",
@@ -37,13 +38,13 @@
     "mulled-wine": ["red-wine"],
     "vodka-cranberry": ["vodka", "cranberry"],
     "vodka-orange": ["vodka", "orange-juice"],
-    "vodka-pepsi": ["vodka", "pepsi"],
+    "vodka-pepsi": ["vodka"],
     "vodka-lime-lemonade": ["vodka", "lemonade", "limes"],
-    "spiced-rum-pepsi": ["spiced-rum", "pepsi"],
+    "spiced-rum-pepsi": ["spiced-rum"],
     "pink-gin-tonic": ["pink-gin", "tonic"],
     "elderflower-gin-tonic": ["elderflower-gin", "tonic"],
     "gin-lemonade": ["lemonade"],
-    "honey-jack-pepsi": ["honey-jack", "pepsi"],
+    "honey-jack-pepsi": ["honey-jack"],
     "baileys-hot-chocolate": ["baileys"],
     "baileys-mocha": ["baileys"],
     "baileys-coffee": ["baileys"],
@@ -124,12 +125,20 @@
       }
     },
     "vodka-pepsi": {
+      "cola": {
+        "pepsi-max": ["pepsi"],
+        "coke": ["coke"]
+      },
       "garnish": {
         "lime": ["limes"],
         "lemon": ["lemons"]
       }
     },
     "spiced-rum-pepsi": {
+      "cola": {
+        "pepsi-max": ["pepsi"],
+        "coke": ["coke"]
+      },
       "garnish": {
         "lime": ["limes"],
         "lemon": ["lemons"]
@@ -148,6 +157,10 @@
       }
     },
     "honey-jack-pepsi": {
+      "cola": {
+        "pepsi-max": ["pepsi"],
+        "coke": ["coke"]
+      },
       "garnish": {
         "lime": ["limes"],
         "lemon": ["lemons"]
@@ -193,6 +206,11 @@
         "cream": ["squirty-cream"]
       }
     }
+  },
+  "renamed": {
+    "vodka-pepsi": {"from": "Vodka & Pepsi", "description": "Vodka & Pepsi", "unlink": ["pepsi"]},
+    "spiced-rum-pepsi": {"from": "Spiced Rum & Pepsi", "description": "Captain Morgan's, Pepsi & lime", "unlink": ["pepsi"]},
+    "honey-jack-pepsi": {"from": "Honey Jack & Pepsi", "description": "Jack Daniel's Honey & Pepsi", "unlink": ["pepsi"]}
   },
   "retired": {
     "prosecco": "Now I Heart Prosecco Extra Dry on the wine list",

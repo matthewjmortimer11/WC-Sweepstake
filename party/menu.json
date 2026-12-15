@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "drinks": [
     {
       "id": "cranberry-fizz",
@@ -712,11 +712,26 @@
     },
     {
       "id": "vodka-pepsi",
-      "name": "Vodka & Pepsi",
+      "name": "Vodka & Cola",
       "category": "Simple mixes",
-      "description": "Vodka & Pepsi",
+      "description": "Vodka with Pepsi Max or Coke",
       "serve": "Chilled",
       "groups": [
+        {
+          "id": "cola",
+          "label": "Mixer",
+          "required": true,
+          "choices": [
+            {
+              "id": "pepsi-max",
+              "label": "Pepsi Max"
+            },
+            {
+              "id": "coke",
+              "label": "Coke"
+            }
+          ]
+        },
         {
           "id": "ice",
           "label": "Ice",
@@ -782,11 +797,26 @@
     },
     {
       "id": "spiced-rum-pepsi",
-      "name": "Spiced Rum & Pepsi",
+      "name": "Spiced Rum & Cola",
       "category": "Simple mixes",
-      "description": "Captain Morgan's, Pepsi & lime",
+      "description": "Captain Morgan's with Pepsi Max or Coke, and lime",
       "serve": "Chilled",
       "groups": [
+        {
+          "id": "cola",
+          "label": "Mixer",
+          "required": true,
+          "choices": [
+            {
+              "id": "pepsi-max",
+              "label": "Pepsi Max"
+            },
+            {
+              "id": "coke",
+              "label": "Coke"
+            }
+          ]
+        },
         {
           "id": "ice",
           "label": "Ice",
@@ -973,11 +1003,26 @@
     },
     {
       "id": "honey-jack-pepsi",
-      "name": "Honey Jack & Pepsi",
+      "name": "Honey Jack & Cola",
       "category": "Simple mixes",
-      "description": "Jack Daniel's Honey & Pepsi",
+      "description": "Jack Daniel's Honey with Pepsi Max or Coke",
       "serve": "Chilled",
       "groups": [
+        {
+          "id": "cola",
+          "label": "Mixer",
+          "required": true,
+          "choices": [
+            {
+              "id": "pepsi-max",
+              "label": "Pepsi Max"
+            },
+            {
+              "id": "coke",
+              "label": "Coke"
+            }
+          ]
+        },
         {
           "id": "ice",
           "label": "Ice",
