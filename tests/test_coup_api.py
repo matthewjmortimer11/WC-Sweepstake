@@ -3,7 +3,7 @@
 import pytest
 
 from party import coup_api
-from tests.test_christmas_party import browser, join, pair, provision, sign_in
+from tests.test_christmas_party import browser, draft, join, pair, provision, sign_in
 
 HOST = "/christmas/api/host/christmas/coup"
 GUEST = "/christmas/api/guest/guest-link/coup"
@@ -174,3 +174,20 @@ async def test_answers_still_count_after_someone_else_answers_first(client, monk
         challenged = await second.post(GUEST + "/respond", json={"step": window, "choice": "challenge"})
         assert challenged.status_code == 200, challenged.text
         assert any(e["kind"] in ("proved", "caught") for e in challenged.json()["table"]["log"])
+
+
+@pytest.mark.asyncio
+async def test_bar_glance_is_read_only_and_holds_nothing_personal(client, monkeypatch, clock):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest, browser() as stranger:
+        await sign_in(host)
+        await join(guest)
+        assert (await guest.post("/christmas/api/guest/guest-link/orders", json=draft())).status_code == 201
+        glance = await stranger.get("/christmas/api/glance/christmas")
+        assert glance.status_code == 200, glance.text
+        data = glance.json()
+        assert set(data["counts"]) == {"waiting", "making", "ready", "changes"}
+        assert data["counts"]["waiting"] == 1 and data["orders"][0]["drinks"][0]["quantity"] == 1
+        assert "Test guest" not in str(data) and "Private prep note" not in str(data) and "guest-link" not in str(data)
+        assert (await stranger.post("/christmas/api/glance/christmas")).status_code == 405
+        assert (await stranger.get("/christmas/api/glance/nope")).status_code == 404

@@ -33,7 +33,8 @@ export async function host(app: HTMLElement, id: string) {
     return;
   }
 
-  let tab: Tab = data.music && location.hash === '#music' ? 'music' : 'orders';
+  const asked = location.hash.slice(1) as Tab;
+  let tab: Tab = tabs.some(([key]) => key === asked) && (asked !== 'music' || data.music) ? asked : 'orders';
   let desynced = false;
   let renderedKey = '';
   let noticeKey = '';
@@ -418,7 +419,7 @@ export async function host(app: HTMLElement, id: string) {
       }
       setFeedback(feedback, '');
       renderTab();
-      if (location.hash === '#music' && tab !== 'music') history.replaceState(null, '', location.pathname);
+      if (location.hash && location.hash !== '#' + tab) history.replaceState(null, '', location.pathname);
       window.scrollTo(0, 0);
       return;
     }
