@@ -107,7 +107,7 @@ async def song_quota(db, event, guest_key: str) -> dict:
     """Requests this guest has used inside the reset window, and when the oldest one comes back."""
     rules = DisplaySettings.model_validate(event.settings).songs
     counted = select(PartySong.created).where(
-        PartySong.event_id == event.id, PartySong.guest == guest_key, PartySong.state != "failed",
+        PartySong.event_id == event.id, PartySong.guest == guest_key, PartySong.state.not_in(("failed", "declined")),
     )
     if rules.resetMinutes:
         counted = counted.where(PartySong.created >= utcnow() - timedelta(minutes=rules.resetMinutes))

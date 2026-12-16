@@ -16,6 +16,9 @@ from party.stats import drink_alcohols
 from party.stock import effective_menu, recipes_for, unavailable_stock
 
 ACTIVE = ("new", "accepted", "making", "ready", "needs_change")
+# A ready drink is made and only waiting to be collected, so it does not hold up the guest's next order or
+# count towards the bar being busy, even if the host forgets to mark it served.
+BLOCKING = ("new", "accepted", "making", "needs_change")
 HOST_TRANSITIONS = {
     "new": {"accepted", "rejected", "cancelled", "needs_change"},
     "accepted": {"making", "cancelled", "needs_change"},
@@ -44,8 +47,8 @@ def ordering_state(event: PartyEvent, now: datetime) -> str:
 
 
 def current_items(event: PartyEvent, draft: OrderDraft) -> list[dict]:
-    if draft.menuVersion != event.menu_version:
-        raise HTTPException(409, "The menu has changed. Review your choices and try again.")
+    # An older menuVersion is fine: marking a stock item sold out changes the version for everyone, and each
+    # drink and option below is checked against the menu as it is now.
     settings = DisplaySettings.model_validate(event.settings)
     if sum(line.quantity for line in draft.items) > settings.maxPerOrder:
         raise HTTPException(422, f"Choose up to {settings.maxPerOrder} drinks per order.")
@@ -114,7 +117,7 @@ async def create_order(db: AsyncSession, event: PartyEvent, guest: str, draft: O
     items = current_items(event, draft)
     settings = DisplaySettings.model_validate(event.settings)
     active = select(func.count()).select_from(PartyOrder).where(
-        PartyOrder.event_id == event.id, PartyOrder.state.in_(ACTIVE)
+        PartyOrder.event_id == event.id, PartyOrder.state.in_(BLOCKING)
     )
     if actor == "guest" and await db.scalar(active.where(PartyOrder.guest == guest)) >= settings.maxPerGuest:
         raise HTTPException(409, "You already have an active order. Follow its progress below.")
