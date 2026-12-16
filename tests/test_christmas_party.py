@@ -10,6 +10,7 @@ from db import AsyncSessionLocal
 from main import app
 from party.access import _auth_attempts
 from party.models import PartyEvent
+from sqlalchemy import select
 from party.schema import DisplaySettings, Drink, Group, Choice
 
 WRITE = {"X-Party-Request": "1"}
@@ -392,11 +393,20 @@ async def test_guest_can_add_a_track_directly_and_retry_only_known_failures(clie
         assert (await guest.get(guest_path)).json()["songs"][0]["state"] == "queued"
         assert (await host.get(host_path)).json()["songs"][0]["label"] == "Holly"
         assert (await other.post(guest_path + "/queue", json={**draft, "key": str(uuid4())})).status_code == 409
+        # After the repeat window the same song can go on again.
+        from datetime import timedelta
+        from party.models import PartySong
+        from party.music import REPEAT_MINUTES
+        async with AsyncSessionLocal.begin() as db:
+            for song in (await db.scalars(select(PartySong))).all():
+                song.updated = song.updated - timedelta(minutes=REPEAT_MINUTES + 1)
+        assert (await other.post(guest_path + "/queue", json={**draft, "key": str(uuid4())})).status_code == 201
+        assert writes == [(track, "iphone"), (track, "iphone")]
         assert (await host.put(host_path, json={"accepting": False})).is_success
         assert (await other.post(guest_path + "/queue", json={
             **draft, "key": str(uuid4()), "link": "spotify:track:4iV5W9uYEdYUVa79Axb7Rh",
         })).status_code == 409
-        assert writes == [(track, "iphone")]
+        assert writes == [(track, "iphone"), (track, "iphone")]
 
 
 @pytest.mark.asyncio

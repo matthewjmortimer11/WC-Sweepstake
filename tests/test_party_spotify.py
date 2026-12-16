@@ -74,3 +74,33 @@ def test_track_view_carries_what_tells_versions_apart():
                     "album": "Live at the Usher Hall", "year": "2021", "durationMs": 250000}
     bare = spotify._track_view({"id": TRACK, "name": "Song", "artists": [], "album": {"name": "A", "release_date": None}})
     assert bare["year"] == "" and bare["durationMs"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("where", ["later-in-list", "padding", "playing"])
+async def test_a_song_can_go_on_again_unless_it_is_playing_now(monkeypatch, where):
+    """Spotify's queue list holds playlist tracks, repeats its last track and can keep played songs."""
+    writes = 0
+
+    def spotify_response(request):
+        nonlocal writes
+        if request.method == "POST":
+            writes += 1
+            return httpx.Response(204)
+        other = {"uri": "spotify:track:4iV5W9uYEdYUVa79Axb7Rh"}
+        if where == "playing":
+            return httpx.Response(200, json={"currently_playing": {"uri": URI}, "queue": [other]})
+        queue = [other, {"uri": URI}] if where == "later-in-list" else [{"uri": URI}] * 20
+        return httpx.Response(200, json={"currently_playing": other, "queue": queue})
+
+    constructor = httpx.AsyncClient
+    monkeypatch.setattr(spotify.httpx, "AsyncClient", lambda **kwargs: constructor(
+        transport=httpx.MockTransport(spotify_response), **kwargs,
+    ))
+    if where == "playing":
+        with pytest.raises(Exception, match="playing right now"):
+            await spotify.queue_track("test-token", TRACK, "iphone", reject_existing=True)
+        assert writes == 0
+    else:
+        await spotify.queue_track("test-token", TRACK, "iphone", reject_existing=True)
+        assert writes == 1

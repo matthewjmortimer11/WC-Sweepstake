@@ -203,17 +203,27 @@ async def _queue_count(token: str, uri: str) -> int:
     )
 
 
+def _matches(track: dict | None, uri: str) -> bool:
+    return bool(track) and uri in (track.get("uri"), (track.get("linked_from") or {}).get("uri"))
+
+
 async def queue_track(token: str, track_id: str, device_id: str, *, reject_existing: bool = False) -> None:
     uri = f"spotify:track:{track_id}"
     baseline = None
+    playing = False
     try:
         async with asyncio.timeout(1.25):
-            baseline = await _queue_count(token, uri)
+            snapshot = await queue_snapshot(token)
+            playing = _matches(snapshot.get("currently_playing"), uri)
+            baseline = sum(_matches(track, uri) for track in [snapshot.get("currently_playing"), *snapshot["queue"]])
     except (HTTPException, TimeoutError, KeyError, TypeError):
         # Spotify can still accept the write even when its queue snapshot is unavailable.
         pass
-    if reject_existing and baseline:
-        raise HTTPException(409, "This track is already playing or in the queue.")
+    # Only the song that is playing right now is refused. Spotify's queue list also holds the rest of the
+    # playlist, repeats the last track to fill itself and can keep songs that have already played, so a
+    # match there does not mean the song is really coming up. Recent party adds are checked in music.py.
+    if reject_existing and playing:
+        raise HTTPException(409, "This song is playing right now. Try it again later.")
 
     try:
         await _call(token, "/me/player/queue", {"uri": uri, "device_id": device_id}, queue=True)

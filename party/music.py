@@ -27,6 +27,8 @@ from party.schema import DisplaySettings
 
 OAUTH_COOKIE = "wheesht_spotify_oauth"
 UNRESOLVED = ("pending", "sending", "uncertain")
+# A song added straight to Spotify can be added again once this long has passed.
+REPEAT_MINUTES = 10
 TRACK_ID = re.compile(r"[A-Za-z0-9]{22}")
 _display_cache: dict[str, tuple[float, dict | None]] = {}
 _display_locks: dict[str, asyncio.Lock] = {}
@@ -211,10 +213,11 @@ async def submit_song(public_id: str, draft: SongDraft, request: Request, *, dir
         if direct:
             recent = await db.scalar(select(PartySong.id).where(
                 PartySong.event_id == event.id, PartySong.track_id == identifier, PartySong.state == "queued",
-                PartySong.updated >= utcnow() - timedelta(seconds=15),
+                PartySong.updated >= utcnow() - timedelta(minutes=REPEAT_MINUTES),
             ).limit(1))
             if recent:
-                raise HTTPException(409, "This track was just added to the queue.")
+                raise HTTPException(409, f"This song was added in the last {REPEAT_MINUTES} minutes. "
+                                         "It can go on again after that.")
         song = prior or PartySong(id=str(uuid4()), event_id=event.id, guest=guest.guest_key, key=str(draft.key),
                                    title=draft.title, label=draft.label, track_id=identifier)
         song.state, song.updated = ("sending" if direct else "pending"), utcnow()
