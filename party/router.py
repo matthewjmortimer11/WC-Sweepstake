@@ -27,6 +27,9 @@ from party.stock import effective_menu, ingredients_for, initialize_stock, recip
 from party.music import can_request, music_enabled, router as music_router
 from party.polls import clear_poll, poll_view, router as poll_router
 from party.glance import router as glance_router
+from party.library_api import router as library_router
+from party.bring import bring_view, credit, recent_moments, router as bring_router
+from party.thanks import guest_thanks, router as thanks_router, top_bringers
 from party.coup_api import guest_table, router as coup_router, table_summary
 from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
@@ -162,9 +165,12 @@ async def guest_view(public_id: str, request: Request):
         profile = (await db.execute(select(PartyProfile.id, PartyProfile.name).where(
             PartyProfile.id == guest.profile_id
         ))).one_or_none() if guest and guest.profile_id else None
+        to_thank, thanks = await guest_thanks(db, event, guest.guest_key if guest else None, orders)
         return {
             "name": event.name, **ordering_snapshot(event), "menuVersion": event.menu_version,
-            "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "orders": [order_view(order) for order in orders],
+            "menu": credit(effective_menu(recipes_for(event), unavailable_stock(event)), ingredients_for(event)),
+            "orders": [{**order_view(order), "thanks": to_thank.get(order.id, [])} for order in orders],
+            "thanks": thanks,
             "maxPerOrder": settings.maxPerOrder, "joined": guest is not None, "music": music_enabled(),
             "orderScope": digest(f"order-draft:{event.id}:{guest.guest_key}") if guest else None,
             "signIn": bool(google_client_id()) and event.state != "closed",
@@ -174,6 +180,7 @@ async def guest_view(public_id: str, request: Request):
             "snowRequests": {"enabled": settings.guestSnow.enabled and event.state != "closed",
                              "cooldown": settings.guestSnow.cooldown},
             "coup": await guest_table(db, event, guest),
+            "bring": await bring_view(db, event, guest.guest_key if guest else None),
         }
 
 
@@ -291,7 +298,7 @@ async def host_stats(event_id: str, request: Request):
         orders = await db.scalars(select(PartyOrder).where(
             PartyOrder.event_id == event_id
         ).order_by(PartyOrder.number))
-        return order_stats(orders)
+        return {**order_stats(orders), "bringers": await top_bringers(db, event_id)}
 
 
 @api.get("/host/{event_id}/orders/{order_id}/actions")
@@ -424,7 +431,7 @@ async def add_ingredient(event_id: str, body: IngredientCreate, request: Request
         items = ingredients_for(event)
         if any(item["label"].casefold() == body.label.casefold() for item in items):
             raise HTTPException(409, "That ingredient is already in the stock list.")
-        if len(items) >= 100:
+        if len(items) >= 150:
             raise HTTPException(409, "The stock list is full.")
         event.ingredients = [*items, {"id": uuid4().hex, "label": body.label, "available": True}]
         return stock_snapshot(event)
@@ -633,10 +640,11 @@ async def display_view(event_id: str, request: Request):
             **ordering_snapshot(event), "settings": event.settings, "screen": screen_view(event),
             "openUntil": utc(event.open_until) if event.open_until else None,
             "guestUrl": guest_url(request, event),
-            "menu": effective_menu(recipes_for(event), unavailable_stock(event)), "menuVersion": event.menu_version,
-            "notices": display_notices, "poll": await poll_view(db, event),
+            "menu": credit(effective_menu(recipes_for(event), unavailable_stock(event)), ingredients_for(event)),
+            "menuVersion": event.menu_version, "notices": display_notices, "poll": await poll_view(db, event),
             "musicRequestsOpen": music_enabled() and can_request(event, await db.get(PartyMusic, event_id)),
             "coup": await table_summary(db, event),
+            "moments": await recent_moments(db, event_id),
         }
 
 
@@ -647,6 +655,9 @@ router.include_router(social_router)
 router.include_router(poll_router)
 router.include_router(coup_router)
 router.include_router(glance_router)
+router.include_router(library_router)
+router.include_router(bring_router)
+router.include_router(thanks_router)
 legacy_router.include_router(api)
 legacy_router.add_api_route("/assets/{asset:path}", party_asset, methods=["GET"])
 legacy_router.add_api_route("/display/sw.js", display_worker, methods=["GET"])

@@ -4,12 +4,13 @@ import { icon } from './icons';
 import { clockTime } from './party-ui';
 import { guestGamePoll } from './game-poll';
 import { coupPhone, hubStatus } from './coup-phone';
+import { bringStatus, guestBring, thanksBlock, wireThanks } from './bring';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
 import type { Drink, GuestData, Order, SnowBurst } from './types';
 
-type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'coup';
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'coup' | 'bring';
 
 function guestView(hasMusic: boolean, data: GuestData): GuestView {
   switch (location.hash) {
@@ -19,6 +20,7 @@ function guestView(hasMusic: boolean, data: GuestData): GuestView {
     case '#profile': return data.signIn || data.profile ? 'profile' : 'home';
     case '#table': return 'table';
     case '#coup': return data.coup ? 'coup' : 'home';
+    case '#bring': return data.bring ? 'bring' : 'home';
     case '#messages': return data.profile ? 'messages' : 'home';
     case '#songs': return hasMusic ? 'songs' : 'home';
     default: return 'home';
@@ -57,6 +59,7 @@ export async function guest(app: HTMLElement, publicId: string) {
           <a class="welcome-action welcome-order" id="welcome-order" href="#drinks">
             ${icon('glass', 'welcome-icon')}<span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
           </a>
+          <a class="welcome-action welcome-bring" id="welcome-bring" href="#bring" hidden>${icon('bottle', 'welcome-icon')}<span><strong>Bring a bottle</strong><small id="bring-status"></small></span><span aria-hidden="true">→</span></a>
           <a class="welcome-action" id="welcome-browse" href="#menu">${icon('menu', 'welcome-icon')}<strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
           ${data.music ? `<a class="welcome-action" href="#songs">${icon('music', 'welcome-icon')}<strong>Add a song</strong><span aria-hidden="true">→</span></a>` : ''}
@@ -95,6 +98,7 @@ export async function guest(app: HTMLElement, publicId: string) {
         <p id="table-empty" class="muted">Check back when a game starts.</p>
       </section>
       <section id="coup" class="section" aria-labelledby="coup-title" hidden></section>
+      <section id="bring" class="section stack" aria-labelledby="bring-title" hidden></section>
       <section id="receipts" class="section" aria-labelledby="receipts-title" hidden>
         <h2 id="receipts-title" tabindex="-1">Your orders</h2>
         <p class="muted" id="receipt-empty">Once you place an order, you can follow it here.</p>
@@ -129,7 +133,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     <dialog class="mobile-sheet" id="guest-name-dialog" aria-labelledby="guest-name-title">
       <form class="stack" method="dialog">
         <h2 id="guest-name-title">What should we call you?</h2>
-        <p class="small">We’ll show this name with your orders and songs.</p>
+        <p class="small">We’ll show this name with your orders, songs and anything you bring.</p>
         <label>Your name <input name="label" autocomplete="nickname" maxlength="30" required autofocus></label>
         <div class="flow"><button class="btn primary" value="save">Continue</button>
         <button class="btn quiet" value="cancel" formnovalidate>Cancel</button></div>
@@ -223,6 +227,17 @@ export async function guest(app: HTMLElement, publicId: string) {
   const tableTimer = element<HTMLElement>(app, '#guest-timer');
   const showPoll = guestGamePoll(element(app, '#guest-game-poll'), endpoint, refresh);
   const coup = coupPhone(element(app, '#coup'), endpoint, () => data.profile?.name || rememberedName, () => { void refresh(); });
+  const getName = async () => data.profile?.name || rememberedName || await askName();
+  const bring = guestBring(element(app, '#bring'), endpoint, getName, refresh);
+  wireThanks(receipts, endpoint, getName, feedback, () => { void refresh(); });
+  function drawBring() {
+    const link = element<HTMLElement>(app, '#welcome-bring');
+    link.hidden = !data.bring;
+    link.classList.toggle('needs-you', Boolean(data.thanks?.unseen));
+    element(app, '#bring-status').textContent = bringStatus(data.bring, data.thanks);
+    bring.draw(data.bring, data.thanks);
+    if (view === 'bring' && data.thanks?.unseen) void bring.seen(data.thanks);
+  }
   function drawCoup() {
     const link = element<HTMLElement>(app, '#welcome-coup');
     link.hidden = !data.coup;
@@ -265,6 +280,8 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#drinks').hidden = !drinks;
     element<HTMLElement>(app, '#table').hidden = view !== 'table';
     element<HTMLElement>(app, '#coup').hidden = view !== 'coup';
+    element<HTMLElement>(app, '#bring').hidden = view !== 'bring';
+    if (view === 'bring') drawBring();
     coup.show(view === 'coup');
     window.clearInterval(tableTick);
     drawTable();
@@ -314,6 +331,7 @@ export async function guest(app: HTMLElement, publicId: string) {
           ${change ? `<div class="change-callout">${icon('note')}<div><strong>The host asked for a change</strong>
             ${order.reason ? `<p>${escape(order.reason)}</p>` : ''}</div></div>` : ''}
           ${receiptItems(order)}
+          ${thanksBlock(order)}
           ${order.state === 'ready' ? '<p class="small">We’ll bring your drinks to you.</p>' : ''}
           ${order.reason && !change ? `<p class="reason">${escape(order.reason)}</p>` : ''}
           ${editable ? `<div class="flow">
@@ -370,6 +388,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     timerOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
     drawTable();
     drawCoup();
+    drawBring();
     const profileLink = app.querySelector<HTMLElement>('#welcome-profile');
     if (profileLink) {
       element(profileLink, 'span').textContent = data.profile ? 'Your profile' : 'Sign in';
@@ -515,6 +534,7 @@ function card(drink: Drink, canOrder: boolean): string {
     <span class="drink-name">${escape(drink.name)}</span>
     ${drink.description ? `<span class="muted">${escape(drink.description)}</span>` : ''}
     ${drink.serve ? `<span class="drink-serve">${escape(drink.serve)}</span>` : ''}
+    ${drink.credit ? `<span class="drink-credit">${escape(drink.credit)}</span>` : ''}
   </span>`;
   return soldOut || !canOrder
     ? `<article class="drink-card">${details}${soldOut ? '<span class="pill sold-out">Sold out</span>' : ''}</article>`

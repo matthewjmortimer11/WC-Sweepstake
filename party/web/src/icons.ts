@@ -1,6 +1,8 @@
 // Small line icons drawn on a 24px grid. They inherit the text colour.
 const paths = {
   glass: '<path d="M5 4h14l-7 8.5z"/><path d="M12 12.5V20M8.5 20h7"/>',
+  bottle: '<path d="M10 3h4M10.5 3v4.2c0 .8-.4 1.4-1 2-1.2 1-2 2.2-2 3.8V19a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2v-6c0-1.6-.8-2.8-2-3.8-.6-.6-1-1.2-1-2V3"/><path d="M7.5 14h9"/>',
+  heart: '<path d="M12 19.5s-7-4.3-7-9.2A3.8 3.8 0 0 1 12 8.2a3.8 3.8 0 0 1 7 2.1c0 4.9-7 9.2-7 9.2z"/>',
   menu: '<path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5M9 8.5h6M9 11.5h4"/>',
   music: '<path d="M9 17.5V5.5l10-2v12"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
   receipt: '<path d="M6 3.5h12v17l-2.4-1.6-2.4 1.6-2.4-1.6-2.4 1.6L6 20.5z"/><path d="M9 8h6M9 11.5h6M9 15h3"/>',

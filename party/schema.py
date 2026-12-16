@@ -61,7 +61,7 @@ class Drink(Payload):
 
 class MenuUpdate(Payload):
     revision: int = Field(ge=1)
-    drinks: list[Drink] = Field(max_length=90)
+    drinks: list[Drink] = Field(max_length=150)
 
     @model_validator(mode="after")
     def unique_drinks(self):
@@ -72,7 +72,7 @@ class MenuUpdate(Payload):
 
 class StarterApply(Payload):
     revision: int = Field(ge=1)
-    drinks: list[Key] = Field(default_factory=list, max_length=90)
+    drinks: list[Key] = Field(default_factory=list, max_length=150)
     options: bool = True
     remove: list[Key] = Field(default_factory=list, max_length=20)
 

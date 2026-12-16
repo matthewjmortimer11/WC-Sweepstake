@@ -1,11 +1,11 @@
 import type { CoupSummary } from './coup-types';
-export type Ingredient = { id: string; label: string; available: boolean };
+export type Ingredient = { id: string; label: string; available: boolean; type?: string; broughtBy?: string };
 export type Choice = { id: string; label: string; available: boolean; stockIds?: string[] };
 export type Group = { id: string; label: string; required: boolean; choices: Choice[] };
 export const alcoholTypes = ["Prosecco", "Gin", "Rum", "Whisky", "Vodka", "Red wine", "Irish cream", "Other"] as const;
 export type Drink = {
   id: string; name: string; category: string; description: string;
-  serve: string; available: boolean; groups: Group[]; alcohols?: string[]; stockIds?: string[];
+  serve: string; available: boolean; groups: Group[]; alcohols?: string[]; stockIds?: string[]; credit?: string;
 };
 export type State = 'new' | 'accepted' | 'making' | 'ready' | 'served' | 'rejected' | 'cancelled' | 'needs_change';
 export type EventState = 'open' | 'paused' | 'closed';
@@ -13,10 +13,18 @@ export type OrderService = { state: EventState; lastOrdersUntil: string | null; 
 export type Line = { drink: string; quantity: number; choices: Record<string, string> };
 export type LineSnapshot = Line & { name: string; description: string; selected: string[] };
 export type Draft = { menuVersion: number; label: string; note: string; items: Line[] };
+export type ThankTarget = { bottle: string; name: string; brand: string; sent: string | null };
 export type Order = {
   id: string; number: number; label: string; note: string; items: LineSnapshot[];
-  state: State; revision: number; reason: string; created: string; affected?: string[];
+  state: State; revision: number; reason: string; created: string; affected?: string[]; thanks?: ThankTarget[];
 };
+export type BottleKind = 'beer' | 'cider' | 'wine' | 'fizz' | 'spirit' | 'mixer';
+export type Bottle = { id: string; name: string; kind: BottleKind; brand: string; quantity: number; finished: boolean;
+  mine: boolean; left: number | null; created: string };
+export type BringData = { mine: Bottle[]; all: Bottle[]; max: number; open: boolean };
+export type ReceivedThanks = { received: { id: number; from: string; drink: string; message: string; seen: boolean; created: string }[];
+  unseen: number };
+export type Moment = { id: number; kind: 'brought' | 'thanks' | string; title: string; detail: string };
 export type Notice = {
   id: number; number: number; kind: 'ready' | 'new' | 'changed';
   created: string; delivered: boolean; acknowledged: boolean;
@@ -65,6 +73,7 @@ export type GuestData = OrderService & {
   screen: ScreenState; poll: GamePoll | null;
   snowRequests?: { enabled: boolean; cooldown: number };
   coup?: CoupSummary | null;
+  bring?: BringData; thanks?: ReceivedThanks;
 };
 export type StockMenu = {
   menu: Drink[]; recipeMenu: Drink[]; ingredients: Ingredient[];
@@ -79,5 +88,5 @@ export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 
 export type DisplayData = OrderService & {
   guestUrl: string; menu: Drink[]; menuVersion: number;
   screen: ScreenState; poll: GamePoll | null; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
-  coup?: CoupSummary | null;
+  coup?: CoupSummary | null; moments?: Moment[];
 };

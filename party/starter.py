@@ -9,8 +9,8 @@ goes unless they tick it.
 from party.models import PartyEvent
 from party.stock import ingredients_for, recipes_for, starter_stock
 
-MAX_DRINKS = 90
-MAX_INGREDIENTS = 100
+MAX_DRINKS = 150
+MAX_INGREDIENTS = 150
 
 
 def _ingredient_map(event: PartyEvent) -> tuple[dict[str, str], list[dict]]:

@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import './fonts';
 import './display.css';
 import { coupTv } from './coup-tv';
+import { tvMoments } from './tv-moments';
 import spotifyLogo from './spotify-white.png';
 import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
@@ -55,6 +56,7 @@ const coupTable = coupTv(stage, endpoint, () => {
   stage.classList.add('snow-burst');
   window.setTimeout(() => stage.classList.remove('snow-burst'), 15_000);
 });
+const moments = tvMoments(stage);
 let snowSeen: number | null = null;
 let snowNoteTimer = 0;
 let snowFrostTimer = 0;
@@ -73,7 +75,7 @@ let presenting = false;
 let timerOffset = 0;
 let orderService: OrderService | undefined;
 let settings = withQuery(validateSettings(saved?.settings ?? defaults), query);
-type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available'>;
+type DisplayDrink = Pick<Drink, 'name' | 'category' | 'description' | 'serve' | 'available' | 'credit'>;
 let drinks: DisplayDrink[] = previewMode
   ? starterMenu.drinks.map((drink: Omit<DisplayDrink, 'available' | 'description'> & { description?: string }) =>
     ({ ...drink, description: drink.description ?? '', available: true }))
@@ -255,7 +257,7 @@ function renderMenu() {
     return `<section class="group"><div class="group-head"><span>${escape(group)}</span><span class="count">${String(items.length).padStart(2, '0')}</span></div>${
       items.map(drink => `<article class="drink"><div class="drink-row"><h3>${escape(drink.name)}</h3>
       <span class="serve">${escape(drink.available ? drink.serve : 'Sold out')}</span></div>
-      <p>${escape(drink.description)}</p></article>`).join('')
+      <p>${escape(drink.description)}</p>${drink.credit ? `<p class="credit">${escape(drink.credit)}</p>` : ''}</article>`).join('')
     }</section>`;
   }).join('') || '<p>Scan the QR for drinks.</p>';
   resetScroll();
@@ -652,6 +654,7 @@ async function refresh() {
     showSnowBurst(screen.snow);
     gamePoll = data.poll ?? null;
     coupTable.update(data.coup);
+    moments.update(data.moments);
     renderPresentation();
     renderTimer();
     useStorage('localStorage', storageKey, { settings: data.settings, menu: drinks });

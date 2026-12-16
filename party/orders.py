@@ -13,6 +13,7 @@ from party.access import utc
 from party.models import PartyEvent, PartyNotice, PartyOrder, PartyOrderAction, utcnow
 from party.schema import DisplaySettings, OrderAction, OrderDraft, OrderEdit, OrderRequest
 from party.stats import drink_alcohols
+from party.counts import check_counts, settle_counts
 from party.stock import effective_menu, recipes_for, unavailable_stock
 
 ACTIVE = ("new", "accepted", "making", "ready", "needs_change")
@@ -123,6 +124,7 @@ async def create_order(db: AsyncSession, event: PartyEvent, guest: str, draft: O
         raise HTTPException(409, "You already have an active order. Follow its progress below.")
     if await db.scalar(active) >= settings.maxActiveOrders:
         raise HTTPException(409, "The bar is busy. Try again in a few minutes.")
+    await check_counts(db, event, items)
 
     order = PartyOrder(
         id=str(uuid.uuid4()), event_id=event.id, guest=guest, number=event.next_order,
@@ -135,6 +137,7 @@ async def create_order(db: AsyncSession, event: PartyEvent, guest: str, draft: O
     await db.flush()
     log_action(db, order, actor)
     add_notice(db, order, "new")
+    await settle_counts(db, event)
     return order
 
 
@@ -153,7 +156,9 @@ async def edit_order(db: AsyncSession, event: PartyEvent, order_id: str, guest: 
     order = await load_order(db, event, order_id, draft.revision, guest)
     if order.state not in ("new", "needs_change") or event.state == "closed":
         raise HTTPException(409, "This order can no longer be edited. Ask the host for help.")
-    order.items = current_items(event, draft)
+    items = current_items(event, draft)
+    await check_counts(db, event, items, skip_order=order.id)
+    order.items = items
     order.label = draft.label
     order.note = draft.note
     order.revision += 1
@@ -162,6 +167,7 @@ async def edit_order(db: AsyncSession, event: PartyEvent, order_id: str, guest: 
     order.snapshots = [*order.snapshots, snapshot(order, event.menu_version)]
     log_action(db, order, "guest")
     add_notice(db, order, "changed")
+    await settle_counts(db, event)
     return order
 
 
@@ -181,6 +187,8 @@ async def change_order(db: AsyncSession, event: PartyEvent, order_id: str, chang
     log_action(db, order, "host" if guest is None else "guest")
     if order.state == "ready":
         add_notice(db, order, "ready")
+    if order.state in ("cancelled", "rejected"):
+        await settle_counts(db, event)
     return order
 
 

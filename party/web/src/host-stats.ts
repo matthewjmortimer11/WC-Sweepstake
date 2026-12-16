@@ -9,6 +9,7 @@ type Statistics = {
     number: number; state: State; items: { name: string; quantity: number }[];
   }[] }[];
   timeline: { minutes: number; points: { at: string; orders: number; drinks: number }[] };
+  bringers?: { name: string; items: string[]; count: number; thanks: number }[];
 };
 
 const clock = new Intl.DateTimeFormat('en-GB', {
@@ -64,6 +65,10 @@ export class HostStats {
         ${this.rank('Most ordered drinks', data.byDrink)}
         ${this.rank('Most common alcohol', data.byAlcohol)}
       </div>
+      ${data.bringers?.length ? `<section class="panel stack"><h3>Top bringers</h3>
+        <ol class="order-list stack">${data.bringers.map(row => `<li class="stat-rank"><span>${escape(row.name)}
+          <small class="small"> · ${escape(row.items.join(', '))}${row.count > row.items.length ? '…' : ''}</small></span>
+          <strong>♥ ${row.thanks}</strong></li>`).join('')}</ol></section>` : ''}
       <section class="panel stack"><h3>By guest</h3>
         ${data.guests.map((guest, i) => `<details class="stat-guest" data-detail="guest-${i}">
           <summary><span>${escape(guest.label)}</span><span class="small">${guest.drinks} ${guest.drinks === 1 ? 'drink' : 'drinks'} · ${guest.orders.length} ${guest.orders.length === 1 ? 'order' : 'orders'}</span></summary>

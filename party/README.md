@@ -134,3 +134,19 @@ The rules cards are short table references. Presets draw on the
 [Shithead reference](https://www.pagat.com/beating/shithead.html),
 [Switch reference](https://blogs.glowscotland.org.uk/re/public/west/uploads/sites/2327/2019/02/Card-Games.pdf)
 and [Bicycle’s basic rummy rules](https://bicyclecards.com/how-to-play/rummy-rum).
+
+## Drink library and Bring a bottle
+
+- `party/library_data.py` holds the drink library (about 680 drinks, one per line: name, section, ingredient types, method).
+  `party/library_types.py` lists the ingredient types, what each counts as (spiced rum is also rum), and the words that
+  recognise a stock item by name. A host can correct any guess on the Drinks tab under Drink library → Your bottles.
+- `GET /host/{id}/library` returns what the stock can make, what is one ingredient away, and search results.
+  `POST /host/{id}/library/add` puts library drinks on the menu, linked to the stock they use. Several brands of the
+  same thing (Coke and Pepsi Max) become a required choice. The menu now holds up to 150 drinks and 150 stock items.
+- Guests add what they brought at `#bring` (`POST /guest/{public}/bring`). It goes into stock straight away. Beer, cider,
+  wine and fizz also become a drink in "Brought by guests". Beer and cider count down as people order and come back
+  when an order is cancelled or declined (`party/counts.py`). Guests can mark their own things finished; the host can
+  remove any of them.
+- The TV shows a short moment when someone brings something or says thanks (`moments` in the display view).
+- After ordering a drink made with someone else's bottle, a guest can send a thank you from the receipt. The other guest
+  sees it in Bring a bottle and the TV shows it. Stats lists the top bringers.

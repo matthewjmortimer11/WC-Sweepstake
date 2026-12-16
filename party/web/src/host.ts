@@ -4,6 +4,7 @@ import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeed
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { icon, type IconName } from './icons';
 import { MenuEditor } from './menu-editor';
+import { LibraryPanel } from './library-panel';
 import { longestWaiting, waitText } from './party-ui';
 import { HostStats } from './host-stats';
 import { hostMusic } from './music';
@@ -42,6 +43,8 @@ export async function host(app: HTMLElement, id: string) {
   let qrRevision = 0;
   let menuEditor: MenuEditor | undefined;
   const menuPanel = document.createElement('div');
+  const libraryPanel = document.createElement('section');
+  let library: LibraryPanel | undefined;
   let stats: HostStats | undefined;
   let refreshMusic: (() => Promise<void>) | undefined;
   let syncScreen: ReturnType<typeof hostScreen> | undefined;
@@ -98,7 +101,7 @@ export async function host(app: HTMLElement, id: string) {
       manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
       announce();
       if (tab === 'orders') renderQueue();
-      else if (tab === 'menu') menuEditor?.sync(data);
+      else if (tab === 'menu') { menuEditor?.sync(data); library?.sync(data); }
       else if (tab === 'screen') updateDisplayStatus();
       else if (tab === 'event') refreshEvent();
       else if (tab === 'stats') void stats?.refresh();
@@ -208,7 +211,9 @@ export async function host(app: HTMLElement, id: string) {
         <details class="panel" id="history-area" hidden><summary>Order history</summary><div id="history" class="host-grid section"></div></details>`;
       renderQueue();
     } else if (tab === 'menu') {
-      body.replaceChildren(menuPanel);
+      body.replaceChildren(libraryPanel, menuPanel);
+      library ??= new LibraryPanel(libraryPanel, endpoint, refresh);
+      library.sync(data);
       if (menuEditor) menuEditor.sync(data);
       else menuEditor = new MenuEditor(menuPanel, endpoint, data, refresh);
     } else if (tab === 'screen') {

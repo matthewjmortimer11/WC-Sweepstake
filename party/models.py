@@ -189,3 +189,53 @@ class PartyCoup(Base):
     event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
     game: Mapped[dict[str, Any]] = mapped_column(JSON)
     version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class PartyBottle(Base):
+    """Something a guest brought to the party: a pack of beer, a bottle of wine or a spirit."""
+
+    __tablename__ = "party_bottles"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), index=True)
+    guest: Mapped[str] = mapped_column(String(72))
+    name: Mapped[str] = mapped_column(String(30))
+    kind: Mapped[str] = mapped_column(String(12))
+    brand: Mapped[str] = mapped_column(String(40))
+    type: Mapped[str] = mapped_column(String(48), default="")
+    quantity: Mapped[int] = mapped_column(Integer, default=1)
+    ingredient_id: Mapped[str] = mapped_column(String(48))
+    finished: Mapped[bool] = mapped_column(Boolean, default=False)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PartyMoment(Base):
+    """A short line for the TV: someone brought something, it opened up a drink, someone said thanks."""
+
+    __tablename__ = "party_moments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(120))
+    detail: Mapped[str] = mapped_column(String(160), default="")
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class PartyThanks(Base):
+    """A thank you from a guest who ordered a drink to the guest whose bottle made it."""
+
+    __tablename__ = "party_thanks"
+    __table_args__ = (UniqueConstraint("order_id", "sender", "recipient", name="uq_party_thanks_once"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[str] = mapped_column(ForeignKey("party_orders.id", ondelete="CASCADE"))
+    sender: Mapped[str] = mapped_column(String(72))
+    sender_name: Mapped[str] = mapped_column(String(30))
+    recipient: Mapped[str] = mapped_column(String(72), index=True)
+    recipient_name: Mapped[str] = mapped_column(String(30))
+    drink: Mapped[str] = mapped_column(String(80))
+    message: Mapped[str] = mapped_column(String(80))
+    seen: Mapped[bool] = mapped_column(Boolean, default=False)
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
