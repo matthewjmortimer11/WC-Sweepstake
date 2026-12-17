@@ -492,25 +492,33 @@ function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
   const remaining = quiz.questionEndsAt
     ? Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (now + timerOffset)) / 1000))
     : 0;
+  const fill = quiz.phase === 'show' && quiz.questionEndsAt
+    ? Math.max(0, Math.min(100, (remaining / 30) * 100))
+    : 0;
   // Rebuild on question/reveal changes — not every answer count or countdown tick.
   const key = JSON.stringify([
     quiz.id, quiz.phase, quiz.index, quiz.correct, quiz.payoff, quiz.shoutWinner,
-    quiz.counts, quiz.leaderboard, quiz.practice, quiz.round, quiz.auto, qr.hidden,
+    quiz.counts, quiz.leaderboard, quiz.practice, quiz.round, qr.hidden,
   ]);
   if (key !== quizKey) {
     quizKey = key;
-    quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining);
+    quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining, fill);
+    quizPanel.classList.remove('quiz-beat-in');
+    void quizPanel.offsetWidth;
+    quizPanel.classList.add('quiz-beat-in');
     return;
   }
   const clock = quizPanel.querySelector('[data-quiz-remaining]');
-  if (clock) clock.textContent = remaining > 0 ? timerText(remaining) : 'Time’s up';
+  if (clock) clock.textContent = remaining > 0 ? timerText(remaining) : 'Pens down';
+  const bar = quizPanel.querySelector<HTMLElement>('[data-quiz-timer-fill]');
+  if (bar) bar.style.width = `${fill}%`;
   const answered = quizPanel.querySelector('[data-quiz-answered]');
   if (answered) {
     answered.textContent = quiz.phase === 'show'
       ? (quiz.expected && quiz.expected > 0
-        ? `${quiz.answered} of ${quiz.expected} answered`
-        : `${quiz.answered} answered`)
-      : quiz.phase === 'locked' ? `${quiz.answered} answers locked` : answered.textContent;
+        ? `${quiz.answered} of ${quiz.expected} in`
+        : `${quiz.answered} in`)
+      : quiz.phase === 'locked' ? `${quiz.answered} locked` : answered.textContent;
   }
 }
 

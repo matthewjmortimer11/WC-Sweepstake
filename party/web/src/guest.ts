@@ -11,7 +11,7 @@ import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
 import type { Drink, GuestData, Order, SnowBurst } from './types';
 
-type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'coup' | 'bring';
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'quiz' | 'coup' | 'bring';
 
 function guestView(hasMusic: boolean, data: GuestData): GuestView {
   switch (location.hash) {
@@ -20,6 +20,7 @@ function guestView(hasMusic: boolean, data: GuestData): GuestView {
     case '#receipts': return 'receipts';
     case '#profile': return data.signIn || data.profile ? 'profile' : 'home';
     case '#table': return 'table';
+    case '#quiz': return data.quiz ? 'quiz' : 'home';
     case '#coup': return data.coup ? 'coup' : 'home';
     case '#bring': return data.bring ? 'bring' : 'home';
     case '#messages': return data.profile ? 'messages' : 'home';
@@ -56,6 +57,13 @@ export async function guest(app: HTMLElement, publicId: string) {
       </header>
       <div class="guest-welcome-actions">
         <nav class="welcome-menu" aria-label="Party menu">
+          <a class="welcome-action welcome-quiz" id="welcome-quiz" href="#quiz" hidden>
+            <span class="welcome-quiz-copy">
+              <strong>Christmas quiz</strong>
+              <small id="welcome-quiz-status">Answer now</small>
+            </span>
+            <span aria-hidden="true">→</span>
+          </a>
           <a class="welcome-action welcome-coup" id="welcome-coup" href="#coup" hidden>${icon('cards', 'welcome-icon')}<span><strong>Naughty or Nice</strong><small id="coup-status"></small></span><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-order" id="welcome-order" href="#drinks">
             ${icon('glass', 'welcome-icon')}<span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
@@ -63,7 +71,6 @@ export async function guest(app: HTMLElement, publicId: string) {
           <a class="welcome-action welcome-bring" id="welcome-bring" href="#bring" hidden>${icon('bottle', 'welcome-icon')}<span><strong>Bring a bottle</strong><small id="bring-status"></small></span><span aria-hidden="true">→</span></a>
           <a class="welcome-action" id="welcome-browse" href="#menu">${icon('menu', 'welcome-icon')}<strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
-          <a class="welcome-action welcome-vote" id="welcome-quiz" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Christmas quiz</strong><span aria-hidden="true">→</span></a>
           ${data.music ? `<a class="welcome-action" href="#songs">${icon('music', 'welcome-icon')}<strong>Add a song</strong><span aria-hidden="true">→</span></a>` : ''}
           <button type="button" class="welcome-action welcome-snow" id="welcome-snow" hidden>${icon('snow', 'welcome-icon')}<span><strong>Make it snow</strong><small id="snow-status"></small></span></button>
         </nav>
@@ -92,10 +99,13 @@ export async function guest(app: HTMLElement, publicId: string) {
         <div class="tabs guest-tabs" id="drink-tabs" role="group" aria-label="Drink categories"></div>
         <div class="drink-grid" id="guest-menu"></div>
       </section>
+      <section id="quiz" class="section stack" aria-labelledby="quiz-title" hidden>
+        <h2 id="quiz-title" class="visually-hidden" tabindex="-1">Christmas quiz</h2>
+        <section class="panel stack quiz-panel" id="guest-quiz" aria-label="Christmas quiz" hidden></section>
+      </section>
       <section id="table" class="section stack" aria-labelledby="table-title" hidden>
         <h2 id="table-title" tabindex="-1">At the table</h2>
         <section class="panel stack" id="guest-game-poll" aria-label="Game vote" hidden></section>
-        <section class="panel stack" id="guest-quiz" aria-label="Christmas quiz" hidden></section>
         <div id="guest-timer" class="guest-table-timer" hidden><span></span><strong></strong></div>
         <div id="guest-rules"></div>
         <p id="table-empty" class="muted">Check back when a game starts.</p>
@@ -262,17 +272,29 @@ export async function guest(app: HTMLElement, publicId: string) {
     element(tableTimer, 'strong').textContent = !remaining ? 'Time’s up'
       : timerText(remaining) + (timer.endsAt ? '' : ' · paused');
   }
+  function quizStatusLine() {
+    const quiz = data.quiz;
+    if (!quiz) return 'Answer now';
+    if (quiz.phase === 'show') return quiz.practice ? 'Practice · answer now' : `Q${quiz.index + 1} of ${quiz.total} · answer now`;
+    if (quiz.phase === 'locked') return 'Pens down';
+    if (quiz.phase === 'reveal') return 'The answer';
+    return quiz.practice ? 'Practice board' : 'The board';
+  }
+
   function drawTable() {
     const rules = data.screen?.rules;
     const voting = data.poll?.status === 'open';
     const quizLive = Boolean(data.quiz);
-    const hasContent = Boolean(rules || data.screen?.timer || data.poll || data.quiz);
+    const hasContent = Boolean(rules || data.screen?.timer || data.poll);
     element<HTMLElement>(app, '#welcome-vote').hidden = !voting;
-    element<HTMLElement>(app, '#welcome-quiz').hidden = !quizLive;
-    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting || quizLive;
+    const quizLink = element<HTMLElement>(app, '#welcome-quiz');
+    quizLink.hidden = !quizLive;
+    quizLink.classList.toggle('needs-you', quizLive && data.quiz?.phase === 'show' && !data.quiz.choice);
+    element(app, '#welcome-quiz-status').textContent = quizStatusLine();
+    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
-    // Keep phone answers warm even if the guest is still on Home/Drinks.
     showQuiz(data.quiz ?? null, data.serverNow);
+    if (!data.quiz && view === 'quiz') location.hash = '#home';
     if (view !== 'table') return;
     showPoll(data.poll ?? null);
     const key = JSON.stringify(rules);
@@ -290,6 +312,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#guest-home').hidden = view !== 'home';
     element<HTMLElement>(app, '#guest-detail').hidden = view === 'home';
     element<HTMLElement>(app, '#drinks').hidden = !drinks;
+    element<HTMLElement>(app, '#quiz').hidden = view !== 'quiz';
     element<HTMLElement>(app, '#table').hidden = view !== 'table';
     element<HTMLElement>(app, '#coup').hidden = view !== 'coup';
     element<HTMLElement>(app, '#bring').hidden = view !== 'bring';
@@ -309,7 +332,10 @@ export async function guest(app: HTMLElement, publicId: string) {
     if (view === 'profile') void profile?.();
     updateCart();
     if (focus) {
-      const heading = drinks ? '#drinks-title' : view === 'home' ? '#welcome-title' : '#' + view + '-title';
+      const heading = drinks ? '#drinks-title'
+        : view === 'home' ? '#welcome-title'
+          : view === 'quiz' ? '#quiz-title'
+            : '#' + view + '-title';
       element<HTMLElement>(app, heading).focus({ preventScroll: true });
       window.scrollTo(0, 0);
     }

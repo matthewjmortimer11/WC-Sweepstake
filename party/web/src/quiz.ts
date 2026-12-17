@@ -4,11 +4,13 @@ import type { PartyQuiz, QuizBank, Settings } from './types';
 
 export type QuizLayout = Settings['quizLayout'];
 
-const phaseLabel = {
-  show: 'Question open',
+const QUESTION_SECONDS = 30;
+
+const beatLabel = {
+  show: 'Answer now',
   locked: 'Pens down',
-  reveal: 'Answer revealed',
-  ended: 'Final scores',
+  reveal: 'The answer',
+  ended: 'The board',
 } as const;
 
 const optionMark = (id: string) => id.toUpperCase();
@@ -25,26 +27,49 @@ function ordinal(n: number) {
 }
 
 export function quizHeading(quiz: PartyQuiz) {
-  if (quiz.phase === 'ended') return quiz.practice ? 'Practice complete' : 'Quiz complete';
+  if (quiz.phase === 'ended') return quiz.practice ? 'Practice complete' : 'Top of the tree';
   const round = quiz.practice ? 'Practice' : quiz.round != null ? `Round ${quiz.round}` : 'Quiz';
-  return `${round} · Q${quiz.index + 1} of ${quiz.total}`;
+  return `${round} · ${quiz.index + 1} of ${quiz.total}`;
 }
 
-export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: number) {
+function answeredLabel(quiz: PartyQuiz) {
+  if (quiz.expected && quiz.expected > 0) return `${quiz.answered} of ${quiz.expected} in`;
+  return `${quiz.answered} in`;
+}
+
+function remainingSeconds(quiz: PartyQuiz, timerOffset: number) {
+  if (!quiz.questionEndsAt) return 0;
+  return Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (Date.now() + timerOffset)) / 1000));
+}
+
+function timerFill(quiz: PartyQuiz, timerOffset: number) {
+  if (!quiz.questionEndsAt || quiz.phase !== 'show') return 0;
+  const left = remainingSeconds(quiz, timerOffset);
+  return Math.max(0, Math.min(100, (left / QUESTION_SECONDS) * 100));
+}
+
+function pulseBeat(node: HTMLElement) {
+  node.classList.remove('quiz-beat-in');
+  void node.offsetWidth;
+  node.classList.add('quiz-beat-in');
+}
+
+export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: number, fill = 0) {
   if (quiz.phase === 'ended') {
     const board = quiz.leaderboard ?? [];
-    return `<p class="kicker">Christmas quiz</p>
+    return `<p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
       <h2 id="tv-quiz-title">Top of the tree</h2>
       ${board.length
         ? `<ol class="quiz-leaderboard">${board.map(entry =>
           `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
-        : '<p class="tv-poll-count">No phone scores this round — well shouted, everyone.</p>'}`;
+        : '<p class="tv-poll-count">No phone scores. Well shouted.</p>'}`;
   }
   const question = quiz.question;
   if (!question) return '';
   const counts = quiz.counts;
   const correct = quiz.correct;
-  return `<p class="kicker">${quiz.practice ? 'Practice quiz' : 'Christmas quiz'}</p>
+  const showTimer = quiz.phase === 'show';
+  return `<p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
     <h2 id="tv-quiz-title">${escape(quizHeading(quiz))}</h2>
     <p class="quiz-question">${escape(question.text)}</p>
     <ul class="quiz-options">${question.options.map(option => {
@@ -57,30 +82,30 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
         ${count != null ? `<strong>${count}</strong>` : ''}
       </li>`;
     }).join('')}</ul>
-    <p class="tv-poll-count">${quiz.phase === 'show'
-      ? `<span data-quiz-answered>${answeredLabel(quiz)}</span> · <span data-quiz-remaining>${remaining > 0 ? timerText(remaining) : 'Time’s up'}</span>${quiz.auto ? ' · Auto' : ''}${canScan ? ' · Scan to play' : ' · Answer on your phone'}`
-      : quiz.phase === 'locked' ? `<span data-quiz-answered>${quiz.answered} answers locked</span>`
-        : [
-          quiz.shoutWinner ? `Shout winner · ${escape(quiz.shoutWinner)}` : '',
-          quiz.payoff ? escape(quiz.payoff) : (!quiz.shoutWinner ? 'And the answer is…' : ''),
-        ].filter(Boolean).join(' · ')}</p>`;
-}
-
-function answeredLabel(quiz: PartyQuiz) {
-  if (quiz.expected && quiz.expected > 0) return `${quiz.answered} of ${quiz.expected} answered`;
-  return `${quiz.answered} answered`;
+    ${showTimer ? `<div class="quiz-timer" aria-hidden="true"><span data-quiz-timer-fill style="width:${fill}%"></span></div>` : ''}
+    <div class="quiz-tv-foot">
+      ${quiz.phase === 'show'
+        ? `<p class="tv-poll-count"><span data-quiz-answered>${answeredLabel(quiz)}</span>${canScan ? '' : ''} · <span data-quiz-remaining>${remaining > 0 ? timerText(remaining) : 'Pens down'}</span></p>`
+        : quiz.phase === 'locked'
+          ? `<p class="tv-poll-count"><span data-quiz-answered>${quiz.answered} locked</span> · Pens down</p>`
+          : `<div class="quiz-tv-reveal">
+              ${quiz.payoff ? `<p class="quiz-tv-payoff">${escape(quiz.payoff)}</p>` : '<p class="quiz-tv-payoff">And the answer is…</p>'}
+              ${quiz.shoutWinner ? `<p class="quiz-tv-shout">Shout · ${escape(quiz.shoutWinner)}</p>` : ''}
+            </div>`}
+    </div>`;
 }
 
 function primaryAction(quiz: PartyQuiz): { action: string; label: string } {
-  if (quiz.phase === 'show') return { action: 'lock', label: 'Lock answers' };
-  if (quiz.phase === 'locked') return { action: 'reveal', label: 'Reveal answer' };
+  if (quiz.auto && quiz.phase === 'show') return { action: 'reveal', label: 'Reveal now' };
+  if (quiz.phase === 'show') return { action: 'lock', label: 'Lock' };
+  if (quiz.phase === 'locked') return { action: 'reveal', label: 'Reveal' };
   if (quiz.phase === 'reveal') {
     return {
       action: 'next',
-      label: quiz.index + 1 >= quiz.total ? 'Show scores' : 'Next question',
+      label: quiz.index + 1 >= quiz.total ? 'Scores' : quiz.auto ? 'Next now' : 'Next',
     };
   }
-  return { action: 'dismiss', label: 'Clear from TV' };
+  return { action: 'dismiss', label: 'Clear' };
 }
 
 function hostOptionsMarkup(quiz: PartyQuiz) {
@@ -106,37 +131,44 @@ export function guestQuiz(
   askName: () => Promise<string>,
 ) {
   root.innerHTML = `
-    <div class="split"><h3 data-quiz-heading></h3><span class="pill" data-quiz-state></span></div>
-    <p class="small quiz-guest-timer" data-quiz-timer hidden></p>
+    <div class="quiz-guest-top">
+      <p class="quiz-guest-kicker" data-quiz-kicker></p>
+      <span class="pill" data-quiz-state></span>
+    </div>
+    <h2 class="quiz-guest-heading" data-quiz-heading></h2>
+    <div class="quiz-timer quiz-guest-timer-bar" data-quiz-timer-wrap hidden>
+      <span data-quiz-timer-fill></span>
+      <strong data-quiz-timer></strong>
+    </div>
     <p class="quiz-guest-question" data-quiz-question></p>
+    <p class="quiz-guest-result" data-quiz-result hidden></p>
     <div data-quiz-choices class="guest-quiz-options"></div>
-    <p class="small" data-quiz-selection></p>
-    <p class="small quiz-guest-payoff" data-quiz-payoff hidden></p>
+    <p class="quiz-guest-note" data-quiz-selection></p>
+    <p class="quiz-guest-payoff" data-quiz-payoff hidden></p>
     <p class="feedback" data-quiz-status role="status"></p>`;
   const choices = element<HTMLElement>(root, '[data-quiz-choices]');
   const status = element<HTMLElement>(root, '[data-quiz-status]');
-  const timerLine = element<HTMLElement>(root, '[data-quiz-timer]');
+  const timerWrap = element<HTMLElement>(root, '[data-quiz-timer-wrap]');
+  const timerFillEl = element<HTMLElement>(root, '[data-quiz-timer-fill]');
+  const timerTextEl = element<HTMLElement>(root, '[data-quiz-timer]');
+  const resultLine = element<HTMLElement>(root, '[data-quiz-result]');
   const payoffLine = element<HTMLElement>(root, '[data-quiz-payoff]');
   let current: PartyQuiz | null = null;
   let renderKey = '';
+  let beatKey = '';
   let busy = false;
   let timerOffset = 0;
   let clockTimer = 0;
 
-  function remainingSeconds(quiz: PartyQuiz) {
-    if (!quiz.questionEndsAt) return 0;
-    return Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (Date.now() + timerOffset)) / 1000));
-  }
-
   function paintTimer(quiz: PartyQuiz) {
     if (quiz.phase !== 'show' || !quiz.questionEndsAt) {
-      timerLine.hidden = true;
-      timerLine.textContent = '';
+      timerWrap.hidden = true;
       return;
     }
-    const left = remainingSeconds(quiz);
-    timerLine.hidden = false;
-    timerLine.textContent = left > 0 ? `${timerText(left)} left` : 'Pens down — waiting for host';
+    const left = remainingSeconds(quiz, timerOffset);
+    timerWrap.hidden = false;
+    timerFillEl.style.width = `${timerFill(quiz, timerOffset)}%`;
+    timerTextEl.textContent = left > 0 ? timerText(left) : 'Pens down';
   }
 
   function tickClock() {
@@ -148,46 +180,62 @@ export function guestQuiz(
         return;
       }
       paintTimer(current);
-      if (remainingSeconds(current) <= 0) {
+      if (remainingSeconds(current, timerOffset) <= 0) {
         for (const button of choices.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
           button.disabled = true;
         }
         const selection = element(root, '[data-quiz-selection]');
-        if (!current.choice) selection.textContent = 'Pens down — waiting for host';
+        if (!current.choice) selection.textContent = 'Pens down';
+        element(root, '[data-quiz-state]').textContent = beatLabel.locked;
       }
-    }, 1000);
+    }, 250);
   }
 
   function show(quiz: PartyQuiz | null, serverNow?: string) {
     if (serverNow) timerOffset = Date.parse(serverNow) - Date.now();
     if (quiz?.id !== current?.id || quiz?.index !== current?.index) setFeedback(status, '');
+    const nextBeat = quiz ? `${quiz.id}:${quiz.phase}:${quiz.index}` : '';
     current = quiz;
     root.hidden = !quiz;
     if (!quiz) {
       window.clearInterval(clockTimer);
       return;
     }
-    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you]);
+    if (nextBeat !== beatKey) {
+      beatKey = nextBeat;
+      pulseBeat(root);
+    }
+    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice]);
+    element(root, '[data-quiz-kicker]').textContent = quiz.practice ? 'Practice' : 'Christmas quiz';
     element(root, '[data-quiz-heading]').textContent = quizHeading(quiz);
-    element(root, '[data-quiz-state]').textContent = phaseLabel[quiz.phase];
+    element(root, '[data-quiz-state]').textContent = quiz.phase === 'show' && quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0
+      ? beatLabel.locked
+      : beatLabel[quiz.phase];
     root.classList.toggle('quiz-panel', true);
+    root.dataset.quizPhase = quiz.phase;
     paintTimer(quiz);
     tickClock();
     if (renderKey !== key) {
       renderKey = key;
       if (quiz.phase === 'ended') {
         element(root, '[data-quiz-question]').textContent = '';
+        resultLine.hidden = true;
         payoffLine.hidden = true;
+        timerWrap.hidden = true;
         const board = quiz.leaderboard ?? [];
         const you = quiz.you;
-        choices.className = '';
+        choices.className = 'quiz-guest-board';
         choices.innerHTML = [
-          you ? `<p class="quiz-guest-you">You · ${you.points} pt${you.points === 1 ? '' : 's'} · ${ordinal(you.rank)}</p>` : '',
+          you
+            ? `<p class="quiz-guest-you">You · ${you.points} point${you.points === 1 ? '' : 's'} · ${ordinal(you.rank)}</p>`
+            : '<p class="quiz-guest-you muted">No score from this phone</p>',
+          quiz.practice ? '<p class="quiz-guest-note">Practice. This doesn’t count.</p>' : '',
           board.length
             ? `<ol class="quiz-leaderboard">${board.map(entry =>
               `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
             : '<p class="muted">No phone scores this round.</p>',
         ].join('');
+        element(root, '[data-quiz-selection]').textContent = '';
       } else if (quiz.question) {
         element(root, '[data-quiz-question]').textContent = quiz.question.text;
         choices.className = 'guest-quiz-options';
@@ -207,24 +255,42 @@ export function guestQuiz(
             ${quiz.counts?.[option.id] != null ? `<strong>${quiz.counts[option.id]}</strong>` : '<span></span>'}
           </div>`;
         }).join('');
-        if (quiz.phase === 'reveal' && quiz.payoff) {
-          payoffLine.hidden = false;
-          payoffLine.textContent = quiz.payoff;
+        if (quiz.phase === 'reveal') {
+          const own = quiz.question.options.find(option => option.id === quiz.choice);
+          resultLine.hidden = false;
+          resultLine.textContent = quiz.result === 'correct' ? 'You got it.'
+            : quiz.result === 'wrong' ? 'Not this one.'
+              : own ? `You picked ${optionMark(own.id)}.`
+                : 'No answer from this phone.';
+          resultLine.className = `quiz-guest-result${quiz.result === 'correct' ? ' is-correct' : quiz.result === 'wrong' ? ' is-wrong' : ''}`;
+          if (quiz.payoff) {
+            payoffLine.hidden = false;
+            payoffLine.textContent = quiz.payoff;
+          } else {
+            payoffLine.hidden = true;
+            payoffLine.textContent = '';
+          }
         } else {
+          resultLine.hidden = true;
           payoffLine.hidden = true;
-          payoffLine.textContent = '';
         }
       }
     }
     const own = quiz.question?.options.find(option => option.id === quiz.choice);
-    const timedOut = quiz.phase === 'show' && quiz.questionEndsAt && remainingSeconds(quiz) <= 0;
-    element(root, '[data-quiz-selection]').textContent = quiz.phase === 'ended' ? ''
-      : quiz.result === 'correct' ? 'You got it.'
-        : quiz.result === 'wrong' ? (own ? `You picked ${optionMark(own.id)}. Nice try.` : 'Nice try.')
-          : own ? `Your answer · ${optionMark(own.id)}`
-            : quiz.phase === 'show'
-              ? (timedOut ? 'Pens down — waiting for host' : 'Tap a colour. You can change until answers close.')
-              : 'No answer from this phone.';
+    const timedOut = quiz.phase === 'show' && quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0;
+    if (quiz.phase === 'show') {
+      element(root, '[data-quiz-selection]').textContent = own
+        ? `Yours · ${optionMark(own.id)}. Tap another to change.`
+        : timedOut ? 'Pens down' : 'Tap a colour.';
+    } else if (quiz.phase === 'locked') {
+      element(root, '[data-quiz-selection]').textContent = own
+        ? `Yours · ${optionMark(own.id)}`
+        : 'No answer from this phone.';
+    } else if (quiz.phase !== 'ended' && quiz.phase !== 'reveal') {
+      element(root, '[data-quiz-selection]').textContent = '';
+    } else if (quiz.phase === 'reveal') {
+      element(root, '[data-quiz-selection]').textContent = '';
+    }
     for (const button of choices.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
       button.disabled = busy || quiz.phase !== 'show' || Boolean(timedOut);
       button.setAttribute('aria-pressed', String(button.dataset.choice === quiz.choice));
@@ -237,21 +303,21 @@ export function guestQuiz(
     const quiz = current;
     const choice = button?.dataset.choice;
     if (!quiz || quiz.phase !== 'show' || !choice || busy || choice === quiz.choice) return;
-    if (quiz.questionEndsAt && remainingSeconds(quiz) <= 0) return;
+    if (quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0) return;
     busy = true;
     show(quiz);
-    setFeedback(status, 'Saving answer…');
+    setFeedback(status, 'Saving…');
     try {
       let name = guestName().trim();
       if (!name) name = (await askName()).trim();
       if (!name) {
-        setFeedback(status, 'Add a name so you can appear on the scoreboard.', true);
+        setFeedback(status, 'Add a name so you can appear on the board.', true);
         return;
       }
       const result = await api<PartyQuiz>(endpoint + '/quiz/' + quiz.id + '/answer', 'PUT', { choice, name });
-      if (current?.id === quiz.id && current.index === quiz.index && current.phase === 'show') {
+      if (current?.id === quiz.id && current.index === quiz.index) {
         show(result);
-        setFeedback(status, 'Answer saved.');
+        setFeedback(status, '');
       }
     } catch (error) { setFeedback(status, message(error), true); }
     finally {
@@ -275,18 +341,17 @@ export function hostQuiz(
 ) {
   root.classList.add('quiz-host');
   root.innerHTML = `
-    <div class="split"><h3>Christmas quiz</h3><span class="pill" data-host-quiz-state>Hidden</span></div>
-    <p class="small" data-quiz-idle-copy>Each start pulls the next unused round of 10. Practice is three throwaway questions that never mark the bank.</p>
+    <div class="split"><h3>Christmas quiz</h3><span class="pill" data-host-quiz-state>Ready</span></div>
     <p class="small" data-quiz-bank-copy></p>
-    <div class="flow quiz-layout-picks" role="group" aria-label="Quiz layout on TV" data-quiz-layout-picks>
-      <button class="btn" type="button" data-quiz-layout="centre" aria-pressed="false">Centre · big</button>
-      <button class="btn" type="button" data-quiz-layout="feature" aria-pressed="false">Side</button>
-    </div>
     <div class="flow" data-quiz-start>
       <button class="btn primary" type="button" data-quiz-action="start">Start round</button>
-      <button class="btn" type="button" data-quiz-action="start-auto">Start auto round</button>
-      <button class="btn quiet" type="button" data-quiz-action="start-practice">Practice · 3 Qs</button>
-      <button class="btn quiet" type="button" data-quiz-action="reset-used">Reset used rounds</button>
+      <button class="btn" type="button" data-quiz-action="start-auto">Auto</button>
+      <button class="btn quiet" type="button" data-quiz-action="start-practice">Practice</button>
+    </div>
+    <div class="flow quiz-layout-picks" role="group" aria-label="Quiz layout on TV" data-quiz-layout-picks>
+      <button class="btn quiet" type="button" data-quiz-layout="centre" aria-pressed="false">Centre</button>
+      <button class="btn quiet" type="button" data-quiz-layout="feature" aria-pressed="false">Side</button>
+      <button class="btn quiet" type="button" data-quiz-action="reset-used">Reset used</button>
     </div>
     <div class="stack" data-quiz-management hidden></div>
     <p class="feedback" data-host-quiz-feedback role="status"></p>`;
@@ -299,10 +364,9 @@ export function hostQuiz(
         <strong data-dock-heading>Christmas quiz</strong>
         <span data-dock-meta></span>
       </div>
-      <button class="btn primary" type="button" data-quiz-action="lock" disabled>Lock answers</button>`;
+      <button class="btn primary" type="button" data-quiz-action="lock" disabled>Lock</button>`;
   }
   const start = element<HTMLElement>(root, '[data-quiz-start]');
-  const idleCopy = element<HTMLElement>(root, '[data-quiz-idle-copy]');
   const bankCopy = element<HTMLElement>(root, '[data-quiz-bank-copy]');
   const management = element<HTMLElement>(root, '[data-quiz-management]');
   const feedback = element<HTMLElement>(root, '[data-host-quiz-feedback]');
@@ -328,22 +392,16 @@ export function hostQuiz(
       : `All ${bank.roundsTotal} rounds played · next start reshuffles from round 1`;
   }
 
-  function remainingSeconds(quiz: PartyQuiz) {
-    if (!quiz.questionEndsAt) return 0;
-    return Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (Date.now() + timerOffset)) / 1000));
-  }
-
   function statusLine(quiz: PartyQuiz) {
-    if (quiz.phase === 'ended') return quiz.practice ? 'Practice scores' : 'Final scores';
+    if (quiz.phase === 'ended') return quiz.practice ? 'Practice board' : 'The board';
     const bits = [quizHeading(quiz), answeredLabel(quiz)];
-    if (quiz.practice) bits.push('practice');
-    if (quiz.auto) bits.push('auto');
+    if (quiz.auto) bits.unshift('Auto');
     if (quiz.phase === 'show') {
-      const left = remainingSeconds(quiz);
-      bits.push(left > 0 ? timerText(left) : 'Time’s up');
-    } else if (quiz.phase === 'locked') bits.push('pens down');
-    else if (quiz.phase === 'reveal' && quiz.auto) bits.push('next shortly');
-    else if (quiz.shoutWinner) bits.push(`shout · ${quiz.shoutWinner}`);
+      const left = remainingSeconds(quiz, timerOffset);
+      bits.push(left > 0 ? timerText(left) : 'Pens down');
+    } else if (quiz.phase === 'locked') bits.push('Pens down');
+    else if (quiz.phase === 'reveal' && quiz.auto) bits.push('Next shortly');
+    else if (quiz.shoutWinner) bits.push(`Shout · ${quiz.shoutWinner}`);
     return bits.join(' · ');
   }
 
@@ -352,10 +410,10 @@ export function hostQuiz(
     dock.hidden = !quiz || closed;
     if (!quiz || closed) return;
     const primary = primaryAction(quiz);
-    dockHeading.textContent = quiz.phase === 'ended' ? 'Quiz complete' : quizHeading(quiz);
+    dockHeading.textContent = quiz.phase === 'ended' ? 'The board' : quizHeading(quiz);
     dockMeta.textContent = quiz.phase === 'ended'
       ? ((quiz.leaderboard?.[0] && `${quiz.leaderboard[0].name} leads`) || 'No phone scores')
-      : `${answeredLabel(quiz)}${quiz.auto ? ' · Auto' : ''}${quiz.phase === 'show' ? ` · ${remainingSeconds(quiz) > 0 ? timerText(remainingSeconds(quiz)) : 'Time’s up'}` : quiz.phase === 'reveal' && quiz.auto ? ' · Next shortly' : ''}`;
+      : statusLine(quiz);
     dockAction.dataset.quizAction = primary.action;
     dockAction.textContent = primary.label;
     dockAction.disabled = busy || closed;
@@ -381,11 +439,12 @@ export function hostQuiz(
 
   function paintLayoutPicks() {
     const layout = layoutControls?.get() ?? 'centre';
-    layoutPicks.hidden = !layoutControls || closed;
     for (const button of layoutPicks.querySelectorAll<HTMLButtonElement>('[data-quiz-layout]')) {
       button.setAttribute('aria-pressed', String(button.dataset.quizLayout === layout));
       button.disabled = busy || closed || !layoutControls;
     }
+    const reset = layoutPicks.querySelector<HTMLButtonElement>('[data-quiz-action="reset-used"]');
+    if (reset) reset.disabled = busy || closed || Boolean(current);
   }
 
   function show(quiz: PartyQuiz | null, ended: boolean, serverNow?: string, nextBank?: QuizBank | null) {
@@ -396,15 +455,14 @@ export function hostQuiz(
     else if (nextBank) paintBank(nextBank);
     else paintBank(bank);
     start.hidden = !!quiz || ended;
-    idleCopy.hidden = !!quiz || ended;
-    bankCopy.hidden = !!quiz || ended;
+    bankCopy.hidden = ended;
     management.hidden = !quiz || ended;
     start.inert = busy;
     management.inert = busy;
     root.classList.toggle('quiz-host-live', Boolean(quiz) && !ended);
     root.classList.toggle('quiz-host', true);
     element(root, '[data-host-quiz-state]').textContent = ended ? 'Party ended'
-      : quiz ? (quiz.practice ? `Practice · ${phaseLabel[quiz.phase]}` : phaseLabel[quiz.phase]) : 'Hidden';
+      : quiz ? beatLabel[quiz.phase] : 'Ready';
     paintLayoutPicks();
     paintDock(quiz);
     tickClock();
@@ -413,19 +471,20 @@ export function hostQuiz(
     if (renderKey !== key) {
       const shoutValue = management.querySelector<HTMLInputElement>('[name=shout]')?.value ?? quiz.shoutWinner ?? '';
       renderKey = key;
+      pulseBeat(management);
       const primary = primaryAction(quiz);
       const question = quiz.question;
       management.innerHTML = quiz.phase === 'ended'
-        ? `<h4>${quiz.practice ? 'Practice scores' : 'Final scores'}</h4>
+        ? `<h4>${quiz.practice ? 'Practice board' : 'The board'}</h4>
            ${(quiz.leaderboard ?? []).length
              ? `<ol class="quiz-leaderboard">${(quiz.leaderboard ?? []).map(entry =>
                `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
              : '<p class="small">No phone scores.</p>'}
-           ${quiz.practice ? '<p class="small">Practice does not mark questions as used.</p>' : ''}
-           <button class="btn primary quiz-host-primary" data-quiz-action="dismiss">Clear from TV</button>`
+           ${quiz.practice ? '<p class="small">Practice. This doesn’t count.</p>' : ''}
+           <button class="btn primary quiz-host-primary" data-quiz-action="dismiss">Clear</button>`
         : `<p class="quiz-host-live-line" data-quiz-live>${escape(statusLine(quiz))}</p>
            ${question ? `<p class="quiz-host-question">${escape(question.text)}</p>${hostOptionsMarkup(quiz)}` : ''}
-           ${quiz.phase === 'reveal' && quiz.payoff ? `<p class="small">${escape(quiz.payoff)}</p>` : ''}
+           ${quiz.phase === 'reveal' && quiz.payoff ? `<p class="quiz-host-payoff">${escape(quiz.payoff)}</p>` : ''}
            ${quiz.phase === 'reveal' && !quiz.auto ? `
              <label class="quiz-host-shout">Shout winner
                <input name="shout" maxlength="30" placeholder="Optional name" value="${escape(shoutValue)}">
@@ -435,10 +494,10 @@ export function hostQuiz(
              ${quiz.auto
                ? '<button class="btn quiet" data-quiz-action="stop-auto">Stop auto</button>'
                : '<button class="btn quiet" data-quiz-action="start-auto-live">Turn on auto</button>'}
-             ${quiz.phase === 'show' ? '<button class="btn quiet" data-quiz-action="reveal">Reveal now</button>' : ''}
+             ${quiz.phase === 'show' && !quiz.auto ? '<button class="btn quiet" data-quiz-action="reveal">Reveal now</button>' : ''}
              ${quiz.phase === 'show' || quiz.phase === 'locked'
-               ? '<button class="btn quiet" data-quiz-action="next">Skip · no points</button>' : ''}
-             <button class="btn quiet" data-quiz-action="end">End quiz</button>
+               ? '<button class="btn quiet" data-quiz-action="next">Skip</button>' : ''}
+             <button class="btn quiet" data-quiz-action="end">End round</button>
            </div>`;
     } else {
       const live = management.querySelector('[data-quiz-live]');
@@ -490,20 +549,20 @@ export function hostQuiz(
       }
     }
     void run('/' + current.id + '/next', 'POST', undefined,
-      current.index + 1 >= current.total ? 'Final scores.' : 'Next question.');
+      current.index + 1 >= current.total ? 'The board.' : 'Next.');
   }
 
   function handleAction(action: string | undefined) {
     if (!action) return;
     switch (action) {
       case 'start':
-        void run('', 'POST', undefined, 'Round started on TV.');
+        void run('', 'POST', undefined, 'Round on the TV.');
         break;
       case 'start-auto':
-        void run('?auto=true', 'POST', undefined, 'Auto round started — it’ll move on when everyone’s answered.');
+        void run('?auto=true', 'POST', undefined, 'Auto round on.');
         break;
       case 'start-practice':
-        void run('?practice=true', 'POST', undefined, 'Practice quiz on TV — won’t mark the bank.');
+        void run('?practice=true', 'POST', undefined, 'Practice on — won’t mark the bank.');
         break;
       case 'reset-used':
         void (async () => {
@@ -514,7 +573,7 @@ export function hostQuiz(
           try {
             const result = await api<{ bank: QuizBank }>(endpoint + '/quiz/reset-used', 'POST');
             paintBank(result.bank);
-            setFeedback(feedback, 'Question bank reset — all rounds available again.');
+            setFeedback(feedback, 'Bank reset.');
           } catch (error) { setFeedback(feedback, message(error), true); }
           finally {
             busy = false;
@@ -524,13 +583,13 @@ export function hostQuiz(
         })();
         break;
       case 'start-auto-live':
-        if (current) void run('/' + current.id + '/auto', 'POST', { auto: true }, 'Auto mode on.');
+        if (current) void run('/' + current.id + '/auto', 'POST', { auto: true }, 'Auto on.');
         break;
       case 'stop-auto':
-        if (current) void run('/' + current.id + '/auto', 'POST', { auto: false }, 'Auto mode off — you drive from here.');
+        if (current) void run('/' + current.id + '/auto', 'POST', { auto: false }, 'Auto off.');
         break;
       case 'lock':
-        if (current) void run('/' + current.id + '/lock', 'POST', undefined, 'Answers locked.');
+        if (current) void run('/' + current.id + '/lock', 'POST', undefined, 'Pens down.');
         break;
       case 'reveal': {
         if (!current) break;
@@ -538,7 +597,7 @@ export function hostQuiz(
         void run(
           '/' + current.id + '/reveal', 'POST',
           shout ? { shoutWinner: shout } : {},
-          'Answer revealed.',
+          'The answer.',
         );
         break;
       }
@@ -549,10 +608,10 @@ export function hostQuiz(
       case 'end':
         if (!current) break;
         if (!confirm('End this round now? Scores stay. Only questions already revealed are marked used.')) break;
-        void run('/' + current.id + '/end', 'POST', undefined, 'Quiz ended.');
+        void run('/' + current.id + '/end', 'POST', undefined, 'Round stopped.');
         break;
       case 'dismiss':
-        if (current) void run('/' + current.id + '/dismiss', 'POST', undefined, 'Quiz cleared.', true);
+        if (current) void run('/' + current.id + '/dismiss', 'POST', undefined, 'Cleared.', true);
         break;
     }
   }
@@ -565,7 +624,7 @@ export function hostQuiz(
       busy = true;
       paintLayoutPicks();
       void layoutControls.set(next)
-        .then(() => setFeedback(feedback, next === 'centre' ? 'Quiz centred on the TV.' : 'Quiz on the side of the TV.'))
+        .then(() => setFeedback(feedback, next === 'centre' ? 'Quiz centred.' : 'Quiz on the side.'))
         .catch(error => setFeedback(feedback, message(error), true))
         .finally(() => { busy = false; paintLayoutPicks(); });
       return;
