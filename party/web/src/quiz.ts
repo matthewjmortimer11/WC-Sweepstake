@@ -54,6 +54,14 @@ function pulseBeat(node: HTMLElement) {
   node.classList.add('quiz-beat-in');
 }
 
+function buzz(pattern: number | number[] = 12) {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* ignore unsupported haptics */
+  }
+}
+
 function leaderboardMarkup(board: { name: string; points: number }[]) {
   return `<ol class="quiz-leaderboard">${board.map((entry, index) =>
     `<li class="${index === 0 ? 'is-champion' : ''}"><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`
@@ -102,7 +110,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
       return `<li class="${tone}${selected ? ' quiz-correct' : ''}${miss ? ' quiz-miss' : ''}" style="${miss ? `--quiz-stagger:${index * 45}ms` : selected && reveal ? '--quiz-stagger:120ms' : ''}">
         <span class="quiz-mark">${optionMark(option.id)}</span>
         <span class="quiz-option-text">${escape(option.text)}</span>
-        ${count != null ? `<strong>${count}</strong>` : ''}
+        ${count != null ? `<strong class="quiz-count-in" style="--quiz-stagger:${220 + index * 70}ms">${count}</strong>` : ''}
       </li>`;
     }).join('')}</ul>
     ${showTimer ? `<div class="quiz-timer" aria-hidden="true"><span data-quiz-timer-fill style="width:${fill}%"></span></div>` : ''}
@@ -156,6 +164,7 @@ export function guestQuiz(
 ) {
   root.innerHTML = `
     <p class="quiz-ribbon" data-quiz-ribbon hidden>Practice</p>
+    <div class="quiz-get-ready" data-quiz-ready hidden><strong data-quiz-ready-copy>Answer now</strong></div>
     <div class="quiz-guest-top">
       <p class="quiz-guest-kicker" data-quiz-kicker></p>
       <span class="pill" data-quiz-state></span>
@@ -171,10 +180,14 @@ export function guestQuiz(
     <div data-quiz-choices class="guest-quiz-options"></div>
     <p class="quiz-guest-note" data-quiz-selection></p>
     <p class="quiz-guest-payoff" data-quiz-payoff hidden></p>
-    <p class="feedback" data-quiz-status role="status"></p>`;
+    <p class="feedback" data-quiz-status role="status"></p>
+    <p class="visually-hidden" data-quiz-announce aria-live="polite"></p>`;
   const choices = element<HTMLElement>(root, '[data-quiz-choices]');
   const status = element<HTMLElement>(root, '[data-quiz-status]');
   const ribbon = element<HTMLElement>(root, '[data-quiz-ribbon]');
+  const ready = element<HTMLElement>(root, '[data-quiz-ready]');
+  const readyCopy = element<HTMLElement>(root, '[data-quiz-ready-copy]');
+  const announce = element<HTMLElement>(root, '[data-quiz-announce]');
   const progress = element<HTMLElement>(root, '[data-quiz-progress]');
   const timerWrap = element<HTMLElement>(root, '[data-quiz-timer-wrap]');
   const timerFillEl = element<HTMLElement>(root, '[data-quiz-timer-fill]');
@@ -187,6 +200,24 @@ export function guestQuiz(
   let busy = false;
   let timerOffset = 0;
   let clockTimer = 0;
+  let readyTimer = 0;
+  let lastResultKey = '';
+
+  function flashReady(quiz: PartyQuiz) {
+    window.clearTimeout(readyTimer);
+    readyCopy.textContent = quiz.index === 0 ? 'Here we go' : 'Next up';
+    ready.hidden = false;
+    ready.classList.remove('is-out');
+    void ready.offsetWidth;
+    ready.classList.add('is-in');
+    readyTimer = window.setTimeout(() => {
+      ready.classList.add('is-out');
+      readyTimer = window.setTimeout(() => {
+        ready.hidden = true;
+        ready.classList.remove('is-in', 'is-out');
+      }, 280);
+    }, 900);
+  }
 
   function paintTimer(quiz: PartyQuiz) {
     if (quiz.phase !== 'show' || !quiz.questionEndsAt) {
@@ -227,12 +258,28 @@ export function guestQuiz(
     root.hidden = !quiz;
     if (!quiz) {
       window.clearInterval(clockTimer);
+      window.clearTimeout(readyTimer);
+      ready.hidden = true;
       return;
     }
-    if (nextBeat !== beatKey) {
+    const openingBeat = nextBeat !== beatKey;
+    if (openingBeat) {
+      const opening = quiz.phase === 'show';
       beatKey = nextBeat;
       pulseBeat(root);
+      announce.textContent = `${beatLabel[quiz.phase]}. ${quizHeading(quiz)}`;
+      if (opening) flashReady(quiz);
+      if (quiz.phase === 'locked') buzz(25);
     }
+    const resultKey = `${quiz.id}:${quiz.index}:${quiz.result ?? ''}`;
+    if (quiz.phase === 'reveal' && quiz.result && resultKey !== lastResultKey) {
+      lastResultKey = resultKey;
+      buzz(quiz.result === 'correct' ? [18, 40, 22] : 35);
+      announce.textContent = quiz.result === 'correct' ? 'You got it.'
+        : quiz.result === 'wrong' ? 'Not this one.'
+          : 'The answer.';
+    }
+    if (quiz.phase !== 'reveal') lastResultKey = '';
     const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice, quiz.stoppedEarly]);
     ribbon.hidden = !quiz.practice;
     element(root, '[data-quiz-kicker]').textContent = quiz.practice ? 'Practice' : 'Christmas quiz';
@@ -291,12 +338,18 @@ export function guestQuiz(
               <span class="quiz-option-text">${escape(option.text)}</span>
               <span class="vote-mark" aria-hidden="true">✓</span></button>`;
           }
+          const count = quiz.counts?.[option.id];
           return `<div class="quiz-choice ${tone}${won ? ' quiz-correct' : ''}${miss ? ' quiz-miss' : ''}"${stagger}>
             <span class="quiz-mark">${optionMark(option.id)}</span>
             <span class="quiz-option-text">${escape(option.text)}</span>
-            ${quiz.counts?.[option.id] != null ? `<strong>${quiz.counts[option.id]}</strong>` : '<span></span>'}
+            ${count != null ? `<strong class="quiz-count-in" style="--quiz-stagger:${220 + index * 70}ms">${count}</strong>` : '<span></span>'}
           </div>`;
         }).join('');
+        if (quiz.phase === 'show' && openingBeat) {
+          window.requestAnimationFrame(() => {
+            choices.querySelector<HTMLButtonElement>('[data-choice]')?.focus({ preventScroll: true });
+          });
+        }
         if (quiz.phase === 'reveal') {
           const own = quiz.question.options.find(option => option.id === quiz.choice);
           resultLine.hidden = false;
@@ -354,6 +407,7 @@ export function guestQuiz(
     if (quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0) return;
     busy = true;
     // Optimistic pick — the room should feel the tap before the network answers.
+    buzz(14);
     current = { ...quiz, choice };
     for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
       const picked = tile.dataset.choice === choice;

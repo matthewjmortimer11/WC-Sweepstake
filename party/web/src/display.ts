@@ -501,11 +501,16 @@ function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
     quiz.counts, quiz.leaderboard, quiz.practice, quiz.round, qr.hidden,
   ]);
   if (key !== quizKey) {
+    const opening = quiz.phase === 'show';
     quizKey = key;
     quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining, fill);
-    quizPanel.classList.remove('quiz-beat-in');
+    quizPanel.classList.remove('quiz-beat-in', 'quiz-ready-flash');
     void quizPanel.offsetWidth;
     quizPanel.classList.add('quiz-beat-in');
+    if (opening) {
+      quizPanel.classList.add('quiz-ready-flash');
+      window.setTimeout(() => quizPanel.classList.remove('quiz-ready-flash'), 1100);
+    }
     return;
   }
   const clock = quizPanel.querySelector('[data-quiz-remaining]');
