@@ -6,8 +6,9 @@ import { secondsLeft, timerText } from './timer';
 
 export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => Promise<void>) {
   root.innerHTML = `
+    <p class="small tv-moments-lead">Drop a toast, put up rules, or run a party timer — without leaving the TV desk.</p>
     <section class="panel stack">
-      <div class="split"><h3>Toast on TV</h3><span class="pill" data-toast-state>Hidden</span></div>
+      <div class="split"><h3>Toast</h3><span class="pill" data-toast-state>Hidden</span></div>
       <form class="stack" id="toast-form">
         <label>Name <input name="name" maxlength="80" required placeholder="Matt is pouring"></label>
         <label>Line <input name="line" maxlength="120" placeholder="Don’t order yet"></label>
@@ -16,7 +17,7 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
       </form>
     </section>
     <section class="panel stack">
-      <div class="split"><h3>Rules on TV</h3><span class="pill" data-rules-state>Hidden</span></div>
+      <div class="split"><h3>Rules</h3><span class="pill" data-rules-state>Hidden</span></div>
       <form class="stack" id="rule-form">
         <label>Rules card <select name="preset"><option value="">Custom card</option>
           ${Object.entries(ruleCards).map(([key, card]) => `<option value="${key}">${escape(card.title)}</option>`).join('')}

@@ -1,6 +1,6 @@
 import { hostCoup } from './coup-host';
 import QRCode from 'qrcode';
-import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback } from './common';
+import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback, useStorage } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
 import { icon, type IconName } from './icons';
 import { MenuEditor } from './menu-editor';
@@ -24,6 +24,20 @@ const tabIcons: Record<typeof tabs[number][0], IconName> = {
   orders: 'receipt', menu: 'glass', screen: 'tv', music: 'music', stats: 'stats', event: 'sliders',
 };
 type Tab = typeof tabs[number][0];
+type TvPane = 'room' | 'quiz' | 'games' | 'moments' | 'setup';
+const tvPanes: { id: TvPane; label: string; hint: string }[] = [
+  { id: 'room', label: 'Room', hint: 'Scenes and drinks menu' },
+  { id: 'quiz', label: 'Quiz', hint: 'Christmas quiz' },
+  { id: 'games', label: 'Games', hint: 'Coup and game vote' },
+  { id: 'moments', label: 'Moments', hint: 'Toast, rules, timer' },
+  { id: 'setup', label: 'Setup', hint: 'Pairing and settings' },
+];
+const sceneCopy: Record<keyof typeof scenePresets, string> = {
+  arrive: 'Guests walking in — QR up, menu on a schedule',
+  drinks: 'Bar’s open — drinks menu always on',
+  table: 'Settle in — quieter titles, games ahead',
+  late: 'Soft landing — QR down, late-night look',
+};
 
 export async function host(app: HTMLElement, id: string) {
   const endpoint = '/host/' + id;
@@ -54,6 +68,9 @@ export async function host(app: HTMLElement, id: string) {
   let refreshCount = 0;
   let serverOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
   let changingOrders = false;
+  const rememberedPane = useStorage<TvPane>('sessionStorage', 'wheesht-tv-pane');
+  let tvPane: TvPane = rememberedPane && tvPanes.some(pane => pane.id === rememberedPane) ? rememberedPane : 'room';
+  let autoQuizPane = false;
   app.classList.add('host-page');
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
@@ -217,13 +234,23 @@ export async function host(app: HTMLElement, id: string) {
     }
   }
 
+  function showTvPane(pane: TvPane) {
+    if (tab !== 'screen') return;
+    for (const button of body.querySelectorAll<HTMLButtonElement>('[data-tv-pane]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.tvPane === pane));
+    }
+    for (const section of body.querySelectorAll<HTMLElement>('.tv-pane')) {
+      section.hidden = section.dataset.pane !== pane;
+    }
+  }
+
   function renderTab() {
     stats = undefined;
     refreshMusic = undefined;
     syncScreen = undefined;
     syncGamePoll = undefined;
     parkQuizPanel();
-    body.classList.remove('quiz-focus');
+    body.className = 'stack';
     if (tab === 'orders') {
       renderedKey = '';
       noticeKey = '';
@@ -246,35 +273,85 @@ export async function host(app: HTMLElement, id: string) {
       if (menuEditor) menuEditor.sync(data);
       else menuEditor = new MenuEditor(menuPanel, endpoint, data, refresh);
     } else if (tab === 'screen') {
+      if (data.quiz && data.state !== 'closed' && !autoQuizPane) {
+        tvPane = 'quiz';
+        autoQuizPane = true;
+        useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
+      }
+      if (!data.quiz) autoQuizPane = false;
+      body.className = 'stack tv-console';
       body.innerHTML = `
-        <div class="split"><h2>Edinburgh display</h2><span id="display-status" class="pill"></span></div>
-        <section class="panel stack">
-          <div class="flow"><a class="btn" href="/christmas/display/${id}" target="_blank" rel="noopener">Open TV screen</a>
-          <button class="btn" data-host="pair-code">Get pairing code</button>
-          <button class="btn quiet" data-host="unpair">Unpair displays</button></div>
-          <p id="pair-code" class="pair-code" role="status"></p>
-          <p class="small">Open the TV screen on the device connected to the TV, then enter the code.</p>
-        </section>
-        <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
-        <p class="small" id="menu-override" role="status"></p></div>
-        <section class="panel stack">
-          <div class="split"><h3>TV scenes</h3><span class="pill">Presets</span></div>
-          <p class="small">One tap for the room: arrive, drinks, table, or late.</p>
-          <div class="flow" id="tv-scenes">${Object.entries(scenePresets).map(([id, scene]) =>
-            `<button class="btn" type="button" data-scene="${id}">${scene.label}</button>`).join('')}</div>
-          <p class="feedback" id="scene-feedback" role="status"></p>
-        </section>
-        <section id="host-quiz" class="panel stack"></section>
-        <section id="host-coup" class="panel stack coup-host"></section>
-        <section id="host-game-poll" class="panel stack"></section>
-        <div id="tv-live" class="stack"></div>
-        <details class="panel"><summary>Settings · TV, songs and snow</summary><div id="tv-settings" class="section"></div></details>`;
+        <div class="tv-console-head">
+          <div class="split">
+            <div>
+              <p class="eyebrow">Director’s desk</p>
+              <h2>Edinburgh TV</h2>
+            </div>
+            <span id="display-status" class="pill"></span>
+          </div>
+          <div class="tv-quick flow">
+            <a class="btn" href="/christmas/display/${id}" target="_blank" rel="noopener">Open TV</a>
+            <button class="btn primary" data-host="open-menu" type="button">Open drinks menu</button>
+            <button class="btn quiet" data-host="pair-code" type="button">Pairing code</button>
+          </div>
+          <p class="small" id="menu-override" role="status"></p>
+        </div>
+        <nav class="tv-panes" aria-label="TV controls">${tvPanes.map(pane =>
+          `<button class="btn" type="button" data-tv-pane="${pane.id}" aria-pressed="${pane.id === tvPane}" title="${escape(pane.hint)}">
+            <span>${pane.label}</span>
+            ${pane.id === 'quiz' ? '<span class="host-quiz-dot tv-pane-dot" hidden aria-hidden="true"></span>' : ''}
+          </button>`).join('')}</nav>
+        <div class="tv-pane" data-pane="room" ${tvPane === 'room' ? '' : 'hidden'}>
+          <section class="panel stack">
+            <div class="split"><h3>Set the room</h3><span class="pill">Scenes</span></div>
+            <p class="small">One tap changes the TV mood for the night.</p>
+            <div class="tv-scene-grid" id="tv-scenes">${Object.entries(scenePresets).map(([key, scene]) =>
+              `<button class="tv-scene-card" type="button" data-scene="${key}">
+                <strong>${escape(scene.label)}</strong>
+                <span>${escape(sceneCopy[key as keyof typeof scenePresets])}</span>
+              </button>`).join('')}</div>
+            <p class="feedback" id="scene-feedback" role="status"></p>
+          </section>
+        </div>
+        <div class="tv-pane" data-pane="quiz" ${tvPane === 'quiz' ? '' : 'hidden'}>
+          <section id="host-quiz" class="panel stack"></section>
+        </div>
+        <div class="tv-pane tv-pane-split" data-pane="games" ${tvPane === 'games' ? '' : 'hidden'}>
+          <section id="host-coup" class="panel stack coup-host"></section>
+          <section id="host-game-poll" class="panel stack"></section>
+        </div>
+        <div class="tv-pane" data-pane="moments" ${tvPane === 'moments' ? '' : 'hidden'}>
+          <div id="tv-live" class="tv-moments stack"></div>
+        </div>
+        <div class="tv-pane" data-pane="setup" ${tvPane === 'setup' ? '' : 'hidden'}>
+          <section class="panel stack">
+            <div class="split"><h3>Pair the TV</h3><span class="pill">Setup</span></div>
+            <p class="small">Open the TV on the living-room screen, then enter the code there.</p>
+            <div class="flow">
+              <button class="btn primary" data-host="pair-code" type="button">Get pairing code</button>
+              <button class="btn quiet" data-host="unpair" type="button">Unpair displays</button>
+            </div>
+            <p id="pair-code" class="pair-code" role="status"></p>
+          </section>
+          <details class="panel" open><summary>Settings · look, snow, songs</summary>
+            <div id="tv-settings" class="section"></div>
+          </details>
+        </div>`;
       const quizSlot = element<HTMLElement>(body, '#host-quiz');
       quizSlot.replaceWith(quizHold);
       hostCoup(element(body, '#host-coup'), endpoint);
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
+      showTvPane(tvPane);
       updateDisplayStatus();
+      element(body, '.tv-panes').addEventListener('click', event => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tv-pane]');
+        const next = button?.dataset.tvPane as TvPane | undefined;
+        if (!next || next === tvPane) return;
+        tvPane = next;
+        useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
+        showTvPane(tvPane);
+      });
       const sceneFeedback = element<HTMLElement>(body, '#scene-feedback');
       element(body, '#tv-scenes').addEventListener('click', async event => {
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-scene]');
@@ -351,9 +428,14 @@ export async function host(app: HTMLElement, id: string) {
   function updateQuizChrome() {
     const live = Boolean(data.quiz) && data.state !== 'closed';
     app.classList.toggle('quiz-running', live);
-    const dot = app.querySelector<HTMLElement>('.host-quiz-dot');
-    if (dot) dot.hidden = !live;
-    body.classList.toggle('quiz-focus', live && tab === 'screen');
+    for (const dot of app.querySelectorAll<HTMLElement>('.host-quiz-dot')) dot.hidden = !live;
+    if (live && tab === 'screen' && !autoQuizPane) {
+      autoQuizPane = true;
+      tvPane = 'quiz';
+      useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
+      showTvPane(tvPane);
+    }
+    if (!live) autoQuizPane = false;
     syncQuiz?.(data.quiz ?? null, data.state === 'closed', data.serverNow);
   }
 
@@ -364,8 +446,8 @@ export async function host(app: HTMLElement, id: string) {
     if (tab !== 'screen') return;
     element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
-      ? 'Menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-      : '';
+      ? 'Drinks menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      : 'Drinks menu follows the schedule — or open it now.';
   }
 
   function drawOrderControls() {
