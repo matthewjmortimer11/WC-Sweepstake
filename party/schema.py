@@ -147,6 +147,7 @@ class DisplaySettings(Payload):
     accent: str = Field(default="#e7c27d", pattern=r"^#[0-9a-fA-F]{6}$")
     showDrinksButton: bool = True
     showQr: bool = True
+    quizLayout: Literal["feature", "centre"] = "centre"
     widgets: ScreenWidgets = Field(default_factory=ScreenWidgets)
     look: LookSettings = Field(default_factory=LookSettings)
     guestSnow: GuestSnowSettings = Field(default_factory=GuestSnowSettings)

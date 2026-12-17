@@ -59,6 +59,11 @@ const styles = ['gentle', 'flurry', 'bokeh', 'crystal'] as const;
 const modes = ['schedule', 'always', 'off'] as const;
 const spotifyModes = { off: 'Hidden', current: 'Current song only', '2': 'Current song + 2', '3': 'Current song + 3', '5': 'Current song + 5' } as const;
 const spotifyValues = ['off', 'current', '2', '3', '5'] as const;
+const quizLayouts = ['centre', 'feature'] as const;
+const quizLayoutLabels = {
+  centre: 'Centre · big, fills the TV',
+  feature: 'Side · shares the screen with the clock',
+} as const;
 const snowWaits = [15, 30, 45, 60, 120, 300] as const;
 const songResets = [0, 15, 30, 45, 60, 90, 120] as const;
 const waitLabel = (seconds: number) => seconds < 60 ? seconds + ' seconds' : seconds / 60 + (seconds === 60 ? ' minute' : ' minutes');
@@ -119,6 +124,7 @@ export function validateSettings(candidate: unknown): Settings {
       resetMinutes: integer(record(source.songs).resetMinutes, 0, 240, 5, defaults.songs.resetMinutes),
     },
     showQr: boolean(source.showQr, defaults.showQr),
+    quizLayout: enumValue(source.quizLayout, quizLayouts, defaults.quizLayout),
     spotifyDisplay: enumValue(source.spotifyDisplay, spotifyValues, defaults.spotifyDisplay),
     tvOrderLimit: integer(source.tvOrderLimit, 1, 4, 1, defaults.tvOrderLimit),
     maxPerOrder: integer(source.maxPerOrder, 1, 8, 1, defaults.maxPerOrder),
@@ -177,6 +183,11 @@ export function createSettingsForm(
           <label>Every · minutes ${number('every', settings.menu.everyMinutes, 5, 120, 5)}</label>
           <label>Open for · minutes ${number('duration', settings.menu.openForMinutes, .5, 10, .5)}</label></div>
           <p class="small" id="next-menu"></p>
+        </fieldset>
+        <fieldset class="stack"><legend>Christmas quiz on TV</legend>
+          <label>Layout <select name="quizLayout">${quizLayouts.map(value =>
+            `<option value="${value}" ${value === settings.quizLayout ? 'selected' : ''}>${quizLayoutLabels[value]}</option>`).join('')}</select></label>
+          <p class="small">Centre hides the title and floats the QR for scanning. Side keeps the usual two-column TV.</p>
         </fieldset>
         <fieldset class="stack"><legend>Spotify on TV</legend>
           <label>Top-left panel <select name="spotifyDisplay">${spotifyValues.map(value =>
@@ -284,6 +295,7 @@ export function createSettingsForm(
         snow: { enabled: values.has('snow'), style: enumValue(values.get('style'), styles, defaults.snow.style), density: n('density') },
         photos: { everyMinutes: n('photos'), hidden: gallery.filter(photo => !values.has('photo-' + photo.id)).map(photo => photo.id) }, accent: String(values.get('accent')),
         showQr: values.has('qr'), showDrinksButton: false,
+        quizLayout: enumValue(values.get('quizLayout'), quizLayouts, defaults.quizLayout),
         widgets: Object.fromEntries(widgetKeys.map(key => [key, values.has('widget-' + key)])) as Settings['widgets'],
         look: {
           rules: enumValue(values.get('look-rules'), rulesLooks, defaults.look.rules),

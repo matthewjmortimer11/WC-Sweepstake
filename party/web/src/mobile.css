@@ -331,7 +331,11 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .guest-quiz-options .quiz-choice[aria-pressed="true"] .vote-mark { visibility: visible; }
 .guest-quiz-options .quiz-correct { outline: 3px solid #ffe0a3; outline-offset: 1px; }
 .guest-quiz-options .quiz-miss { opacity: .45; }
+.quiz-layout-picks .btn[aria-pressed="true"] {
+  border-color: var(--accent); background: #e7c27d22; color: var(--ink);
+}
 .quiz-host-live .small[data-quiz-idle-copy] { display: none; }
+.quiz-host-live .quiz-layout-picks { order: 20; }
 .quiz-host-live-line {
   margin: 0; color: var(--accent);
   font: 700 .78rem/1.2 var(--sans); letter-spacing: .06em; text-transform: uppercase;

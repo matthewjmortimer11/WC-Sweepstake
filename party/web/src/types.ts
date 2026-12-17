@@ -79,6 +79,7 @@ export type Settings = {
   accent: string;
   showDrinksButton: boolean;
   showQr: boolean;
+  quizLayout: 'feature' | 'centre';
   widgets: ScreenWidgets;
   look: LookSettings;
   guestSnow: { enabled: boolean; cooldown: number };

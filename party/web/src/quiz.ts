@@ -1,6 +1,8 @@
 import { api, element, escape, message, setFeedback } from './common';
 import { timerText } from './timer';
-import type { PartyQuiz } from './types';
+import type { PartyQuiz, Settings } from './types';
+
+export type QuizLayout = Settings['quizLayout'];
 
 const phaseLabel = {
   show: 'Question open',
@@ -185,16 +187,25 @@ export function hostQuiz(
   endpoint: string,
   refresh: () => Promise<void>,
   dock?: HTMLElement,
+  layoutControls?: {
+    get: () => QuizLayout;
+    set: (layout: QuizLayout) => Promise<void>;
+  },
 ) {
   root.classList.add('quiz-host');
   root.innerHTML = `
     <div class="split"><h3>Christmas quiz</h3><span class="pill" data-host-quiz-state>Hidden</span></div>
     <p class="small" data-quiz-idle-copy>Show a question on the TV. Guests who scanned the QR can tap answers; everyone else can shout.</p>
+    <div class="flow quiz-layout-picks" role="group" aria-label="Quiz layout on TV" data-quiz-layout-picks>
+      <button class="btn" type="button" data-quiz-layout="centre" aria-pressed="false">Centre · big</button>
+      <button class="btn" type="button" data-quiz-layout="feature" aria-pressed="false">Side</button>
+    </div>
     <div class="flow" data-quiz-start>
       <button class="btn primary" type="button" data-quiz-action="start">Start quiz</button>
     </div>
     <div class="stack" data-quiz-management hidden></div>
     <p class="feedback" data-host-quiz-feedback role="status"></p>`;
+  const layoutPicks = element<HTMLElement>(root, '[data-quiz-layout-picks]');
   if (dock) {
     dock.classList.add('quiz-dock');
     dock.hidden = true;
@@ -263,6 +274,15 @@ export function hostQuiz(
     }, 1000);
   }
 
+  function paintLayoutPicks() {
+    const layout = layoutControls?.get() ?? 'centre';
+    layoutPicks.hidden = !layoutControls || closed;
+    for (const button of layoutPicks.querySelectorAll<HTMLButtonElement>('[data-quiz-layout]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.quizLayout === layout));
+      button.disabled = busy || closed || !layoutControls;
+    }
+  }
+
   function show(quiz: PartyQuiz | null, ended: boolean, serverNow?: string) {
     if (serverNow) timerOffset = Date.parse(serverNow) - Date.now();
     current = quiz;
@@ -276,6 +296,7 @@ export function hostQuiz(
     root.classList.toggle('quiz-host', true);
     element(root, '[data-host-quiz-state]').textContent = ended ? 'Party ended'
       : quiz ? phaseLabel[quiz.phase] : 'Hidden';
+    paintLayoutPicks();
     paintDock(quiz);
     tickClock();
     if (!quiz || ended) return;
@@ -384,6 +405,18 @@ export function hostQuiz(
   }
 
   root.addEventListener('click', event => {
+    const layoutButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-quiz-layout]');
+    if (layoutButton && root.contains(layoutButton) && layoutControls) {
+      const next = layoutButton.dataset.quizLayout as QuizLayout | undefined;
+      if (!next || next === layoutControls.get() || busy || closed) return;
+      busy = true;
+      paintLayoutPicks();
+      void layoutControls.set(next)
+        .then(() => setFeedback(feedback, next === 'centre' ? 'Quiz centred on the TV.' : 'Quiz on the side of the TV.'))
+        .catch(error => setFeedback(feedback, message(error), true))
+        .finally(() => { busy = false; paintLayoutPicks(); });
+      return;
+    }
     const action = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-quiz-action]');
     if (!action || !root.contains(action)) return;
     handleAction(action.dataset.quizAction);

@@ -34,6 +34,9 @@ describe('display settings', () => {
     expect(result.accent).toBe(defaults.accent);
     expect(result.showQr).toBe(false);
     expect(result.spotifyDisplay).toBe('5');
+    expect(result.quizLayout).toBe('centre');
+    expect(validateSettings({ quizLayout: 'feature' }).quizLayout).toBe('feature');
+    expect(validateSettings({ quizLayout: 'huge' }).quizLayout).toBe('centre');
   });
   it('keeps song and snow limits in range', () => {
     expect(validateSettings({}).songs).toEqual({ perGuest: 5, resetMinutes: 30 });

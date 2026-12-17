@@ -5,6 +5,7 @@
   "accent": "#e7c27d",
   "showDrinksButton": true,
   "showQr": true,
+  "quizLayout": "centre",
   "widgets": {"clock": true, "title": true, "countdown": true, "captions": true, "orders": true},
   "look": {"rules": "presentation", "intro": "crystal", "transition": "crystal"},
   "guestSnow": {"enabled": true, "cooldown": 45},

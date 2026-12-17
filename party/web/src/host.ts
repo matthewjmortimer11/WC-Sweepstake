@@ -86,7 +86,18 @@ export async function host(app: HTMLElement, id: string) {
     updateManual,
     order => { setFeedback(feedback, `Order ${order.number} received.`); void refresh(); },
   );
-  syncQuiz = hostQuiz(quizHold, endpoint, refresh, quizDock);
+  syncQuiz = hostQuiz(quizHold, endpoint, refresh, quizDock, {
+    get: () => data.settings.quizLayout ?? 'centre',
+    set: async layout => {
+      const settings = { ...data.settings, quizLayout: layout };
+      const result = await api<{ settingsVersion: number }>(endpoint + '/settings', 'PUT', {
+        settings, revision: data.settingsVersion,
+      });
+      data.settings = settings;
+      data.settingsVersion = result.settingsVersion;
+      await refresh();
+    },
+  });
 
   function parkQuizPanel() {
     if (quizHold.parentElement !== quizHome) quizHome.append(quizHold);

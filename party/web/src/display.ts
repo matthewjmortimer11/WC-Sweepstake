@@ -527,10 +527,15 @@ function renderPresentation(now = new Date()) {
     updateFeatureLayout();
   }
   stage.classList.toggle('quiz-on', Boolean(quiz));
+  stage.classList.toggle('quiz-centre', Boolean(quiz) && settings.quizLayout === 'centre');
   const qrCaption = element(qr, 'p');
   const caption = quiz?.phase === 'show' ? 'Scan to play'
     : poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
   if (qrCaption.textContent !== caption) qrCaption.textContent = caption;
+  // Centre mode still needs the QR while answers are open, even if the host hid it for ambience.
+  if (quiz?.phase === 'show' && settings.quizLayout === 'centre' && orderService?.state !== 'closed') {
+    qr.hidden = false;
+  }
   renderQuiz(quiz, now.getTime());
   renderToast(showToast);
   renderGamePoll(poll);
@@ -720,7 +725,7 @@ async function refresh() {
       screen = { rules: null, timer: null };
       gamePoll = null;
       partyQuiz = null;
-      stage.classList.remove('quiz-on');
+      stage.classList.remove('quiz-on', 'quiz-centre');
       coupTable.update(null);
       renderPresentation();
       renderTimer();
