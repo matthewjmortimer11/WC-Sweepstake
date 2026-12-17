@@ -66,7 +66,7 @@ def parse_when(value: str | None) -> datetime | None:
 def quiz_question_ids(quiz: dict) -> list[str]:
     ids = quiz.get("questionIds")
     if not isinstance(ids, list) or not ids:
-        raise HTTPException(409, "This quiz has no questions.")
+        return []
     return [str(item) for item in ids]
 
 
@@ -257,7 +257,13 @@ async def advance_after_reveal(db: AsyncSession, event: PartyEvent, quiz: dict) 
 async def maybe_auto_step(db: AsyncSession, event: PartyEvent) -> bool:
     """Drive auto quizzes forward from any poll or answer."""
     quiz = event.quiz
-    if not quiz or not quiz.get("auto") or event.state == "closed":
+    if not quiz or event.state == "closed":
+        return False
+    if not quiz_question_ids(quiz):
+        # Corrupt / empty blob must not 409 every host/TV/guest poll.
+        await clear_quiz(db, event)
+        return True
+    if not quiz.get("auto"):
         return False
     phase = quiz.get("phase")
     now = utcnow()
@@ -314,6 +320,11 @@ async def quiz_view(
         await db.commit()
     quiz = event.quiz
     if not quiz or event.state == "closed":
+        return None
+    if not quiz_question_ids(quiz):
+        await clear_quiz(db, event)
+        if commit_expiry:
+            await db.commit()
         return None
     index = quiz["index"]
     phase: Phase = quiz["phase"]

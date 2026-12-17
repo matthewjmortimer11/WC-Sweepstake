@@ -1315,3 +1315,29 @@ async def test_christmas_quiz_guest_personal_score(client, monkeypatch):
         bob_view = (await bob.get(guest_path)).json()["quiz"]
         assert alice_view["you"] == {"name": "Alice", "points": 1, "rank": 1}
         assert bob_view["you"] is None or bob_view["you"]["points"] == 0
+
+
+async def test_empty_quiz_blob_does_not_block_host(client, monkeypatch):
+    """A corrupt quiz with no questionIds must not 409 the whole host page."""
+    await provision(monkeypatch)
+    async with browser() as host:
+        await sign_in(host)
+        host_path = "/christmas/api/host/christmas"
+        async with AsyncSessionLocal.begin() as db:
+            event = await db.get(PartyEvent, "christmas")
+            event.quiz = {
+                "id": str(uuid4()),
+                "packId": "broken",
+                "index": 0,
+                "phase": "show",
+                "questionIds": [],
+                "scores": {},
+                "auto": True,
+            }
+        view = await host.get(host_path)
+        assert view.status_code == 200, view.text
+        assert view.json()["quiz"] is None
+        # Blob cleared so a fresh start works.
+        opened = await host.post(host_path + "/quiz")
+        assert opened.status_code == 201, opened.text
+        assert opened.json()["total"] > 0
