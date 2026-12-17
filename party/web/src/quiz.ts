@@ -54,29 +54,52 @@ function pulseBeat(node: HTMLElement) {
   node.classList.add('quiz-beat-in');
 }
 
+function leaderboardMarkup(board: { name: string; points: number }[]) {
+  return `<ol class="quiz-leaderboard">${board.map((entry, index) =>
+    `<li class="${index === 0 ? 'is-champion' : ''}"><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`
+  ).join('')}</ol>`;
+}
+
+function progressMarkup(quiz: PartyQuiz) {
+  if (quiz.phase === 'ended' || quiz.total <= 1) return '';
+  return `<div class="quiz-progress" aria-hidden="true">${Array.from({ length: quiz.total }, (_, index) => {
+    const state = index < quiz.index ? 'is-done' : index === quiz.index ? 'is-now' : '';
+    return `<span class="${state}"></span>`;
+  }).join('')}</div>`;
+}
+
 export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: number, fill = 0) {
   if (quiz.phase === 'ended') {
     const board = quiz.leaderboard ?? [];
-    return `<p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
-      <h2 id="tv-quiz-title">Top of the tree</h2>
+    const title = quiz.stoppedEarly ? 'Round stopped' : 'Top of the tree';
+    return `<div class="quiz-tv-stage quiz-tv-finale" data-quiz-phase="ended">
+      ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
+      <p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
+      <h2 id="tv-quiz-title">${title}</h2>
       ${board.length
-        ? `<ol class="quiz-leaderboard">${board.map(entry =>
-          `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
-        : '<p class="tv-poll-count">No phone scores. Well shouted.</p>'}`;
+        ? leaderboardMarkup(board)
+        : `<p class="tv-poll-count">${quiz.stoppedEarly ? 'Scores so far — unused questions stay in the bank.' : 'No phone scores. Well shouted.'}</p>`}
+    </div>`;
   }
   const question = quiz.question;
   if (!question) return '';
   const counts = quiz.counts;
   const correct = quiz.correct;
   const showTimer = quiz.phase === 'show';
-  return `<p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
-    <h2 id="tv-quiz-title">${escape(quizHeading(quiz))}</h2>
+  const reveal = quiz.phase === 'reveal';
+  const locked = quiz.phase === 'locked';
+  return `<div class="quiz-tv-stage${reveal ? ' is-reveal' : ''}${locked ? ' is-locked' : ''}" data-quiz-phase="${quiz.phase}">
+    ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
+    <p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
+    ${progressMarkup(quiz)}
+    <h2 id="tv-quiz-title">${escape(locked ? 'Pens down' : quizHeading(quiz))}</h2>
     <p class="quiz-question">${escape(question.text)}</p>
-    <ul class="quiz-options">${question.options.map(option => {
+    <ul class="quiz-options${reveal ? ' quiz-reveal' : ''}${locked ? ' quiz-locked' : ''}">${question.options.map((option, index) => {
       const selected = correct === option.id;
       const count = counts?.[option.id];
       const tone = `quiz-${option.id}`;
-      return `<li class="${tone}${selected ? ' quiz-correct' : ''}${quiz.phase === 'reveal' && !selected ? ' quiz-miss' : ''}">
+      const miss = reveal && !selected;
+      return `<li class="${tone}${selected ? ' quiz-correct' : ''}${miss ? ' quiz-miss' : ''}" style="${miss ? `--quiz-stagger:${index * 45}ms` : selected && reveal ? '--quiz-stagger:120ms' : ''}">
         <span class="quiz-mark">${optionMark(option.id)}</span>
         <span class="quiz-option-text">${escape(option.text)}</span>
         ${count != null ? `<strong>${count}</strong>` : ''}
@@ -84,15 +107,16 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
     }).join('')}</ul>
     ${showTimer ? `<div class="quiz-timer" aria-hidden="true"><span data-quiz-timer-fill style="width:${fill}%"></span></div>` : ''}
     <div class="quiz-tv-foot">
-      ${quiz.phase === 'show'
-        ? `<p class="tv-poll-count"><span data-quiz-answered>${answeredLabel(quiz)}</span>${canScan ? '' : ''} · <span data-quiz-remaining>${remaining > 0 ? timerText(remaining) : 'Pens down'}</span></p>`
-        : quiz.phase === 'locked'
-          ? `<p class="tv-poll-count"><span data-quiz-answered>${quiz.answered} locked</span> · Pens down</p>`
+      ${showTimer
+        ? `<p class="tv-poll-count"><span data-quiz-answered>${answeredLabel(quiz)}</span> · <span data-quiz-remaining>${remaining > 0 ? timerText(remaining) : 'Pens down'}</span></p>`
+        : locked
+          ? `<p class="quiz-tv-locked"><span data-quiz-answered>${quiz.answered} locked</span><strong>Pens down</strong></p>`
           : `<div class="quiz-tv-reveal">
               ${quiz.payoff ? `<p class="quiz-tv-payoff">${escape(quiz.payoff)}</p>` : '<p class="quiz-tv-payoff">And the answer is…</p>'}
               ${quiz.shoutWinner ? `<p class="quiz-tv-shout">Shout · ${escape(quiz.shoutWinner)}</p>` : ''}
             </div>`}
-    </div>`;
+    </div>
+  </div>`;
 }
 
 function primaryAction(quiz: PartyQuiz): { action: string; label: string } {
@@ -131,10 +155,12 @@ export function guestQuiz(
   askName: () => Promise<string>,
 ) {
   root.innerHTML = `
+    <p class="quiz-ribbon" data-quiz-ribbon hidden>Practice</p>
     <div class="quiz-guest-top">
       <p class="quiz-guest-kicker" data-quiz-kicker></p>
       <span class="pill" data-quiz-state></span>
     </div>
+    <div class="quiz-progress" data-quiz-progress hidden></div>
     <h2 class="quiz-guest-heading" data-quiz-heading></h2>
     <div class="quiz-timer quiz-guest-timer-bar" data-quiz-timer-wrap hidden>
       <span data-quiz-timer-fill></span>
@@ -148,6 +174,8 @@ export function guestQuiz(
     <p class="feedback" data-quiz-status role="status"></p>`;
   const choices = element<HTMLElement>(root, '[data-quiz-choices]');
   const status = element<HTMLElement>(root, '[data-quiz-status]');
+  const ribbon = element<HTMLElement>(root, '[data-quiz-ribbon]');
+  const progress = element<HTMLElement>(root, '[data-quiz-progress]');
   const timerWrap = element<HTMLElement>(root, '[data-quiz-timer-wrap]');
   const timerFillEl = element<HTMLElement>(root, '[data-quiz-timer-fill]');
   const timerTextEl = element<HTMLElement>(root, '[data-quiz-timer]');
@@ -205,14 +233,27 @@ export function guestQuiz(
       beatKey = nextBeat;
       pulseBeat(root);
     }
-    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice]);
+    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice, quiz.stoppedEarly]);
+    ribbon.hidden = !quiz.practice;
     element(root, '[data-quiz-kicker]').textContent = quiz.practice ? 'Practice' : 'Christmas quiz';
-    element(root, '[data-quiz-heading]').textContent = quizHeading(quiz);
+    element(root, '[data-quiz-heading]').textContent = quiz.phase === 'ended' && quiz.stoppedEarly
+      ? 'Round stopped'
+      : quizHeading(quiz);
     element(root, '[data-quiz-state]').textContent = quiz.phase === 'show' && quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0
       ? beatLabel.locked
       : beatLabel[quiz.phase];
     root.classList.toggle('quiz-panel', true);
     root.dataset.quizPhase = quiz.phase;
+    if (quiz.phase !== 'ended' && quiz.total > 1) {
+      progress.hidden = false;
+      progress.innerHTML = Array.from({ length: quiz.total }, (_, index) => {
+        const state = index < quiz.index ? 'is-done' : index === quiz.index ? 'is-now' : '';
+        return `<span class="${state}"></span>`;
+      }).join('');
+    } else {
+      progress.hidden = true;
+      progress.innerHTML = '';
+    }
     paintTimer(quiz);
     tickClock();
     if (renderKey !== key) {
@@ -227,29 +268,30 @@ export function guestQuiz(
         choices.className = 'quiz-guest-board';
         choices.innerHTML = [
           you
-            ? `<p class="quiz-guest-you">You · ${you.points} point${you.points === 1 ? '' : 's'} · ${ordinal(you.rank)}</p>`
+            ? `<p class="quiz-guest-you${you.rank === 1 ? ' is-champion' : ''}">You · ${you.points} point${you.points === 1 ? '' : 's'} · ${ordinal(you.rank)}</p>`
             : '<p class="quiz-guest-you muted">No score from this phone</p>',
-          quiz.practice ? '<p class="quiz-guest-note">Practice. This doesn’t count.</p>' : '',
-          board.length
-            ? `<ol class="quiz-leaderboard">${board.map(entry =>
-              `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
-            : '<p class="muted">No phone scores this round.</p>',
+          quiz.practice ? '<p class="quiz-guest-note">Practice. This doesn’t count.</p>'
+            : quiz.stoppedEarly ? '<p class="quiz-guest-note">Unused questions stay in the bank.</p>' : '',
+          board.length ? leaderboardMarkup(board) : '<p class="muted">No phone scores this round.</p>',
         ].join('');
         element(root, '[data-quiz-selection]').textContent = '';
       } else if (quiz.question) {
         element(root, '[data-quiz-question]').textContent = quiz.question.text;
-        choices.className = 'guest-quiz-options';
-        choices.innerHTML = quiz.question.options.map(option => {
+        const stacked = quiz.question.options.some(option => option.text.length > 28);
+        const phaseClass = quiz.phase === 'reveal' ? ' quiz-reveal' : quiz.phase === 'locked' ? ' quiz-locked' : '';
+        choices.className = `guest-quiz-options${stacked ? ' is-stacked' : ''}${phaseClass}`;
+        choices.innerHTML = quiz.question.options.map((option, index) => {
           const won = quiz.correct === option.id;
           const miss = quiz.phase === 'reveal' && quiz.correct && !won;
           const tone = `quiz-${option.id}`;
+          const stagger = miss ? ` style="--quiz-stagger:${index * 45}ms"` : won && quiz.phase === 'reveal' ? ' style="--quiz-stagger:120ms"' : '';
           if (quiz.phase === 'show') {
             return `<button class="quiz-choice ${tone}" type="button" data-choice="${escape(option.id)}" aria-pressed="false">
               <span class="quiz-mark">${optionMark(option.id)}</span>
               <span class="quiz-option-text">${escape(option.text)}</span>
               <span class="vote-mark" aria-hidden="true">✓</span></button>`;
           }
-          return `<div class="quiz-choice ${tone}${won ? ' quiz-correct' : ''}${miss ? ' quiz-miss' : ''}">
+          return `<div class="quiz-choice ${tone}${won ? ' quiz-correct' : ''}${miss ? ' quiz-miss' : ''}"${stagger}>
             <span class="quiz-mark">${optionMark(option.id)}</span>
             <span class="quiz-option-text">${escape(option.text)}</span>
             ${quiz.counts?.[option.id] != null ? `<strong>${quiz.counts[option.id]}</strong>` : '<span></span>'}
@@ -262,14 +304,20 @@ export function guestQuiz(
             : quiz.result === 'wrong' ? 'Not this one.'
               : own ? `You picked ${optionMark(own.id)}.`
                 : 'No answer from this phone.';
-          resultLine.className = `quiz-guest-result${quiz.result === 'correct' ? ' is-correct' : quiz.result === 'wrong' ? ' is-wrong' : ''}`;
+          resultLine.className = `quiz-guest-result quiz-result-in${quiz.result === 'correct' ? ' is-correct' : quiz.result === 'wrong' ? ' is-wrong' : ''}`;
           if (quiz.payoff) {
             payoffLine.hidden = false;
+            payoffLine.className = 'quiz-guest-payoff quiz-fact-in';
             payoffLine.textContent = quiz.payoff;
           } else {
             payoffLine.hidden = true;
             payoffLine.textContent = '';
           }
+        } else if (quiz.phase === 'locked') {
+          resultLine.hidden = false;
+          resultLine.className = 'quiz-guest-result';
+          resultLine.textContent = 'Pens down';
+          payoffLine.hidden = true;
         } else {
           resultLine.hidden = true;
           payoffLine.hidden = true;
@@ -305,8 +353,20 @@ export function guestQuiz(
     if (!quiz || quiz.phase !== 'show' || !choice || busy || choice === quiz.choice) return;
     if (quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0) return;
     busy = true;
-    show(quiz);
-    setFeedback(status, 'Saving…');
+    // Optimistic pick — the room should feel the tap before the network answers.
+    current = { ...quiz, choice };
+    for (const tile of choices.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
+      const picked = tile.dataset.choice === choice;
+      tile.setAttribute('aria-pressed', String(picked));
+      tile.classList.toggle('is-picked', picked);
+      if (picked) {
+        tile.classList.remove('quiz-pick-flash');
+        void tile.offsetWidth;
+        tile.classList.add('quiz-pick-flash');
+      }
+    }
+    element(root, '[data-quiz-selection]').textContent = `Yours · ${optionMark(choice)}. Tap another to change.`;
+    setFeedback(status, '');
     try {
       let name = guestName().trim();
       if (!name) name = (await askName()).trim();
@@ -317,7 +377,6 @@ export function guestQuiz(
       const result = await api<PartyQuiz>(endpoint + '/quiz/' + quiz.id + '/answer', 'PUT', { choice, name });
       if (current?.id === quiz.id && current.index === quiz.index) {
         show(result);
-        setFeedback(status, '');
       }
     } catch (error) { setFeedback(status, message(error), true); }
     finally {
@@ -394,6 +453,13 @@ export function hostQuiz(
 
   function statusLine(quiz: PartyQuiz) {
     if (quiz.phase === 'ended') return quiz.practice ? 'Practice board' : 'The board';
+    if (quiz.auto && quiz.phase === 'show') {
+      const left = remainingSeconds(quiz, timerOffset);
+      const wait = quiz.expected && quiz.expected > 0
+        ? `${quiz.answered} of ${quiz.expected} · started with ${quiz.expected}`
+        : answeredLabel(quiz);
+      return `Auto · ${quizHeading(quiz)} · ${wait} · ${left > 0 ? timerText(left) : 'Pens down'}`;
+    }
     const bits = [quizHeading(quiz), answeredLabel(quiz)];
     if (quiz.auto) bits.unshift('Auto');
     if (quiz.phase === 'show') {
@@ -467,7 +533,7 @@ export function hostQuiz(
     paintDock(quiz);
     tickClock();
     if (!quiz || ended) return;
-    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.auto, quiz.practice, quiz.round, quiz.correct, quiz.counts, quiz.leaderboard, quiz.shoutWinner, quiz.payoff]);
+    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.auto, quiz.practice, quiz.round, quiz.correct, quiz.counts, quiz.leaderboard, quiz.shoutWinner, quiz.payoff, quiz.stoppedEarly]);
     if (renderKey !== key) {
       const shoutValue = management.querySelector<HTMLInputElement>('[name=shout]')?.value ?? quiz.shoutWinner ?? '';
       renderKey = key;
@@ -475,14 +541,16 @@ export function hostQuiz(
       const primary = primaryAction(quiz);
       const question = quiz.question;
       management.innerHTML = quiz.phase === 'ended'
-        ? `<h4>${quiz.practice ? 'Practice board' : 'The board'}</h4>
+        ? `<h4>${quiz.practice ? 'Practice board' : quiz.stoppedEarly ? 'Round stopped' : 'The board'}</h4>
            ${(quiz.leaderboard ?? []).length
-             ? `<ol class="quiz-leaderboard">${(quiz.leaderboard ?? []).map(entry =>
-               `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
+             ? leaderboardMarkup(quiz.leaderboard ?? [])
              : '<p class="small">No phone scores.</p>'}
-           ${quiz.practice ? '<p class="small">Practice. This doesn’t count.</p>' : ''}
+           ${quiz.practice ? '<p class="small">Practice. This doesn’t count.</p>'
+             : quiz.stoppedEarly ? '<p class="small">Unused questions stay in the bank.</p>' : ''}
            <button class="btn primary quiz-host-primary" data-quiz-action="dismiss">Clear</button>`
         : `<p class="quiz-host-live-line" data-quiz-live>${escape(statusLine(quiz))}</p>
+           ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
+           ${progressMarkup(quiz)}
            ${question ? `<p class="quiz-host-question">${escape(question.text)}</p>${hostOptionsMarkup(quiz)}` : ''}
            ${quiz.phase === 'reveal' && quiz.payoff ? `<p class="quiz-host-payoff">${escape(quiz.payoff)}</p>` : ''}
            ${quiz.phase === 'reveal' && !quiz.auto ? `

@@ -340,12 +340,20 @@ async def quiz_view(
         "payoff": None,
         "leaderboard": leaderboard(scores) if phase == "ended" or host else None,
         "you": personal_score(scores, voter) if phase == "ended" else None,
+        "playedThrough": quiz.get("playedThrough"),
+        "stoppedEarly": False,
         "question": None,
         "bank": bank if host else None,
     }
     if phase == "ended":
         view["leaderboard"] = leaderboard(scores)
         view["you"] = personal_score(scores, voter)
+        through = quiz.get("playedThrough")
+        view["stoppedEarly"] = (
+            not quiz.get("practice")
+            and total > 0
+            and (through is None or int(through) < total - 1)
+        )
         return view
 
     if index < 0 or index >= total:
@@ -360,6 +368,12 @@ async def quiz_view(
         view["autoAt"] = None
         view["leaderboard"] = leaderboard(scores)
         view["you"] = personal_score(scores, voter)
+        through = ended.get("playedThrough")
+        view["stoppedEarly"] = (
+            not ended.get("practice")
+            and total > 0
+            and (through is None or int(through) < total - 1)
+        )
         view["bank"] = bank_summary(event) if host else None
         return view
 

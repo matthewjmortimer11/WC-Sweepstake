@@ -1263,6 +1263,7 @@ async def test_christmas_quiz_rounds_used_and_practice_ignored(client, monkeypat
         ended = await host.post(f"{quizzes}/{quiz_id}/end")
         assert ended.status_code == 200
         assert ended.json()["you"] is None  # host view has no voter
+        assert ended.json()["stoppedEarly"] is True
         cleared = await host.post(f"{quizzes}/{quiz_id}/dismiss")
         assert cleared.json()["bank"]["usedCount"] == 1
         assert cleared.json()["bank"]["roundsLeft"] == 10

@@ -328,6 +328,21 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   outline: 3px solid #ffe0a3; outline-offset: 2px; box-shadow: 0 0 0 1px #ffe0a355;
 }
 .quiz-options .quiz-miss, .guest-quiz-options .quiz-miss { opacity: .4; }
+.quiz-options.quiz-reveal .quiz-miss,
+.guest-quiz-options.quiz-reveal .quiz-miss {
+  animation: quiz-miss-fade .5s ease forwards;
+  animation-delay: var(--quiz-stagger, 0ms);
+  opacity: 1;
+}
+.quiz-options.quiz-reveal .quiz-correct,
+.guest-quiz-options.quiz-reveal .quiz-correct {
+  animation: quiz-correct-hold .55s ease both;
+  animation-delay: var(--quiz-stagger, 120ms);
+}
+.quiz-options.quiz-locked li,
+.guest-quiz-options.quiz-locked .quiz-choice {
+  filter: saturate(.75); opacity: .88;
+}
 .tv-quiz .quiz-timer {
   margin-top: 1rem; height: .55rem; border-radius: 1rem; background: #fff2; overflow: hidden;
 }
@@ -338,7 +353,15 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 }
 .tv-quiz .quiz-tv-foot { margin-top: 1rem; display: grid; gap: .55rem; }
 .tv-quiz .tv-poll-count { margin: 0; font-size: clamp(1.05rem, 1.7vw, 1.55rem); }
-.quiz-tv-reveal { display: grid; gap: .45rem; }
+.quiz-tv-locked {
+  margin: 0; display: flex; flex-wrap: wrap; gap: .55rem 1rem; align-items: baseline;
+  font-size: clamp(1.05rem, 1.7vw, 1.55rem);
+}
+.quiz-tv-locked strong {
+  color: var(--accent);
+  font: 500 clamp(1.4rem, 2.4vw, 2.2rem)/1.1 var(--serif);
+}
+.quiz-tv-reveal { display: grid; gap: .45rem; animation: quiz-fact-in .45s ease .28s both; }
 .quiz-tv-payoff {
   margin: 0; color: #f6e7c8;
   font: 400 clamp(1.35rem, 2.4vw, 2.2rem)/1.25 var(--serif);
@@ -347,9 +370,54 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   margin: 0; color: var(--accent);
   font: 500 clamp(1.05rem, 1.7vw, 1.45rem)/1.2 var(--sans); letter-spacing: .04em;
 }
+.quiz-tv-finale .quiz-leaderboard li.is-champion {
+  padding: .55rem 0 .15rem; border-top: 0;
+  font-size: clamp(2rem, 4vw, 3.6rem); color: #f6e7c8;
+}
+.quiz-tv-finale .quiz-leaderboard li.is-champion strong {
+  font-size: clamp(1.2rem, 2vw, 1.8rem);
+}
+.quiz-ribbon {
+  margin: 0 0 .55rem; width: fit-content; padding: .35rem .75rem;
+  border: 1px solid #e7c27d66; border-radius: .3rem;
+  color: #f1d395; background: #e7c27d18;
+  font: 700 .75rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase;
+}
+.quiz-progress {
+  display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .85rem;
+}
+.quiz-progress span {
+  width: .55rem; height: .55rem; border-radius: 50%; background: #fff2;
+}
+.quiz-progress span.is-done { background: #e7c27d88; }
+.quiz-progress span.is-now { background: #ffe0a3; box-shadow: 0 0 0 3px #e7c27d33; }
+.quiz-count-pulse { animation: quiz-count-pulse .35s ease; }
 .tv-quiz.quiz-beat-in { animation: quiz-beat-in .22s ease-out; }
+@keyframes quiz-count-pulse {
+  from { color: #ffe0a3; transform: translateY(.15rem); }
+  to { color: inherit; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-quiz.quiz-beat-in,
+  .quiz-options.quiz-reveal .quiz-miss,
+  .quiz-options.quiz-reveal .quiz-correct,
+  .quiz-tv-reveal,
+  .quiz-count-pulse { animation: none !important; }
+}
 @keyframes quiz-beat-in {
   from { opacity: .4; transform: translateY(.4rem); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes quiz-miss-fade {
+  to { opacity: .35; transform: scale(.98); }
+}
+@keyframes quiz-correct-hold {
+  from { transform: scale(.98); }
+  55% { transform: scale(1.02); }
+  to { transform: none; box-shadow: 0 0 0 1px #ffe0a355, 0 .6rem 1.8rem #0006; }
+}
+@keyframes quiz-fact-in {
+  from { opacity: 0; transform: translateY(.45rem); }
   to { opacity: 1; transform: none; }
 }
 .quiz-leaderboard {
@@ -361,6 +429,7 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   font: 400 clamp(1.5rem, 2.8vw, 2.8rem)/1.05 var(--serif);
 }
 .quiz-leaderboard strong { color: var(--accent); font: 500 clamp(.95rem, 1.4vw, 1.4rem) var(--sans); }
+.quiz-leaderboard li.is-champion { color: #f6e7c8; }
 .feature-layout.quiz-on {
   grid-template-columns: minmax(0, 1.7fr) minmax(14rem, .75fr);
 }

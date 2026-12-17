@@ -71,6 +71,8 @@ export type PartyQuiz = {
   payoff: string | null;
   leaderboard: QuizScore[] | null;
   you: QuizYou | null;
+  playedThrough: number | null;
+  stoppedEarly: boolean;
   bank: QuizBank | null;
 };
 export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 'switch' | 'rummy';

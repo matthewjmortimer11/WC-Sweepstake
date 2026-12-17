@@ -514,11 +514,19 @@ function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
   if (bar) bar.style.width = `${fill}%`;
   const answered = quizPanel.querySelector('[data-quiz-answered]');
   if (answered) {
-    answered.textContent = quiz.phase === 'show'
+    const next = quiz.phase === 'show'
       ? (quiz.expected && quiz.expected > 0
         ? `${quiz.answered} of ${quiz.expected} in`
         : `${quiz.answered} in`)
       : quiz.phase === 'locked' ? `${quiz.answered} locked` : answered.textContent;
+    if (next && next !== answered.textContent) {
+      answered.textContent = next;
+      answered.classList.remove('quiz-count-pulse');
+      void (answered as HTMLElement).offsetWidth;
+      answered.classList.add('quiz-count-pulse');
+    } else if (next) {
+      answered.textContent = next;
+    }
   }
 }
 

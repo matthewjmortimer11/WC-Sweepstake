@@ -85,6 +85,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       </div>
     </section>
     <div class="shell"><p class="feedback" id="guest-feedback" role="status"></p></div>
+    <a class="quiz-live-nudge" id="quiz-nudge" href="#quiz" hidden>Christmas quiz is live · Answer now <span aria-hidden="true">→</span></a>
     <div class="guest-connection" id="guest-connection" role="status" hidden>Connection lost. Reconnecting…</div>
     <div class="shell guest-content" id="guest-detail" hidden>
       <a class="btn guest-back" href="#home"><span aria-hidden="true">←</span> Party menu</a>
@@ -236,6 +237,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   let timerOffset = 0;
   let tableKey = '';
   let tableTick = 0;
+  let openedQuizId = '';
   const lastCall = () => lastOrdersClock(data, Date.now() + timerOffset);
   const tableTimer = element<HTMLElement>(app, '#guest-timer');
   const showPoll = guestGamePoll(element(app, '#guest-game-poll'), endpoint, refresh);
@@ -278,7 +280,16 @@ export async function guest(app: HTMLElement, publicId: string) {
     if (quiz.phase === 'show') return quiz.practice ? 'Practice · answer now' : `Q${quiz.index + 1} of ${quiz.total} · answer now`;
     if (quiz.phase === 'locked') return 'Pens down';
     if (quiz.phase === 'reveal') return 'The answer';
-    return quiz.practice ? 'Practice board' : 'The board';
+    return quiz.practice ? 'Practice board' : quiz.stoppedEarly ? 'Round stopped' : 'The board';
+  }
+
+  function drawQuizNudge() {
+    const nudge = element<HTMLElement>(app, '#quiz-nudge');
+    const quiz = data.quiz;
+    const needsAnswer = Boolean(quiz && quiz.phase === 'show' && !quiz.choice);
+    const away = view === 'drinks' || view === 'menu' || view === 'songs' || view === 'receipts' || view === 'bring';
+    nudge.hidden = !(needsAnswer && away);
+    nudge.classList.toggle('is-urgent', needsAnswer && away);
   }
 
   function drawTable() {
@@ -294,7 +305,18 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
     showQuiz(data.quiz ?? null, data.serverNow);
-    if (!data.quiz && view === 'quiz') location.hash = '#home';
+    drawQuizNudge();
+    if (!data.quiz) {
+      openedQuizId = '';
+      if (view === 'quiz') location.hash = '#home';
+    } else if (data.quiz.id !== openedQuizId) {
+      openedQuizId = data.quiz.id;
+      // Pull people into the show when a round starts — leave drinkers alone.
+      if ((view === 'home' || view === 'table') && data.quiz.phase !== 'ended') {
+        location.hash = '#quiz';
+        return;
+      }
+    }
     if (view !== 'table') return;
     showPoll(data.poll ?? null);
     const key = JSON.stringify(rules);
