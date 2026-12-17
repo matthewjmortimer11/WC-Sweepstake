@@ -31,6 +31,7 @@ class PartyEvent(Base):
     next_order: Mapped[int] = mapped_column(Integer, default=1)
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     game_poll: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    quiz: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     messages_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -63,6 +64,18 @@ class PartyGameVote(Base):
     poll_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     voter: Mapped[str] = mapped_column(String(64), primary_key=True)
     game: Mapped[str] = mapped_column(String(48))
+
+
+class PartyQuizAnswer(Base):
+    __tablename__ = "party_quiz_answers"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
+    quiz_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    question_id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    voter: Mapped[str] = mapped_column(String(64), primary_key=True)
+    choice: Mapped[str] = mapped_column(String(8))
+    name: Mapped[str] = mapped_column(String(30))
+    answered: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class PartyPairing(Base):

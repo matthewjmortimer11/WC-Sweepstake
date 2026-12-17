@@ -84,9 +84,12 @@ async def clear_poll(db: AsyncSession, event: PartyEvent) -> None:
 @router.post("/host/{event_id}/game-poll", status_code=201)
 async def open_poll(event_id: str, body: PollStart, request: Request):
     async with AsyncSessionLocal.begin() as db:
+        from party.quiz import clear_quiz
+
         event = await screen_event(db, request, event_id)
         if event.game_poll:
             raise HTTPException(409, "Dismiss the current vote before starting another.")
+        await clear_quiz(db, event)
         event.game_poll = {
             "id": str(uuid4()), "options": [{"id": game.id, "name": game.name,
                          "rules": game.rules.model_dump(exclude_none=True) if game.rules else None}

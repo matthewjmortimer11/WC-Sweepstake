@@ -5,6 +5,7 @@ import { clockTime } from './party-ui';
 import { guestGamePoll } from './game-poll';
 import { coupPhone, hubStatus } from './coup-phone';
 import { bringStatus, guestBring, thanksBlock, wireThanks } from './bring';
+import { guestQuiz } from './quiz';
 import { guestMusic } from './music';
 import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
@@ -62,6 +63,7 @@ export async function guest(app: HTMLElement, publicId: string) {
           <a class="welcome-action welcome-bring" id="welcome-bring" href="#bring" hidden>${icon('bottle', 'welcome-icon')}<span><strong>Bring a bottle</strong><small id="bring-status"></small></span><span aria-hidden="true">→</span></a>
           <a class="welcome-action" id="welcome-browse" href="#menu">${icon('menu', 'welcome-icon')}<strong>Drinks menu</strong><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-vote" id="welcome-vote" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Vote for the next game</strong><span aria-hidden="true">→</span></a>
+          <a class="welcome-action welcome-vote" id="welcome-quiz" href="#table" hidden>${icon('vote', 'welcome-icon')}<strong>Christmas quiz</strong><span aria-hidden="true">→</span></a>
           ${data.music ? `<a class="welcome-action" href="#songs">${icon('music', 'welcome-icon')}<strong>Add a song</strong><span aria-hidden="true">→</span></a>` : ''}
           <button type="button" class="welcome-action welcome-snow" id="welcome-snow" hidden>${icon('snow', 'welcome-icon')}<span><strong>Make it snow</strong><small id="snow-status"></small></span></button>
         </nav>
@@ -93,6 +95,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       <section id="table" class="section stack" aria-labelledby="table-title" hidden>
         <h2 id="table-title" tabindex="-1">At the table</h2>
         <section class="panel stack" id="guest-game-poll" aria-label="Game vote" hidden></section>
+        <section class="panel stack" id="guest-quiz" aria-label="Christmas quiz" hidden></section>
         <div id="guest-timer" class="guest-table-timer" hidden><span></span><strong></strong></div>
         <div id="guest-rules"></div>
         <p id="table-empty" class="muted">Check back when a game starts.</p>
@@ -226,6 +229,11 @@ export async function guest(app: HTMLElement, publicId: string) {
   const lastCall = () => lastOrdersClock(data, Date.now() + timerOffset);
   const tableTimer = element<HTMLElement>(app, '#guest-timer');
   const showPoll = guestGamePoll(element(app, '#guest-game-poll'), endpoint, refresh);
+  const showQuiz = guestQuiz(
+    element(app, '#guest-quiz'), endpoint, refresh,
+    () => data.profile?.name || rememberedName,
+    askName,
+  );
   const coup = coupPhone(element(app, '#coup'), endpoint, () => data.profile?.name || rememberedName, () => { void refresh(); });
   const getName = async () => data.profile?.name || rememberedName || await askName();
   const bring = guestBring(element(app, '#bring'), endpoint, getName, refresh);
@@ -257,12 +265,15 @@ export async function guest(app: HTMLElement, publicId: string) {
   function drawTable() {
     const rules = data.screen?.rules;
     const voting = data.poll?.status === 'open';
-    const hasContent = Boolean(rules || data.screen?.timer || data.poll);
+    const quizOpen = data.quiz?.phase === 'show';
+    const hasContent = Boolean(rules || data.screen?.timer || data.poll || data.quiz);
     element<HTMLElement>(app, '#welcome-vote').hidden = !voting;
-    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting;
+    element<HTMLElement>(app, '#welcome-quiz').hidden = !quizOpen;
+    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting || quizOpen;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
     if (view !== 'table') return;
     showPoll(data.poll ?? null);
+    showQuiz(data.quiz ?? null);
     const key = JSON.stringify(rules);
     if (tableKey !== key) {
       tableKey = key;

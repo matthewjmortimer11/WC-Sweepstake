@@ -39,6 +39,26 @@ export type GamePoll = {
   choice: string | null;
   options: { id: string; name: string; hasRules: boolean; votes: number | null }[];
 };
+export type QuizPhase = 'show' | 'locked' | 'reveal' | 'ended';
+export type QuizOption = { id: string; text: string };
+export type QuizQuestion = { id: string; text: string; options: QuizOption[] };
+export type QuizScore = { name: string; points: number };
+export type PartyQuiz = {
+  id: string;
+  phase: QuizPhase;
+  index: number;
+  total: number;
+  question: QuizQuestion | null;
+  questionEndsAt: string | null;
+  shoutWinner: string | null;
+  answered: number;
+  counts: Record<string, number> | null;
+  choice: string | null;
+  result: 'correct' | 'wrong' | null;
+  correct: string | null;
+  payoff: string | null;
+  leaderboard: QuizScore[] | null;
+};
 export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 'switch' | 'rummy';
 export type RulesCard = { title: string; lines: string[]; illustration?: RulesIllustration };
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
@@ -70,7 +90,7 @@ export type GuestData = OrderService & {
   name: string; menuVersion: number; menu: Drink[];
   orders: Order[]; maxPerOrder: number; joined: boolean; orderScope: string | null; music: boolean;
   signIn: boolean; profile: { id: string; name: string } | null;
-  screen: ScreenState; poll: GamePoll | null;
+  screen: ScreenState; poll: GamePoll | null; quiz: PartyQuiz | null;
   snowRequests?: { enabled: boolean; cooldown: number };
   coup?: CoupSummary | null;
   bring?: BringData; thanks?: ReceivedThanks;
@@ -87,6 +107,7 @@ export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 
 
 export type DisplayData = OrderService & {
   guestUrl: string; menu: Drink[]; menuVersion: number;
-  screen: ScreenState; poll: GamePoll | null; settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
+  screen: ScreenState; poll: GamePoll | null; quiz: PartyQuiz | null;
+  settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
   coup?: CoupSummary | null; moments?: Moment[];
 };

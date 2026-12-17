@@ -10,6 +10,7 @@ import { HostStats } from './host-stats';
 import { hostMusic } from './music';
 import { createSettingsForm, defaults } from './settings';
 import { hostGamePoll } from './game-poll';
+import { hostQuiz } from './quiz';
 import { hostScreen } from './screen';
 import { lastOrdersClock, timerText } from './timer';
 import type { HostData, Order, State } from './types';
@@ -49,6 +50,7 @@ export async function host(app: HTMLElement, id: string) {
   let refreshMusic: (() => Promise<void>) | undefined;
   let syncScreen: ReturnType<typeof hostScreen> | undefined;
   let syncGamePoll: ReturnType<typeof hostGamePoll> | undefined;
+  let syncQuiz: ReturnType<typeof hostQuiz> | undefined;
   let refreshCount = 0;
   let serverOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
   let changingOrders = false;
@@ -229,10 +231,12 @@ export async function host(app: HTMLElement, id: string) {
         <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
         <p class="small" id="menu-override" role="status"></p></div>
         <section id="host-coup" class="panel stack coup-host"></section>
+        <section id="host-quiz" class="panel stack"></section>
         <section id="host-game-poll" class="panel stack"></section>
         <div id="tv-live" class="stack"></div>
         <details class="panel"><summary>Settings · TV, songs and snow</summary><div id="tv-settings" class="section"></div></details>`;
       hostCoup(element(body, '#host-coup'), endpoint);
+      syncQuiz = hostQuiz(element(body, '#host-quiz'), endpoint, refresh);
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();
@@ -292,6 +296,7 @@ export async function host(app: HTMLElement, id: string) {
   }
 
   function updateDisplayStatus() {
+    syncQuiz?.(data.quiz ?? null, data.state === 'closed');
     syncGamePoll?.(data.poll ?? null, data.state === 'closed');
     syncScreen?.(data.screen, data.state === 'closed', data.serverNow);
     element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';

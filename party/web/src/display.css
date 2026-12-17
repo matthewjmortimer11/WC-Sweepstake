@@ -283,6 +283,44 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .tv-poll-count { margin: .9rem 0 0; color: var(--muted); font-size: clamp(.9rem, 1.45vw, 1.4rem); }
 .tv-winning-game { font: 400 clamp(2.6rem, 6.5vw, 6.5rem)/1.05 var(--serif); overflow-wrap: anywhere; }
 
+.tv-quiz { background: #14110cf6; width: min(46rem, 100%); }
+.quiz-question {
+  margin: 0 0 1rem; color: #fff8ea;
+  font: 400 clamp(1.45rem, 2.6vw, 2.55rem)/1.2 var(--serif);
+  overflow-wrap: anywhere;
+}
+.quiz-options {
+  margin: 0; padding: 0; list-style: none;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem;
+}
+.quiz-options li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .7rem; align-items: center;
+  min-height: 3.6rem; padding: .7rem .85rem; border-radius: .55rem; border: 1px solid transparent;
+  font: 500 clamp(1rem, 1.55vw, 1.45rem)/1.2 var(--sans); overflow-wrap: anywhere;
+}
+.quiz-options .quiz-mark {
+  display: grid; place-items: center; width: 1.85rem; height: 1.85rem; border-radius: .35rem;
+  background: #0006; font: 700 .95rem/1 var(--sans);
+}
+.quiz-options strong { font: 600 clamp(.9rem, 1.3vw, 1.25rem) var(--sans); white-space: nowrap; }
+.quiz-options .quiz-a { background: #8b2e2ecc; }
+.quiz-options .quiz-b { background: #1f4f8ccc; }
+.quiz-options .quiz-c { background: #8a6a14cc; }
+.quiz-options .quiz-d { background: #1f6a3ccc; }
+.quiz-options .quiz-correct {
+  outline: 2px solid #ffe0a3; outline-offset: 1px; box-shadow: 0 0 0 1px #ffe0a355;
+}
+.quiz-options .quiz-miss { opacity: .42; }
+.quiz-leaderboard {
+  margin: .4rem 0 0; padding: 0; list-style: none; display: grid; gap: .55rem;
+}
+.quiz-leaderboard li {
+  display: flex; justify-content: space-between; gap: 1rem; align-items: baseline;
+  padding-top: .35rem; border-top: 1px solid #fff3;
+  font: 400 clamp(1.5rem, 2.8vw, 2.8rem)/1.05 var(--serif);
+}
+.quiz-leaderboard strong { color: var(--accent); font: 500 clamp(.95rem, 1.4vw, 1.4rem) var(--sans); }
+
 /* The featured card and the room controls have separate tracks. */
 .tv-left, .tv-feature, .tv-side, .tv-side-head, .tv-side-foot { display: contents; }
 .stage.feature-layout {
@@ -302,7 +340,8 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .feature-layout .tv-feature { display: flex; align-items: flex-start; min-height: 0; min-width: 0; }
 .feature-layout .tv-rules { position: static; }
 .feature-layout .display-music { position: static; width: min(27rem, 100%); max-height: 100%; }
-.presenting .display-music, .presenting .backdrop, .presenting.menu-open .tv-rules { display: none; }
+.presenting .display-music, .presenting .backdrop,
+.presenting.menu-open .tv-rules, .presenting.menu-open .tv-quiz, .presenting.menu-open .tv-game-poll { display: none; }
 .feature-layout .tv-side { display: flex; flex-direction: column; gap: 1rem; min-height: 0; min-width: 0; }
 .feature-layout .tv-side-head {
   display: flex; align-items: flex-start; justify-content: flex-end; flex-wrap: wrap; gap: .5rem;

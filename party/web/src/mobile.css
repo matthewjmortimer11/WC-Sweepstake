@@ -300,6 +300,18 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .poll-results .poll-winner, .winner-name { color: var(--accent); }
 .winner-name { font: 400 2.1rem/1.1 var(--serif); margin-bottom: .45rem; overflow-wrap: anywhere; }
 .poll-game-checks { gap: .15rem .85rem; }
+.quiz-guest-question { margin: 0; font: 400 1.35rem/1.25 var(--serif); }
+.quiz-guest-results { margin: 0; padding: 0; list-style: none; }
+.quiz-guest-results li { padding-block: .4rem; border-bottom: 1px solid var(--line); }
+.quiz-guest-results .quiz-correct, .quiz-host-options .quiz-correct { color: var(--accent); }
+.quiz-host-options { margin: 0; padding: 0; list-style: none; }
+.quiz-host-options li { padding-block: .35rem; border-bottom: 1px solid var(--line); }
+.quiz-leaderboard { margin: 0; padding: 0; list-style: none; }
+.quiz-leaderboard li {
+  display: flex; justify-content: space-between; gap: .85rem; align-items: baseline;
+  padding-block: .4rem; border-bottom: 1px solid var(--line);
+}
+.quiz-leaderboard strong { color: var(--accent); white-space: nowrap; }
 
 .guest-connection {
   position: fixed; z-index: 3; inset: max(.65rem, env(safe-area-inset-top)) .65rem auto;

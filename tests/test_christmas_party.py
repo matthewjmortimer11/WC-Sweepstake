@@ -969,3 +969,94 @@ async def test_house_menu_additions_only_add_and_the_host_chooses_the_drinks(cli
         assert drinks["elderflower-gin-tonic"]["available"] is True
         lemon = next(c for g in drinks["elderflower-gin-tonic"]["groups"] if g["id"] == "garnish" for c in g["choices"] if c["id"] == "lemon")
         assert lemon["available"] is False
+
+
+async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypatch):
+    from party import social
+    from party.quiz_pack import QUESTIONS
+
+    await provision(monkeypatch)
+    monkeypatch.setenv("PARTY_GOOGLE_CLIENT_ID", "test-google-client")
+
+    async def verify(credential, client_id):
+        return {"sub": "quiz-guest", "nonce": credential}
+
+    monkeypatch.setattr(social, "verified_google", verify)
+    async with browser() as host, browser() as alice, browser() as bob, browser() as tv, browser() as outsider:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        await join(bob)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+        quizzes = host_path + "/quiz"
+
+        assert (await bob.post(quizzes)).status_code == 401
+        opened = await host.post(quizzes)
+        assert opened.status_code == 201, opened.text
+        quiz = opened.json()
+        quiz_id = quiz["id"]
+        assert quiz["phase"] == "show" and quiz["index"] == 0 and quiz["correct"] == QUESTIONS[0]["correct"]
+        assert (await host.post(quizzes)).status_code == 409
+
+        answer = f"{guest_path}/quiz/{quiz_id}/answer"
+        assert (await outsider.put(answer, json={"choice": "a", "name": "Out"})).status_code == 401
+        assert (await alice.put(answer, json={"choice": "z", "name": "Alice"})).status_code == 422
+
+        public = (await tv.get(tv_path)).json()["quiz"]
+        assert public["phase"] == "show" and public["correct"] is None and public["payoff"] is None
+        assert public["counts"] is None and "voter" not in str(public)
+        guest_open = (await alice.get(guest_path)).json()["quiz"]
+        assert guest_open["correct"] is None and guest_open["choice"] is None
+
+        first = await alice.put(answer, json={"choice": "b", "name": "Alice"})
+        assert first.status_code == 200 and first.json()["choice"] == "b" and first.json()["answered"] == 1
+        changed = await alice.put(answer, json={"choice": QUESTIONS[0]["correct"], "name": "Alice"})
+        assert changed.json()["choice"] == QUESTIONS[0]["correct"] and changed.json()["answered"] == 1
+        assert (await bob.put(answer, json={"choice": "c", "name": "Bob"})).json()["answered"] == 2
+
+        claim_nonce = (await alice.post(guest_path + "/account/challenge")).json()["nonce"]
+        assert (await alice.post(guest_path + "/account/login", json={"credential": claim_nonce})).status_code == 200
+        assert (await alice.get(guest_path)).json()["quiz"]["choice"] == QUESTIONS[0]["correct"]
+
+        locked = await host.post(f"{quizzes}/{quiz_id}/lock")
+        assert locked.json()["phase"] == "locked" and locked.json()["counts"][QUESTIONS[0]["correct"]] == 1
+        assert (await bob.put(answer, json={"choice": "a", "name": "Bob"})).status_code == 409
+        tv_locked = (await tv.get(tv_path)).json()["quiz"]
+        assert tv_locked["counts"] and tv_locked["correct"] is None
+
+        revealed = await host.post(f"{quizzes}/{quiz_id}/reveal", json={"shoutWinner": "Claire"})
+        assert revealed.json()["phase"] == "reveal" and revealed.json()["shoutWinner"] == "Claire"
+        assert revealed.json()["correct"] == QUESTIONS[0]["correct"]
+        alice_view = (await alice.get(guest_path)).json()["quiz"]
+        assert alice_view["result"] == "correct" and alice_view["correct"] == QUESTIONS[0]["correct"]
+        bob_view = (await bob.get(guest_path)).json()["quiz"]
+        assert bob_view["result"] == "wrong"
+        tv_reveal = (await tv.get(tv_path)).json()["quiz"]
+        assert tv_reveal["correct"] == QUESTIONS[0]["correct"] and tv_reveal["shoutWinner"] == "Claire"
+
+        again = await host.post(f"{quizzes}/{quiz_id}/reveal", json={"shoutWinner": "Dan"})
+        assert again.json()["shoutWinner"] == "Dan"
+        assert again.json()["leaderboard"][0]["points"] == 1
+        assert again.json()["leaderboard"][0]["name"]
+
+        nxt = await host.post(f"{quizzes}/{quiz_id}/next")
+        assert nxt.json()["phase"] == "show" and nxt.json()["index"] == 1 and nxt.json()["shoutWinner"] is None
+        assert (await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer",
+            json={"choice": QUESTIONS[1]["correct"], "name": "Alice"},
+        )).status_code == 200
+
+        ended = await host.post(f"{quizzes}/{quiz_id}/end")
+        assert ended.json()["phase"] == "ended" and ended.json()["leaderboard"]
+        assert ended.json()["leaderboard"][0]["points"] >= 1
+        assert (await tv.get(tv_path)).json()["quiz"]["phase"] == "ended"
+        assert (await host.post(f"{quizzes}/{quiz_id}/dismiss")).status_code == 200
+        assert (await tv.get(tv_path)).json()["quiz"] is None
+
+        restarted = await host.post(quizzes)
+        assert restarted.status_code == 201
+        card = {"title": "Rules", "lines": ["One rule."]}
+        assert (await host.put(host_path + "/screen/rules", json={"card": card})).status_code == 200
+        assert (await tv.get(tv_path)).json()["quiz"] is None

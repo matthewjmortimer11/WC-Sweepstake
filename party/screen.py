@@ -78,7 +78,11 @@ async def screen_event(db, request: Request, event_id: str):
 @router.put("/rules")
 async def set_rules(event_id: str, body: RulesUpdate, request: Request):
     async with AsyncSessionLocal.begin() as db:
+        from party.quiz import clear_quiz
+
         event = await screen_event(db, request, event_id)
+        if body.card is not None:
+            await clear_quiz(db, event)
         event.screen = {**screen_view(event), "rules": body.card.model_dump(exclude_none=True) if body.card else None}
         return event.screen
 

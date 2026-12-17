@@ -7,6 +7,7 @@ import spotifyLogo from './spotify-white.png';
 import starterMenu from '../../menu.json';
 import { api, ApiError, element, escape, message, poll, setBusy, useStorage } from './common';
 import { displayPollMarkup } from './game-poll';
+import { displayQuizMarkup } from './quiz';
 import { photos } from './photos';
 import { rulesIllustration } from './rules-illustrations';
 import { boardPage, pageAt, planRules, SPOT_SECONDS, type RulesPage } from './rules-plan';
@@ -19,7 +20,7 @@ import { playIntro } from './intro';
 import { createCrystals } from './stage-fx';
 import { defaults, isMenuOpen, validateSettings, withQuery } from './settings';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
-import type { DisplayData, DisplayNotice, Drink, GamePoll, OrderService, RulesCard, ScreenState, Settings } from './types';
+import type { DisplayData, DisplayNotice, Drink, GamePoll, OrderService, PartyQuiz, RulesCard, ScreenState, Settings } from './types';
 
 const id = location.pathname.split('/')[3] || 'christmas';
 const endpoint = '/display/' + id;
@@ -36,6 +37,7 @@ const orderCards = element<HTMLElement>(ordersPanel, '#order-cards');
 const connection = element<HTMLElement>(stage, '#display-connection');
 const rulesPanel = element<HTMLElement>(stage, '#tv-rules');
 const pollPanel = element<HTMLElement>(stage, '#tv-game-poll');
+const quizPanel = element<HTMLElement>(stage, '#tv-quiz');
 const lastOrdersPanel = element<HTMLElement>(stage, '#tv-last-orders');
 const timerPanel = element<HTMLElement>(stage, '#tv-timer');
 const timerLabel = element(timerPanel, '#tv-timer-label');
@@ -70,7 +72,9 @@ let rulesSince = 0;
 let rulesPage = -1;
 let rulesShown = false;
 let pollKey = '';
+let quizKey = '';
 let gamePoll: GamePoll | null = null;
+let partyQuiz: PartyQuiz | null = null;
 let presenting = false;
 let timerOffset = 0;
 let orderService: OrderService | undefined;
@@ -480,11 +484,25 @@ function renderGamePoll(poll: GamePoll | null) {
   pollPanel.innerHTML = displayPollMarkup(poll, !qr.hidden);
 }
 
+function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
+  quizPanel.hidden = !quiz;
+  if (!quiz) return;
+  const remaining = quiz.questionEndsAt
+    ? Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (now + timerOffset)) / 1000))
+    : 0;
+  const key = JSON.stringify([quiz, qr.hidden, remaining > 0 ? remaining : 0]);
+  if (key === quizKey) return;
+  quizKey = key;
+  quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining);
+}
+
 function renderPresentation(now = new Date()) {
-  const showPoll = gamePoll?.onScreen && (!gamePoll.showUntil || Date.parse(gamePoll.showUntil) > now.getTime() + timerOffset);
+  const quiz = partyQuiz;
+  const showPoll = !quiz && gamePoll?.onScreen
+    && (!gamePoll.showUntil || Date.parse(gamePoll.showUntil) > now.getTime() + timerOffset);
   const poll = showPoll ? gamePoll : null;
-  const showRules = Boolean(screen.rules && !poll);
-  const next = Boolean(poll || showRules);
+  const showRules = Boolean(screen.rules && !poll && !quiz);
+  const next = Boolean(quiz || poll || showRules);
   if (next !== presenting) {
     presenting = next;
     stage.classList.toggle('presenting', next);
@@ -492,8 +510,10 @@ function renderPresentation(now = new Date()) {
     updateFeatureLayout();
   }
   const qrCaption = element(qr, 'p');
-  const caption = poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
+  const caption = quiz?.phase === 'show' ? 'Scan to play'
+    : poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
   if (qrCaption.textContent !== caption) qrCaption.textContent = caption;
+  renderQuiz(quiz, now.getTime());
   renderGamePoll(poll);
   renderRules(showRules, now.getTime());
 }
@@ -653,6 +673,7 @@ async function refresh() {
     screen = data.screen ?? { rules: null, timer: null };
     showSnowBurst(screen.snow);
     gamePoll = data.poll ?? null;
+    partyQuiz = data.quiz ?? null;
     coupTable.update(data.coup);
     moments.update(data.moments);
     renderPresentation();
@@ -678,6 +699,7 @@ async function refresh() {
       renderLastOrders();
       screen = { rules: null, timer: null };
       gamePoll = null;
+      partyQuiz = null;
       coupTable.update(null);
       renderPresentation();
       renderTimer();
