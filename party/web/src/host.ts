@@ -60,17 +60,25 @@ export async function host(app: HTMLElement, id: string) {
       <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill service-state"></span></div>
       <h1>Behind the bar</h1>
       <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.filter(([key]) => key !== 'music' || data.music).map(([key, text]) =>
-        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${icon(tabIcons[key], 'tab-icon')}<span class="tab-label">${text}</span>${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}</button>`).join('')}</nav>
+        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${icon(tabIcons[key], 'tab-icon')}<span class="tab-label">${text}</span>${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}${key === 'screen' ? '<span class="host-quiz-dot" hidden aria-label="Quiz live"></span>' : ''}</button>`).join('')}</nav>
     </div></header>
     <section class="shell section host-panel">
       <p id="host-feedback" role="status" class="feedback"></p>
       <div id="host-content" class="stack"></div>
     </section>
+    <aside id="quiz-dock" class="quiz-dock shell" hidden></aside>
     <dialog class="mobile-sheet" id="host-dialog" aria-labelledby="host-dialog-title"></dialog>
     <dialog class="mobile-sheet" id="manual-dialog" aria-labelledby="dialog-title"></dialog>`;
 
   const body = element<HTMLElement>(app, '#host-content');
   const feedback = element<HTMLElement>(app, '#host-feedback');
+  const quizDock = element<HTMLElement>(app, '#quiz-dock');
+  const quizHome = document.createElement('div');
+  quizHome.hidden = true;
+  app.append(quizHome);
+  const quizHold = document.createElement('section');
+  quizHold.className = 'panel stack';
+  quizHome.append(quizHold);
   const dialog = element<HTMLDialogElement>(app, '#host-dialog');
   const manual = new Composer(
     element(app, '#manual-dialog'), endpoint + '/orders',
@@ -78,6 +86,11 @@ export async function host(app: HTMLElement, id: string) {
     updateManual,
     order => { setFeedback(feedback, `Order ${order.number} received.`); void refresh(); },
   );
+  syncQuiz = hostQuiz(quizHold, endpoint, refresh, quizDock);
+
+  function parkQuizPanel() {
+    if (quizHold.parentElement !== quizHome) quizHome.append(quizHold);
+  }
 
   function announce() {
     const clock = lastOrdersClock(data, Date.now() + serverOffset);
@@ -102,6 +115,7 @@ export async function host(app: HTMLElement, id: string) {
       serverOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
       manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
       announce();
+      updateQuizChrome();
       if (tab === 'orders') renderQueue();
       else if (tab === 'menu') { menuEditor?.sync(data); library?.sync(data); }
       else if (tab === 'screen') updateDisplayStatus();
@@ -197,6 +211,8 @@ export async function host(app: HTMLElement, id: string) {
     refreshMusic = undefined;
     syncScreen = undefined;
     syncGamePoll = undefined;
+    parkQuizPanel();
+    body.classList.remove('quiz-focus');
     if (tab === 'orders') {
       renderedKey = '';
       noticeKey = '';
@@ -237,13 +253,14 @@ export async function host(app: HTMLElement, id: string) {
             `<button class="btn" type="button" data-scene="${id}">${scene.label}</button>`).join('')}</div>
           <p class="feedback" id="scene-feedback" role="status"></p>
         </section>
-        <section id="host-coup" class="panel stack coup-host"></section>
         <section id="host-quiz" class="panel stack"></section>
+        <section id="host-coup" class="panel stack coup-host"></section>
         <section id="host-game-poll" class="panel stack"></section>
         <div id="tv-live" class="stack"></div>
         <details class="panel"><summary>Settings · TV, songs and snow</summary><div id="tv-settings" class="section"></div></details>`;
+      const quizSlot = element<HTMLElement>(body, '#host-quiz');
+      quizSlot.replaceWith(quizHold);
       hostCoup(element(body, '#host-coup'), endpoint);
-      syncQuiz = hostQuiz(element(body, '#host-quiz'), endpoint, refresh);
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();
@@ -320,10 +337,20 @@ export async function host(app: HTMLElement, id: string) {
     }
   }
 
+  function updateQuizChrome() {
+    const live = Boolean(data.quiz) && data.state !== 'closed';
+    app.classList.toggle('quiz-running', live);
+    const dot = app.querySelector<HTMLElement>('.host-quiz-dot');
+    if (dot) dot.hidden = !live;
+    body.classList.toggle('quiz-focus', live && tab === 'screen');
+    syncQuiz?.(data.quiz ?? null, data.state === 'closed', data.serverNow);
+  }
+
   function updateDisplayStatus() {
-    syncQuiz?.(data.quiz ?? null, data.state === 'closed');
+    updateQuizChrome();
     syncGamePoll?.(data.poll ?? null, data.state === 'closed');
     syncScreen?.(data.screen, data.state === 'closed', data.serverNow);
+    if (tab !== 'screen') return;
     element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
       ? 'Menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -519,7 +546,7 @@ export async function host(app: HTMLElement, id: string) {
   manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
   announce();
   renderTab();
-  poll(refresh);
+  poll(refresh, () => data.quiz?.phase === 'show' ? 1000 : 3000);
   window.setInterval(() => { if (tab === 'orders') drawWaits(); }, 20000);
   window.setInterval(() => {
     if (!data.lastOrdersUntil) return;
