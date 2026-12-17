@@ -170,6 +170,32 @@ async def test_order_caps_and_stock_race(client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_tonight_bar_clear_and_restore(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest:
+        await sign_in(host)
+        await join(guest)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        before = (await host.get(host_path)).json()
+        assert before["recipeMenu"] and all(drink["available"] for drink in before["recipeMenu"])
+        cleared = await host.post(host_path + "/stock/drinks/availability", json={"available": False})
+        assert cleared.status_code == 200, cleared.text
+        assert all(not drink["available"] for drink in cleared.json()["recipeMenu"])
+        guest_menu = (await guest.get(guest_path)).json()["menu"]
+        assert guest_menu and all(not drink["available"] for drink in guest_menu)
+        one = before["recipeMenu"][0]["id"]
+        partial = await host.post(host_path + "/stock/drinks/availability", json={"available": True, "ids": [one]})
+        assert partial.status_code == 200
+        restored = {drink["id"]: drink["available"] for drink in partial.json()["recipeMenu"]}
+        assert restored[one] is True
+        assert sum(1 for on in restored.values() if on) == 1
+        all_on = await host.post(host_path + "/stock/drinks/availability", json={"available": True})
+        assert all_on.status_code == 200
+        assert all(drink["available"] for drink in all_on.json()["recipeMenu"])
+
+
+@pytest.mark.asyncio
 async def test_writes_reject_foreign_origin_and_party_is_opt_in(client, monkeypatch):
     monkeypatch.delenv("PARTY_ENABLED", raising=False)
     async with browser() as host:

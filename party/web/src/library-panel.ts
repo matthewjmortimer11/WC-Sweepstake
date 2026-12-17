@@ -28,7 +28,7 @@ export class LibraryPanel {
     root.className = 'panel library';
     root.innerHTML = `
       <div class="library-fresh" data-library-fresh hidden></div>
-      <details data-library-open>
+      <details data-library-open open>
         <summary><span class="library-title">Drink library</span><span class="pill" data-library-count>Loading</span></summary>
         <div class="stack library-body">
           <p class="small">Every drink a home bar can pour. It checks your stock list, so add a bottle and the drinks it opens up appear here.</p>

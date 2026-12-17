@@ -505,6 +505,7 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 }
 .quiz-host-live [data-quiz-start] { display: none; }
 .quiz-host-live .quiz-layout-picks { order: 20; opacity: .85; }
+.quiz-host-hint { margin: 0; color: var(--muted); }
 .quiz-host-live-line {
   margin: 0; color: var(--accent);
   font: 700 .78rem/1.2 var(--sans); letter-spacing: .06em; text-transform: uppercase;
@@ -541,16 +542,23 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
   background: var(--night); color: var(--ink); padding: 0 .85rem; font: inherit;
 }
 .quiz-dock {
-  position: sticky; bottom: .65rem; z-index: 8; display: flex; align-items: center; gap: .75rem;
-  margin: 0 auto .75rem; padding: .7rem .75rem .7rem 1rem; max-width: 40rem;
-  border: 1px solid var(--accent); border-radius: 1rem; background: #1a1510f2;
+  position: sticky; bottom: max(.55rem, env(safe-area-inset-bottom)); z-index: 8;
+  display: flex; align-items: center; gap: .75rem;
+  margin: 0 auto .75rem; padding: .75rem .8rem .75rem 1rem; max-width: 40rem;
+  border: 1px solid #e7c27d66; border-radius: 1rem; background: #1a1510f2;
   box-shadow: 0 .7rem 1.8rem #000a;
 }
+.quiz-dock[data-quiz-phase="show"] { border-color: var(--accent); }
+.quiz-dock[data-quiz-phase="locked"] { border-color: #f0c9b4aa; }
+.quiz-dock[data-quiz-phase="reveal"] { border-color: #f1d395; background: #22180ef5; }
+.quiz-dock[data-quiz-phase="ended"] { border-color: #e7c27d88; }
 .quiz-dock[hidden] { display: none; }
 .quiz-dock-copy { flex: 1; min-width: 0; display: grid; gap: .15rem; }
 .quiz-dock-copy strong { font-size: .95rem; overflow-wrap: anywhere; }
 .quiz-dock-copy span { color: var(--muted); font-size: .82rem; }
-.quiz-dock .btn.primary { flex: none; min-height: 2.9rem; padding-inline: 1.1rem; }
+.quiz-dock .btn.primary {
+  flex: none; min-height: 3.1rem; min-width: 7.5rem; padding-inline: 1.15rem; font-weight: 700;
+}
 .host-quiz-dot {
   width: .55rem; height: .55rem; border-radius: 50%; background: var(--accent);
   box-shadow: 0 0 0 3px #e7c27d33;
@@ -559,6 +567,16 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .tv-console { gap: 1.1rem; }
 .tv-console-head { display: grid; gap: .7rem; }
 .tv-console-head h2 { margin: 0; font: 400 clamp(2.4rem, 5vw, 3.6rem)/1 var(--serif); }
+.tv-console-head #display-status.is-waiting {
+  color: #f0c9b4; border-color: #f0c9b488; background: #f0c9b418;
+}
+.tv-pair-nudge {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem;
+  margin: 0; padding: .65rem .75rem; border-radius: .7rem;
+  border: 1px solid #f0c9b455; background: #f0c9b412; color: #f0c9b4;
+}
+.tv-pair-nudge[hidden] { display: none; }
+.tv-pair-nudge .btn { min-height: 2.4rem; }
 .tv-quick { gap: .5rem; }
 .tv-panes {
   position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .4rem;
@@ -732,6 +750,20 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 #music-quota { margin-top: -.4rem; }
 
 /* House menu updates on the host Drinks tab */
+.tonight-bar h3 { margin: 0; font: 400 1.7rem/1.1 var(--serif); }
+.tonight-bar .split { align-items: start; gap: .75rem; }
+.tonight-grid {
+  display: flex; flex-wrap: wrap; gap: .45rem;
+}
+.tonight-chip {
+  min-height: 2.55rem; padding: .45rem .85rem; border-radius: 999px;
+  border: 1px solid var(--line); background: #121722; color: var(--muted);
+  font: 600 .9rem/1.2 var(--sans); cursor: pointer;
+}
+.tonight-chip[aria-pressed="true"] {
+  color: #fffaf0; border-color: var(--accent); background: #e7c27d28;
+}
+.tonight-chip:disabled { opacity: .65; cursor: default; }
 .house-updates { border-color: #e7c27d73; }
 .house-updates h3 { font-size: 1.7rem; }
 .house-drinks { display: grid; gap: .15rem; }

@@ -464,10 +464,13 @@ export function hostQuiz(
   root.innerHTML = `
     <div class="split"><h3>Christmas quiz</h3><span class="pill" data-host-quiz-state>Ready</span></div>
     <p class="small" data-quiz-bank-copy></p>
-    <div class="flow" data-quiz-start>
-      <button class="btn primary" type="button" data-quiz-action="start">Start round</button>
-      <button class="btn" type="button" data-quiz-action="start-auto">Auto</button>
-      <button class="btn quiet" type="button" data-quiz-action="start-practice">Practice</button>
+    <div class="stack" data-quiz-start>
+      <p class="small quiz-host-hint">Auto runs the room. Host it yourself if you want to call every beat.</p>
+      <div class="flow">
+        <button class="btn primary" type="button" data-quiz-action="start-auto">Start auto</button>
+        <button class="btn" type="button" data-quiz-action="start">Host it yourself</button>
+        <button class="btn quiet" type="button" data-quiz-action="start-practice">Practice</button>
+      </div>
     </div>
     <div class="flow quiz-layout-picks" role="group" aria-label="Quiz layout on TV" data-quiz-layout-picks>
       <button class="btn quiet" type="button" data-quiz-layout="centre" aria-pressed="false">Centre</button>
@@ -518,17 +521,18 @@ export function hostQuiz(
     if (quiz.auto && quiz.phase === 'show') {
       const left = remainingSeconds(quiz, timerOffset);
       const wait = quiz.expected && quiz.expected > 0
-        ? `${quiz.answered} of ${quiz.expected} · started with ${quiz.expected}`
+        ? `${quiz.answered}/${quiz.expected} in`
         : answeredLabel(quiz);
-      return `Auto · ${quizHeading(quiz)} · ${wait} · ${left > 0 ? timerText(left) : 'Pens down'}`;
+      return `Auto · ${wait} · ${left > 0 ? timerText(left) : 'Pens down'}`;
     }
-    const bits = [quizHeading(quiz), answeredLabel(quiz)];
+    const bits = [answeredLabel(quiz)];
     if (quiz.auto) bits.unshift('Auto');
     if (quiz.phase === 'show') {
       const left = remainingSeconds(quiz, timerOffset);
       bits.push(left > 0 ? timerText(left) : 'Pens down');
     } else if (quiz.phase === 'locked') bits.push('Pens down');
     else if (quiz.phase === 'reveal' && quiz.auto) bits.push('Next shortly');
+    else if (quiz.phase === 'reveal') bits.push(beatLabel.reveal);
     else if (quiz.shoutWinner) bits.push(`Shout · ${quiz.shoutWinner}`);
     return bits.join(' · ');
   }
@@ -536,8 +540,12 @@ export function hostQuiz(
   function paintDock(quiz: PartyQuiz | null) {
     if (!dock || !dockAction || !dockHeading || !dockMeta) return;
     dock.hidden = !quiz || closed;
-    if (!quiz || closed) return;
+    if (!quiz || closed) {
+      dock.removeAttribute('data-quiz-phase');
+      return;
+    }
     const primary = primaryAction(quiz);
+    dock.dataset.quizPhase = quiz.phase;
     dockHeading.textContent = quiz.phase === 'ended' ? 'The board' : quizHeading(quiz);
     dockMeta.textContent = quiz.phase === 'ended'
       ? ((quiz.leaderboard?.[0] && `${quiz.leaderboard[0].name} leads`) || 'No phone scores')

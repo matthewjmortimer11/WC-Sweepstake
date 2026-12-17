@@ -292,9 +292,13 @@ export async function host(app: HTMLElement, id: string) {
           <div class="tv-quick flow">
             <a class="btn" href="/christmas/display/${id}" target="_blank" rel="noopener">Open TV</a>
             <button class="btn primary" data-host="open-menu" type="button">Open drinks menu</button>
-            <button class="btn quiet" data-host="pair-code" type="button">Pairing code</button>
+            <button class="btn quiet" data-host="pair-code" type="button" data-pair-quick>Pair TV</button>
           </div>
           <p class="small" id="menu-override" role="status"></p>
+          <p class="small tv-pair-nudge" id="tv-pair-nudge" hidden>
+            TV isn’t connected.
+            <button class="btn quiet" type="button" data-host="pair-code">Get pairing code</button>
+          </p>
         </div>
         <nav class="tv-panes" aria-label="TV controls">${tvPanes.map(pane =>
           `<button class="btn" type="button" data-tv-pane="${pane.id}" aria-pressed="${pane.id === tvPane}" title="${escape(pane.hint)}">
@@ -444,7 +448,17 @@ export async function host(app: HTMLElement, id: string) {
     syncGamePoll?.(data.poll ?? null, data.state === 'closed');
     syncScreen?.(data.screen, data.state === 'closed', data.serverNow);
     if (tab !== 'screen') return;
-    element(body, '#display-status').textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
+    const status = element<HTMLElement>(body, '#display-status');
+    status.textContent = data.displayOnline ? 'TV connected' : 'Waiting for TV';
+    status.classList.toggle('is-waiting', !data.displayOnline);
+    const nudge = body.querySelector<HTMLElement>('#tv-pair-nudge');
+    if (nudge) nudge.hidden = data.displayOnline;
+    const pairQuick = body.querySelector<HTMLButtonElement>('[data-pair-quick]');
+    if (pairQuick) {
+      pairQuick.classList.toggle('primary', !data.displayOnline);
+      pairQuick.classList.toggle('quiet', data.displayOnline);
+      pairQuick.textContent = data.displayOnline ? 'New pairing code' : 'Pair TV';
+    }
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
       ? 'Drinks menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
       : 'Drinks menu follows the schedule — or open it now.';

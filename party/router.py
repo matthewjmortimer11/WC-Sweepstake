@@ -34,7 +34,8 @@ from party.coup_api import guest_table, router as coup_router, table_summary
 from party.quiz import bank_summary, quiz_view, router as quiz_router
 from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
-    DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
+    BulkDrinkAvailability, DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate,
+    NoticeDelivery, OrderAction, OrderEdit,
     OrderRequest, PairCode, SettingsUpdate, SnowRequest, StarterApply, StockUpdate,
 )
 from party.starter import apply_starter_updates, starter_updates
@@ -468,6 +469,32 @@ async def change_stock(event_id: str, kind: Literal["ingredients", "drinks"], it
         else:
             event.menu = updated
         event.menu_version += 1
+        return stock_snapshot(event)
+
+
+@api.post("/host/{event_id}/stock/drinks/availability")
+async def bulk_drink_availability(event_id: str, change: BulkDrinkAvailability, request: Request):
+    """Clear or restore drinks for tonight without editing recipes."""
+    async with AsyncSessionLocal.begin() as db:
+        event = await stock_event(db, event_id, request)
+        recipes = recipes_for(event)
+        wanted = set(change.ids) if change.ids is not None else None
+        if wanted is not None:
+            known = {drink["id"] for drink in recipes}
+            missing = wanted - known
+            if missing:
+                raise HTTPException(404, "A drink on that list is no longer on the menu.")
+        touched = False
+        updated = []
+        for drink in recipes:
+            if (wanted is None or drink["id"] in wanted) and drink.get("available") != change.available:
+                updated.append({**drink, "available": change.available})
+                touched = True
+            else:
+                updated.append(drink)
+        if touched:
+            event.menu = updated
+            event.menu_version += 1
         return stock_snapshot(event)
 
 

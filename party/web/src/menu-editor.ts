@@ -119,9 +119,11 @@ export class MenuEditor {
     void this.loadHouse();
     if ('orders' in data) this.orders = ordersOf(data);
     if (data.recipeRevision === this.revision) {
+      this.paintTonight();
       this.paintStock();
     } else if (this.changed) {
       this.stale = true;
+      this.paintTonight();
       this.paintStock();
       setFeedback(element(this.root, '.menu-feedback'), 'The recipes changed elsewhere. Reload the published menu before saving.', true);
     } else {
@@ -136,6 +138,7 @@ export class MenuEditor {
     if (this.publishing || this.stockBusy) return false;
     const mounted = this.form;
     this.stockBusy = true;
+    this.paintTonight();
     this.paintStock();
     let result: StockMenu | undefined;
     let feedback = resultMessage;
@@ -144,11 +147,54 @@ export class MenuEditor {
     this.stockBusy = false;
     if (mounted?.isConnected && mounted === this.form) {
       if (result) this.sync(result);
-      else this.paintStock();
+      else {
+        this.paintTonight();
+        this.paintStock();
+      }
       setFeedback(element(this.root, '[data-stock-feedback]'), feedback, !result);
     }
     await this.refresh();
     return Boolean(result);
+  }
+
+  private async setTonight(available: boolean) {
+    if (this.publishing || this.stockBusy) return;
+    const mounted = this.form;
+    this.stockBusy = true;
+    this.paintTonight();
+    let result: StockMenu | undefined;
+    let feedback = available ? 'All drinks on for guests.' : 'Bar cleared. Tap drinks to put them back on.';
+    try {
+      result = await api<StockMenu>(this.endpoint + '/stock/drinks/availability', 'POST', { available });
+    } catch (error) {
+      feedback = message(error);
+    }
+    this.stockBusy = false;
+    if (mounted?.isConnected && mounted === this.form) {
+      if (result) this.sync(result);
+      else this.paintTonight();
+      setFeedback(element(this.root, '[data-stock-feedback]'), feedback, !result);
+    }
+    await this.refresh();
+  }
+
+  private paintTonight() {
+    const panel = this.root.querySelector<HTMLElement>('[data-tonight-bar]');
+    if (!panel) return;
+    const tonight = [...this.stock.recipeMenu].sort((a, b) => a.name.localeCompare(b.name));
+    const onTonight = tonight.filter(drink => drink.available).length;
+    const copy = panel.querySelector('.small');
+    if (copy) copy.textContent = `${onTonight} of ${tonight.length} on for guests. Tap a drink to put it on or take it off.`;
+    const clear = panel.querySelector<HTMLButtonElement>('[data-tonight-clear]');
+    const all = panel.querySelector<HTMLButtonElement>('[data-tonight-all]');
+    if (clear) clear.disabled = !onTonight || this.stockBusy || this.publishing;
+    if (all) all.disabled = !tonight.length || onTonight === tonight.length || this.stockBusy || this.publishing;
+    for (const chip of panel.querySelectorAll<HTMLButtonElement>('[data-tonight-id]')) {
+      const drink = tonight.find(row => row.id === chip.dataset.tonightId);
+      if (!drink) continue;
+      chip.setAttribute('aria-pressed', String(drink.available));
+      chip.disabled = this.stockBusy || this.publishing;
+    }
   }
 
   private paintStock() {
@@ -216,7 +262,26 @@ export class MenuEditor {
     const stockError = stockMessage?.classList.contains('error') ?? false;
     this.stockListKey = '';
     this.stockOptionsKey = '';
+    const tonight = [...this.stock.recipeMenu].sort((a, b) => a.name.localeCompare(b.name));
+    const onTonight = tonight.filter(drink => drink.available).length;
     this.root.innerHTML = `
+      <section class="panel stack tonight-bar" data-tonight-bar>
+        <div class="split">
+          <div>
+            <h3>Tonight’s bar</h3>
+            <p class="small">${onTonight} of ${tonight.length} on for guests. Tap a drink to put it on or take it off.</p>
+          </div>
+          <div class="flow">
+            <button class="btn quiet" type="button" data-tonight-clear ${!onTonight || this.stockBusy ? 'disabled' : ''}>Clear all</button>
+            <button class="btn" type="button" data-tonight-all ${onTonight === tonight.length || this.stockBusy ? 'disabled' : ''}>All on</button>
+          </div>
+        </div>
+        <div class="tonight-grid" role="group" aria-label="Drinks for tonight">${tonight.length
+          ? tonight.map(drink =>
+            `<button type="button" class="tonight-chip" data-tonight-id="${escape(drink.id)}"
+              aria-pressed="${drink.available}" ${this.stockBusy ? 'disabled' : ''}>${escape(drink.name)}</button>`).join('')
+          : '<p class="small">No drinks on the list yet. Add some from the drink library above.</p>'}</div>
+      </section>
       <section class="panel stack house-updates" data-house-updates hidden></section>
       <details class="panel ingredient-stock" data-ingredient-stock ${stockOpen ? 'open' : ''}>
         <summary>Ingredient stock</summary>
@@ -252,6 +317,25 @@ export class MenuEditor {
       if (!button) return;
       if ('houseDismiss' in button.dataset) { this.houseDismissed = true; this.paintHouse(); }
       else if ('houseApply' in button.dataset) void this.applyHouse(button);
+    });
+    element(this.root, '[data-tonight-bar]').addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!button || this.stockBusy || this.publishing) return;
+      if ('tonightClear' in button.dataset) {
+        if (!confirm('Clear every drink for guests? Recipes stay — tap drinks to put them back on.')) return;
+        void this.setTonight(false);
+        return;
+      }
+      if ('tonightAll' in button.dataset) {
+        void this.setTonight(true);
+        return;
+      }
+      const id = button.dataset.tonightId;
+      if (!id) return;
+      const drink = this.stock.recipeMenu.find(row => row.id === id);
+      if (!drink) return;
+      void this.changeStock('drinks/' + id, 'PUT', { available: !drink.available, expected: drink.available },
+        drink.name + (drink.available ? ' taken off for tonight.' : ' on for tonight.'));
     });
     setFeedback(element(this.root, '[data-stock-feedback]'), stockFeedback, stockError);
     this.paintStock();

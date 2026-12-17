@@ -86,6 +86,12 @@ class StockUpdate(Payload):
     expected: bool
 
 
+class BulkDrinkAvailability(Payload):
+    """Flip drink availability for tonight’s bar. Omit ids to change every drink."""
+    available: bool
+    ids: list[Key] | None = Field(default=None, max_length=150)
+
+
 class MenuSettings(Payload):
     mode: Literal["schedule", "always", "off"] = "schedule"
     everyMinutes: int = Field(default=30, ge=5, le=120, multiple_of=5)
