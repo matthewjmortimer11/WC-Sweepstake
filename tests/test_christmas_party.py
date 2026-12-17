@@ -431,6 +431,12 @@ async def test_screen_controls_require_host_and_survive_display_reconnect(client
         assert restarted["remaining"] == 90
         screenshot = (await tv.get(display)).json()
         assert screenshot["screen"] == {"rules": card, "timer": restarted}
+        toast = {"name": "Matt is pouring", "line": "Don’t order yet"}
+        assert (await host.put(screen + "/toast", json={"toast": toast})).status_code == 200
+        shown = (await tv.get(display)).json()["screen"]
+        assert shown["toast"] == toast and shown["rules"] is None
+        assert (await host.put(screen + "/toast", json={"toast": None})).status_code == 200
+        assert "toast" not in (await tv.get(display)).json()["screen"]
         illustrated = {**card, "illustration": "coup"}
         assert (await host.put(screen + "/rules", json={"card": illustrated})).status_code == 200
         assert (await tv.get(display)).json()["screen"]["rules"] == illustrated

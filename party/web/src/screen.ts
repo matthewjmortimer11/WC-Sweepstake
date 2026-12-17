@@ -7,6 +7,15 @@ import { secondsLeft, timerText } from './timer';
 export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => Promise<void>) {
   root.innerHTML = `
     <section class="panel stack">
+      <div class="split"><h3>Toast on TV</h3><span class="pill" data-toast-state>Hidden</span></div>
+      <form class="stack" id="toast-form">
+        <label>Name <input name="name" maxlength="80" required placeholder="Matt is pouring"></label>
+        <label>Line <input name="line" maxlength="120" placeholder="Don’t order yet"></label>
+        <div class="flow"><button class="btn primary" type="submit">Show toast</button>
+          <button class="btn quiet" type="button" data-clear-toast>Hide toast</button></div>
+      </form>
+    </section>
+    <section class="panel stack">
       <div class="split"><h3>Rules on TV</h3><span class="pill" data-rules-state>Hidden</span></div>
       <form class="stack" id="rule-form">
         <label>Rules card <select name="preset"><option value="">Custom card</option>
@@ -41,10 +50,14 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
     </section>
     <p class="feedback" role="status"></p>`;
 
+  const toastForm = element<HTMLFormElement>(root, '#toast-form');
   const rulesForm = element<HTMLFormElement>(root, '#rule-form');
   const timerForm = element<HTMLFormElement>(root, '#timer-form');
+  const clearToast = element<HTMLButtonElement>(root, '[data-clear-toast]');
   const clearRules = element<HTMLButtonElement>(root, '[data-clear-rules]');
   const feedback = element<HTMLElement>(root, '.feedback');
+  const toastName = element<HTMLInputElement>(toastForm, '[name=name]');
+  const toastLine = element<HTMLInputElement>(toastForm, '[name=line]');
   const title = element<HTMLInputElement>(rulesForm, '[name=title]');
   const lines = element<HTMLTextAreaElement>(rulesForm, '[name=lines]');
   const preset = element<HTMLSelectElement>(rulesForm, 'select');
@@ -72,11 +85,17 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
         && ruleCards[key].illustration === state.rules?.illustration) ?? '';
       showRulesSource();
     }
+    if (initial && state.toast) {
+      toastName.value = state.toast.name;
+      toastLine.value = state.toast.line;
+    }
     initial = false;
     const remaining = state.timer ? secondsLeft(state.timer, Date.now() + timerOffset) : 0;
+    element(root, '[data-toast-state]').textContent = state.toast ? 'On TV' : 'Hidden';
     element(root, '[data-rules-state]').textContent = state.rules ? 'On TV' : 'Hidden';
     element(root, '[data-timer-state]').textContent = state.timer
       ? `${state.timer.label} · ${timerText(remaining)}${remaining && !state.timer.endsAt ? ' · paused' : ''}` : 'Hidden';
+    clearToast.disabled = busy || closed || !state.toast;
     clearRules.disabled = busy || closed || !state.rules;
     for (const button of root.querySelectorAll<HTMLButtonElement>('button[type=submit]')) button.disabled = busy || closed;
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-timer]')) {
@@ -104,6 +123,18 @@ export function hostScreen(root: HTMLElement, endpoint: string, refresh: () => P
     finally { busy = false; setBusy(button, false); sync(current, closed); }
   }
 
+  toastForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = toastName.value.trim();
+    if (!name) {
+      setFeedback(feedback, 'Enter a name for the toast.', true);
+      return;
+    }
+    void send('/toast', 'PUT', element(toastForm, 'button[type=submit]'), {
+      toast: { name, line: toastLine.value.trim() },
+    });
+  });
+  clearToast.addEventListener('click', () => void send('/toast', 'PUT', clearToast, { toast: null }));
   rulesForm.addEventListener('submit', event => {
     event.preventDefault();
     const rows = lines.value.split('\n').map(line => line.trim()).filter(Boolean);

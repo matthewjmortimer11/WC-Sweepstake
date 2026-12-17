@@ -8,7 +8,7 @@ import { LibraryPanel } from './library-panel';
 import { longestWaiting, waitText } from './party-ui';
 import { HostStats } from './host-stats';
 import { hostMusic } from './music';
-import { createSettingsForm, defaults } from './settings';
+import { createSettingsForm, defaults, scenePresets } from './settings';
 import { hostGamePoll } from './game-poll';
 import { hostQuiz } from './quiz';
 import { hostScreen } from './screen';
@@ -230,6 +230,13 @@ export async function host(app: HTMLElement, id: string) {
         </section>
         <div class="flow"><button class="btn primary" data-host="open-menu">Open menu now</button>
         <p class="small" id="menu-override" role="status"></p></div>
+        <section class="panel stack">
+          <div class="split"><h3>TV scenes</h3><span class="pill">Presets</span></div>
+          <p class="small">One tap for the room: arrive, drinks, table, or late.</p>
+          <div class="flow" id="tv-scenes">${Object.entries(scenePresets).map(([id, scene]) =>
+            `<button class="btn" type="button" data-scene="${id}">${scene.label}</button>`).join('')}</div>
+          <p class="feedback" id="scene-feedback" role="status"></p>
+        </section>
         <section id="host-coup" class="panel stack coup-host"></section>
         <section id="host-quiz" class="panel stack"></section>
         <section id="host-game-poll" class="panel stack"></section>
@@ -240,6 +247,24 @@ export async function host(app: HTMLElement, id: string) {
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       updateDisplayStatus();
+      const sceneFeedback = element<HTMLElement>(body, '#scene-feedback');
+      element(body, '#tv-scenes').addEventListener('click', async event => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-scene]');
+        const scene = button && scenePresets[button.dataset.scene as keyof typeof scenePresets];
+        if (!button || !scene) return;
+        setBusy(button, true);
+        try {
+          const settings = scene.apply(data.settings);
+          const result = await api<{ settingsVersion: number }>(endpoint + '/settings', 'PUT', {
+            settings, revision: data.settingsVersion,
+          });
+          data.settings = settings;
+          data.settingsVersion = result.settingsVersion;
+          setFeedback(sceneFeedback, scene.label + ' scene on the TV.');
+          await refresh();
+        } catch (error) { setFeedback(sceneFeedback, message(error), true); }
+        finally { setBusy(button, false); }
+      });
       createSettingsForm(element(body, '#tv-settings'), data.settings, data.settingsVersion,
         async (settings, revision) => {
           const result = await api<{ settingsVersion: number }>(endpoint + '/settings', 'PUT', { settings, revision });

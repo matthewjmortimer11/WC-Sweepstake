@@ -48,12 +48,13 @@ export function message(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Connection lost. Try again when you’re back online.';
 }
 
-export function poll(refresh: () => Promise<void>, interval = 3000) {
+export function poll(refresh: () => Promise<void>, interval: number | (() => number) = 3000) {
   let timer = 0;
   let suspended = false;
   let refreshing = false;
   let wakePending = false;
-  const delay = () => document.hidden ? Math.max(interval, 13000) : interval;
+  const base = () => typeof interval === 'function' ? interval() : interval;
+  const delay = () => document.hidden ? Math.max(base(), 13000) : base();
 
   function schedule(ms: number) {
     window.clearTimeout(timer);
@@ -82,7 +83,7 @@ export function poll(refresh: () => Promise<void>, interval = 3000) {
     suspended = false;
     schedule(0);
   });
-  schedule(interval);
+  schedule(delay());
 }
 
 export function setFeedback(node: HTMLElement, text: string, error = false) {

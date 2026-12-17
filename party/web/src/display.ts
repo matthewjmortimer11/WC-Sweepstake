@@ -38,6 +38,7 @@ const connection = element<HTMLElement>(stage, '#display-connection');
 const rulesPanel = element<HTMLElement>(stage, '#tv-rules');
 const pollPanel = element<HTMLElement>(stage, '#tv-game-poll');
 const quizPanel = element<HTMLElement>(stage, '#tv-quiz');
+const toastPanel = element<HTMLElement>(stage, '#tv-toast');
 const lastOrdersPanel = element<HTMLElement>(stage, '#tv-last-orders');
 const timerPanel = element<HTMLElement>(stage, '#tv-timer');
 const timerLabel = element(timerPanel, '#tv-timer-label');
@@ -496,13 +497,23 @@ function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
   quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining);
 }
 
+function renderToast(show: boolean) {
+  const toast = show ? screen.toast : null;
+  toastPanel.hidden = !toast;
+  if (!toast) return;
+  toastPanel.innerHTML = `<p class="kicker">Toast</p>
+    <h2 id="tv-toast-title">${escape(toast.name)}</h2>
+    ${toast.line ? `<p class="toast-line">${escape(toast.line)}</p>` : ''}`;
+}
+
 function renderPresentation(now = new Date()) {
   const quiz = partyQuiz;
-  const showPoll = !quiz && gamePoll?.onScreen
+  const showToast = Boolean(screen.toast && !quiz);
+  const showPoll = !quiz && !showToast && gamePoll?.onScreen
     && (!gamePoll.showUntil || Date.parse(gamePoll.showUntil) > now.getTime() + timerOffset);
   const poll = showPoll ? gamePoll : null;
-  const showRules = Boolean(screen.rules && !poll && !quiz);
-  const next = Boolean(quiz || poll || showRules);
+  const showRules = Boolean(screen.rules && !poll && !quiz && !showToast);
+  const next = Boolean(quiz || showToast || poll || showRules);
   if (next !== presenting) {
     presenting = next;
     stage.classList.toggle('presenting', next);
@@ -514,6 +525,7 @@ function renderPresentation(now = new Date()) {
     : poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
   if (qrCaption.textContent !== caption) qrCaption.textContent = caption;
   renderQuiz(quiz, now.getTime());
+  renderToast(showToast);
   renderGamePoll(poll);
   renderRules(showRules, now.getTime());
 }
@@ -674,7 +686,8 @@ async function refresh() {
     showSnowBurst(screen.snow);
     gamePoll = data.poll ?? null;
     partyQuiz = data.quiz ?? null;
-    coupTable.update(data.coup);
+    // Quiz and Naughty or Nice both want the whole room — quiz wins while it is up.
+    coupTable.update(partyQuiz ? null : data.coup);
     moments.update(data.moments);
     renderPresentation();
     renderTimer();

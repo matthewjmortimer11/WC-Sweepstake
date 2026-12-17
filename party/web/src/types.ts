@@ -63,7 +63,10 @@ export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 's
 export type RulesCard = { title: string; lines: string[]; illustration?: RulesIllustration };
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
 export type SnowBurst = { id: number; label: string; at: string; until: string };
-export type ScreenState = { rules: RulesCard | null; timer: PartyTimer | null; snow?: SnowBurst };
+export type ToastCard = { name: string; line: string };
+export type ScreenState = {
+  rules: RulesCard | null; timer: PartyTimer | null; toast?: ToastCard | null; snow?: SnowBurst;
+};
 export type ScreenWidgets = { clock: boolean; title: boolean; countdown: boolean; captions: boolean; orders: boolean };
 export const rulesLooks = ['presentation', 'spotlight', 'card'] as const;
 export const introLooks = ['crystal', 'frost', 'none'] as const;

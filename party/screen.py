@@ -28,6 +28,15 @@ class RulesUpdate(Payload):
     card: RulesCard | None
 
 
+class ToastCard(Payload):
+    name: Short
+    line: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] = ""
+
+
+class ToastUpdate(Payload):
+    toast: ToastCard | None
+
+
 class TimerStart(Payload):
     label: Short
     seconds: int = Field(ge=5, le=10_800)
@@ -43,6 +52,8 @@ SNOW_SECONDS = 20
 def screen_view(event: PartyEvent) -> dict:
     state = event.screen or {}
     view = {"rules": state.get("rules"), "timer": state.get("timer")}
+    if state.get("toast"):
+        view["toast"] = state["toast"]
     if state.get("snow"):
         view["snow"] = state["snow"]
     return view
@@ -83,7 +94,27 @@ async def set_rules(event_id: str, body: RulesUpdate, request: Request):
         event = await screen_event(db, request, event_id)
         if body.card is not None:
             await clear_quiz(db, event)
-        event.screen = {**screen_view(event), "rules": body.card.model_dump(exclude_none=True) if body.card else None}
+            event.screen = {**screen_view(event), "rules": body.card.model_dump(exclude_none=True), "toast": None}
+        else:
+            event.screen = {**screen_view(event), "rules": None}
+        return event.screen
+
+
+@router.put("/toast")
+async def set_toast(event_id: str, body: ToastUpdate, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        from party.quiz import clear_quiz
+
+        event = await screen_event(db, request, event_id)
+        if body.toast is not None:
+            await clear_quiz(db, event)
+            event.screen = {
+                **screen_view(event),
+                "toast": body.toast.model_dump(),
+                "rules": None,
+            }
+        else:
+            event.screen = {**screen_view(event), "toast": None}
         return event.screen
 
 

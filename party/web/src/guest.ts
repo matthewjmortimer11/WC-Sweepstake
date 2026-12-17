@@ -531,7 +531,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   window.addEventListener('hashchange', () => showGuestView(true));
   apply();
   showGuestView();
-  poll(refresh);
+  poll(refresh, () => data.quiz?.phase === 'show' ? 1000 : 3000);
   window.setInterval(() => {
     if (data.lastOrdersUntil) drawOrdering();
     if (view === 'home') drawSnow();

@@ -5,6 +5,50 @@ import { photos as gallery } from './photos';
 import config from '../public/config.json';
 
 export const defaults: Settings = config as Settings;
+
+export const scenePresets = {
+  arrive: {
+    label: 'Arrive',
+    apply: (settings: Settings): Settings => ({
+      ...settings,
+      menu: { ...settings.menu, mode: 'schedule' },
+      showQr: true,
+      showDrinksButton: true,
+      spotifyDisplay: settings.spotifyDisplay === 'off' ? 'current' : settings.spotifyDisplay,
+      widgets: { ...settings.widgets, clock: true, title: true, countdown: true, captions: true, orders: true },
+    }),
+  },
+  drinks: {
+    label: 'Drinks',
+    apply: (settings: Settings): Settings => ({
+      ...settings,
+      menu: { ...settings.menu, mode: 'always' },
+      showQr: true,
+      showDrinksButton: true,
+      widgets: { ...settings.widgets, clock: true, title: true, countdown: true, captions: true, orders: true },
+    }),
+  },
+  table: {
+    label: 'Table',
+    apply: (settings: Settings): Settings => ({
+      ...settings,
+      menu: { ...settings.menu, mode: 'off' },
+      showQr: true,
+      widgets: { ...settings.widgets, title: false, countdown: false, captions: false, orders: true },
+    }),
+  },
+  late: {
+    label: 'Late',
+    apply: (settings: Settings): Settings => ({
+      ...settings,
+      menu: { ...settings.menu, mode: 'off' },
+      showQr: false,
+      spotifyDisplay: settings.spotifyDisplay === 'off' ? 'current' : settings.spotifyDisplay,
+      widgets: { ...settings.widgets, title: true, countdown: false, captions: true, orders: true },
+    }),
+  },
+} as const;
+
 const widgetLabels = {
   clock: 'Clock and date', title: 'Christmas title', countdown: 'Christmas countdown',
   captions: 'Photo captions', orders: 'Drink order popups',
