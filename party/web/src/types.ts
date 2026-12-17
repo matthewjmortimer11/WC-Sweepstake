@@ -43,21 +43,35 @@ export type QuizPhase = 'show' | 'locked' | 'reveal' | 'ended';
 export type QuizOption = { id: string; text: string };
 export type QuizQuestion = { id: string; text: string; options: QuizOption[] };
 export type QuizScore = { name: string; points: number };
+export type QuizYou = { name: string; points: number; rank: number };
+export type QuizBank = {
+  roundsTotal: number;
+  roundsLeft: number;
+  nextRound: number;
+  usedCount: number;
+};
 export type PartyQuiz = {
   id: string;
   phase: QuizPhase;
   index: number;
   total: number;
+  round: number | null;
+  practice: boolean;
   question: QuizQuestion | null;
   questionEndsAt: string | null;
   shoutWinner: string | null;
   answered: number;
+  expected: number | null;
+  auto: boolean;
+  autoAt: string | null;
   counts: Record<string, number> | null;
   choice: string | null;
   result: 'correct' | 'wrong' | null;
   correct: string | null;
   payoff: string | null;
   leaderboard: QuizScore[] | null;
+  you: QuizYou | null;
+  bank: QuizBank | null;
 };
 export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 'switch' | 'rummy';
 export type RulesCard = { title: string; lines: string[]; illustration?: RulesIllustration };
@@ -106,6 +120,7 @@ export type StockMenu = {
 export type HostData = StockMenu & Omit<GuestData, 'maxPerOrder' | 'joined' | 'orderScope' | 'signIn' | 'profile' | 'screen'> & {
   guestUrl: string; screen: ScreenState; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean; messagesEnabled: boolean;
+  quizBank: QuizBank;
 };
 export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 'name' | 'quantity' | 'selected'>[] };
 

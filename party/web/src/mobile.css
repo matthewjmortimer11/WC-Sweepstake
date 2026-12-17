@@ -301,6 +301,9 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .winner-name { font: 400 2.1rem/1.1 var(--serif); margin-bottom: .45rem; overflow-wrap: anywhere; }
 .poll-game-checks { gap: .15rem .85rem; }
 .quiz-panel { gap: .85rem; }
+.quiz-guest-timer { margin: 0; color: var(--muted); font-weight: 600; letter-spacing: .02em; }
+.quiz-guest-payoff { margin: 0; color: #e3be83; }
+.quiz-guest-you { margin: 0 0 .55rem; font: 400 1.15rem/1.3 var(--serif); }
 .quiz-guest-question {
   margin: 0; color: var(--ink);
   font: 400 clamp(1.45rem, 5vw, 1.85rem)/1.2 var(--serif);

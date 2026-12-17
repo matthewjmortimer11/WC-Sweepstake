@@ -436,7 +436,7 @@ export async function host(app: HTMLElement, id: string) {
       showTvPane(tvPane);
     }
     if (!live) autoQuizPane = false;
-    syncQuiz?.(data.quiz ?? null, data.state === 'closed', data.serverNow);
+    syncQuiz?.(data.quiz ?? null, data.state === 'closed', data.serverNow, data.quizBank);
   }
 
   function updateDisplayStatus() {
@@ -646,7 +646,7 @@ export async function host(app: HTMLElement, id: string) {
   manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);
   announce();
   renderTab();
-  poll(refresh, () => data.quiz?.phase === 'show' ? 1000 : 3000);
+  poll(refresh, () => (data.quiz && data.quiz.phase !== 'ended') ? 1000 : 3000);
   window.setInterval(() => { if (tab === 'orders') drawWaits(); }, 20000);
   window.setInterval(() => {
     if (!data.lastOrdersUntil) return;

@@ -272,7 +272,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting || quizLive;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
     // Keep phone answers warm even if the guest is still on Home/Drinks.
-    showQuiz(data.quiz ?? null);
+    showQuiz(data.quiz ?? null, data.serverNow);
     if (view !== 'table') return;
     showPoll(data.poll ?? null);
     const key = JSON.stringify(rules);
@@ -532,7 +532,7 @@ export async function guest(app: HTMLElement, publicId: string) {
   window.addEventListener('hashchange', () => showGuestView(true));
   apply();
   showGuestView();
-  poll(refresh, () => data.quiz?.phase === 'show' ? 1000 : 3000);
+  poll(refresh, () => (data.quiz && data.quiz.phase !== 'ended') ? 1000 : 3000);
   window.setInterval(() => {
     if (data.lastOrdersUntil) drawOrdering();
     if (view === 'home') drawSnow();

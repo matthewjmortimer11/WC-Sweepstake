@@ -492,8 +492,11 @@ function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
   const remaining = quiz.questionEndsAt
     ? Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (now + timerOffset)) / 1000))
     : 0;
-  // Rebuild only when the question state changes — not every countdown tick.
-  const key = JSON.stringify([quiz, qr.hidden]);
+  // Rebuild on question/reveal changes — not every answer count or countdown tick.
+  const key = JSON.stringify([
+    quiz.id, quiz.phase, quiz.index, quiz.correct, quiz.payoff, quiz.shoutWinner,
+    quiz.counts, quiz.leaderboard, quiz.practice, quiz.round, quiz.auto, qr.hidden,
+  ]);
   if (key !== quizKey) {
     quizKey = key;
     quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining);
@@ -501,6 +504,14 @@ function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
   }
   const clock = quizPanel.querySelector('[data-quiz-remaining]');
   if (clock) clock.textContent = remaining > 0 ? timerText(remaining) : 'Time’s up';
+  const answered = quizPanel.querySelector('[data-quiz-answered]');
+  if (answered) {
+    answered.textContent = quiz.phase === 'show'
+      ? (quiz.expected && quiz.expected > 0
+        ? `${quiz.answered} of ${quiz.expected} answered`
+        : `${quiz.answered} answered`)
+      : quiz.phase === 'locked' ? `${quiz.answered} answers locked` : answered.textContent;
+  }
 }
 
 function renderToast(show: boolean) {
@@ -815,7 +826,7 @@ snow.start(settings.snow);
 showClock(new Date());
 if (!previewMode) {
   void refresh();
-  poll(refresh, () => partyQuiz?.phase === 'show' ? 1000 : 3000);
+  poll(refresh, () => (partyQuiz && partyQuiz.phase !== 'ended') ? 1000 : 3000);
   poll(refreshMusic, 12_000);
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.register('/christmas/sw.js', { scope: '/christmas/' }).catch(() => {});

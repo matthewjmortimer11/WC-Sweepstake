@@ -32,6 +32,7 @@ class PartyEvent(Base):
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     game_poll: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     quiz: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    quiz_used: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     messages_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
 
 

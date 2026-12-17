@@ -31,7 +31,7 @@ from party.library_api import router as library_router
 from party.bring import bring_view, credit, recent_moments, router as bring_router
 from party.thanks import guest_thanks, router as thanks_router, top_bringers
 from party.coup_api import guest_table, router as coup_router, table_summary
-from party.quiz import quiz_view, router as quiz_router
+from party.quiz import bank_summary, quiz_view, router as quiz_router
 from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
     DisplaySettings, EventState, IngredientCreate, LastOrdersChange, Login, MenuUpdate, NoticeDelivery, OrderAction, OrderEdit,
@@ -285,6 +285,7 @@ async def host_view(event_id: str, request: Request):
             "name": event.name, **ordering_snapshot(event), "guestUrl": guest_url(request, event), "screen": screen_view(event),
             "messagesEnabled": event.messages_enabled, "poll": await poll_view(db, event),
             "quiz": await quiz_view(db, event, host=True),
+            "quizBank": bank_summary(event),
             **stock, "settings": event.settings,
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, stock["menu"], unavailable)} for order in [*active, *history]],

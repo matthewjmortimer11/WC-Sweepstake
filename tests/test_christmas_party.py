@@ -1007,6 +1007,8 @@ async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypat
         quiz = opened.json()
         quiz_id = quiz["id"]
         assert quiz["phase"] == "show" and quiz["index"] == 0 and quiz["correct"] == QUESTIONS[0]["correct"]
+        assert quiz["round"] == 1 and quiz["total"] == 10 and quiz["practice"] is False
+        assert quiz["bank"]["roundsLeft"] == 10
         assert "toast" not in (await tv.get(tv_path)).json()["screen"]
         assert (await host.post(quizzes)).status_code == 409
 
@@ -1078,16 +1080,19 @@ async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypat
 
 
 def test_christmas_quiz_pack_is_party_ready():
-    from party.quiz_pack import QUESTIONS, PACK_ID, question_count
+    from party.quiz_pack import QUESTIONS, PACK_ID, ROUND_COUNT, ROUND_SIZE, question_count
 
     assert PACK_ID
-    assert question_count() >= 20
+    assert question_count() == ROUND_COUNT * ROUND_SIZE == 100
     ids = [question["id"] for question in QUESTIONS]
     assert len(ids) == len(set(ids))
+    rounds = {}
     for question in QUESTIONS:
         assert {option["id"] for option in question["options"]} == {"a", "b", "c", "d"}
         assert question["correct"] in {"a", "b", "c", "d"}
         assert question["payoff"]
+        rounds[question["round"]] = rounds.get(question["round"], 0) + 1
+    assert rounds == {n: ROUND_SIZE for n in range(1, ROUND_COUNT + 1)}
 
 
 async def test_christmas_quiz_timer_auto_locks(client, monkeypatch):
@@ -1121,3 +1126,191 @@ async def test_christmas_quiz_timer_auto_locks(client, monkeypatch):
             f"{guest_path}/quiz/{quiz_id}/answer",
             json={"choice": "a", "name": "Alice"},
         )).status_code == 409
+
+
+async def test_christmas_quiz_auto_reveals_when_everyone_answers(client, monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from party.models import utcnow
+    from party.quiz_pack import QUESTIONS
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice, browser() as bob, browser() as tv:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        await join(bob)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+        quizzes = host_path + "/quiz"
+
+        opened = await host.post(quizzes + "?auto=true")
+        assert opened.status_code == 201, opened.text
+        quiz = opened.json()
+        quiz_id = quiz["id"]
+        assert quiz["auto"] is True and quiz["expected"] == 2 and quiz["phase"] == "show"
+
+        answer = f"{guest_path}/quiz/{quiz_id}/answer"
+        first = await alice.put(answer, json={"choice": QUESTIONS[0]["correct"], "name": "Alice"})
+        assert first.status_code == 200 and first.json()["phase"] == "show" and first.json()["answered"] == 1
+
+        second = await bob.put(answer, json={"choice": "b", "name": "Bob"})
+        assert second.status_code == 200
+        assert second.json()["phase"] == "reveal"
+        assert second.json()["correct"] == QUESTIONS[0]["correct"]
+        assert second.json()["autoAt"]
+
+        tv_reveal = (await tv.get(tv_path)).json()["quiz"]
+        assert tv_reveal["phase"] == "reveal" and tv_reveal["auto"] is True
+
+        async with AsyncSessionLocal.begin() as db:
+            event = await db.get(PartyEvent, "christmas")
+            assert event and event.quiz
+            event.quiz = {**event.quiz, "autoAt": (utcnow() - timedelta(seconds=1)).isoformat()}
+            flag_modified(event, "quiz")
+
+        advanced = (await tv.get(tv_path)).json()["quiz"]
+        assert advanced["phase"] == "show" and advanced["index"] == 1 and advanced["auto"] is True
+        assert advanced["questionEndsAt"]
+
+        stopped = await host.post(f"{quizzes}/{quiz_id}/auto", json={"auto": False})
+        assert stopped.status_code == 200 and stopped.json()["auto"] is False
+
+
+async def test_christmas_quiz_auto_timer_reveals(client, monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from party.models import utcnow
+    from party.quiz_pack import QUESTIONS
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice, browser() as tv:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+
+        opened = await host.post(host_path + "/quiz?auto=true")
+        assert opened.status_code == 201
+        quiz_id = opened.json()["id"]
+        assert opened.json()["expected"] == 1
+
+        await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer",
+            json={"choice": QUESTIONS[0]["correct"], "name": "Alice"},
+        )
+        # One guest → expected 1 → should already have auto-revealed.
+        assert (await tv.get(tv_path)).json()["quiz"]["phase"] == "reveal"
+
+        # Start a fresh auto quiz and expire the timer with nobody answering.
+        await host.post(f"{host_path}/quiz/{quiz_id}/dismiss")
+        opened = await host.post(host_path + "/quiz?auto=true")
+        quiz_id = opened.json()["id"]
+        async with AsyncSessionLocal.begin() as db:
+            event = await db.get(PartyEvent, "christmas")
+            assert event and event.quiz
+            event.quiz = {**event.quiz, "questionEndsAt": (utcnow() - timedelta(seconds=1)).isoformat()}
+            flag_modified(event, "quiz")
+
+        expired = (await tv.get(tv_path)).json()["quiz"]
+        assert expired["phase"] == "reveal" and expired["correct"] == QUESTIONS[0]["correct"]
+        assert expired["autoAt"]
+
+
+async def test_christmas_quiz_rounds_used_and_practice_ignored(client, monkeypatch):
+    from party.quiz_pack import QUESTIONS, practice_question_ids, round_question_ids
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice, browser() as tv:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        quizzes = host_path + "/quiz"
+
+        practice = await host.post(quizzes + "?practice=true")
+        assert practice.status_code == 201, practice.text
+        quiz = practice.json()
+        assert quiz["practice"] is True and quiz["total"] == 3 and quiz["round"] is None
+        assert quiz["question"]["id"] == practice_question_ids()[0]
+        quiz_id = quiz["id"]
+        assert (await host.post(f"{quizzes}/{quiz_id}/end")).status_code == 200
+        dismissed = await host.post(f"{quizzes}/{quiz_id}/dismiss")
+        assert dismissed.status_code == 200
+        assert dismissed.json()["bank"]["usedCount"] == 0
+        assert dismissed.json()["bank"]["roundsLeft"] == 10
+
+        opened = await host.post(quizzes)
+        assert opened.status_code == 201
+        quiz = opened.json()
+        quiz_id = quiz["id"]
+        assert quiz["round"] == 1 and quiz["total"] == 10
+        assert quiz["question"]["id"] == round_question_ids(1)[0]
+        # Reveal Q1 only, then end early — only that question is marked used.
+        assert (await host.post(f"{quizzes}/{quiz_id}/reveal", json={})).status_code == 200
+        assert (await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer",
+            json={"choice": QUESTIONS[0]["correct"], "name": "Alice"},
+        )).status_code == 409
+        ended = await host.post(f"{quizzes}/{quiz_id}/end")
+        assert ended.status_code == 200
+        assert ended.json()["you"] is None  # host view has no voter
+        cleared = await host.post(f"{quizzes}/{quiz_id}/dismiss")
+        assert cleared.json()["bank"]["usedCount"] == 1
+        assert cleared.json()["bank"]["roundsLeft"] == 10
+        assert cleared.json()["bank"]["nextRound"] == 1
+
+        second = await host.post(quizzes)
+        assert second.status_code == 201
+        # Continues round 1 with the remaining nine, topped up later if needed.
+        assert second.json()["round"] == 1
+        assert second.json()["question"]["id"] == round_question_ids(1)[1]
+        assert second.json()["total"] == 10
+        assert second.json()["bank"]["usedCount"] == 1
+
+        quiz_id = second.json()["id"]
+        for _ in range(12):
+            assert (await host.post(f"{quizzes}/{quiz_id}/reveal", json={})).status_code == 200
+            nxt = await host.post(f"{quizzes}/{quiz_id}/next")
+            assert nxt.status_code == 200
+            if nxt.json()["phase"] == "ended":
+                break
+        assert nxt.json()["phase"] == "ended"
+        assert (await host.post(f"{quizzes}/{quiz_id}/dismiss")).json()["bank"]["usedCount"] == 11
+
+        reset = await host.post(quizzes + "/reset-used")
+        assert reset.status_code == 200
+        assert reset.json()["bank"]["roundsLeft"] == 10
+        assert QUESTIONS[0]["id"] == round_question_ids(1)[0]
+
+
+async def test_christmas_quiz_guest_personal_score(client, monkeypatch):
+    from party.quiz_pack import QUESTIONS
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice, browser() as bob:
+        await sign_in(host)
+        await join(alice)
+        await join(bob)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        quizzes = host_path + "/quiz"
+        opened = await host.post(quizzes)
+        quiz_id = opened.json()["id"]
+        answer = f"{guest_path}/quiz/{quiz_id}/answer"
+        assert (await alice.put(answer, json={"choice": QUESTIONS[0]["correct"], "name": "Alice"})).status_code == 200
+        assert (await bob.put(answer, json={"choice": "b", "name": "Bob"})).status_code == 200
+        assert (await host.post(f"{quizzes}/{quiz_id}/reveal", json={})).status_code == 200
+        assert (await host.post(f"{quizzes}/{quiz_id}/end")).status_code == 200
+        alice_view = (await alice.get(guest_path)).json()["quiz"]
+        bob_view = (await bob.get(guest_path)).json()["quiz"]
+        assert alice_view["you"] == {"name": "Alice", "points": 1, "rank": 1}
+        assert bob_view["you"] is None or bob_view["you"]["points"] == 0

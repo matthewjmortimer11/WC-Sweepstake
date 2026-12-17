@@ -6,22 +6,31 @@ from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException, Request
-from sqlalchemy import delete, select
+from fastapi import APIRouter, HTTPException, Query, Request
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from db import AsyncSessionLocal
 from party.access import check_browser_write, get_event, get_session, limit, utc
-from party.models import PartyEvent, PartyProfile, PartyQuizAnswer, utcnow
+from party.models import PartyEvent, PartyProfile, PartyQuizAnswer, PartySession, utcnow
 from party.orders import lock_event
-from party.quiz_pack import pack, question_at, question_count
+from party.quiz_pack import (
+    ROUND_COUNT,
+    pack,
+    pick_round,
+    practice_question_ids,
+    question_by_id,
+    unused_rounds,
+    used_id_set,
+)
 from party.schema import Label, Payload
 from party.screen import screen_event, screen_view
 
 router = APIRouter(prefix="/api")
 
 QUESTION_SECONDS = 30
+AUTO_REVEAL_SECONDS = 12
 Phase = Literal["show", "locked", "reveal", "ended"]
 
 
@@ -34,6 +43,10 @@ class QuizRevealBody(Payload):
     shoutWinner: Label | None = None
 
 
+class QuizAutoBody(Payload):
+    auto: bool
+
+
 def current_quiz(event: PartyEvent, quiz_id: UUID) -> dict:
     quiz = event.quiz
     if not quiz or quiz["id"] != str(quiz_id):
@@ -41,23 +54,102 @@ def current_quiz(event: PartyEvent, quiz_id: UUID) -> dict:
     return quiz
 
 
-def lock_if_expired(event: PartyEvent) -> bool:
-    """Pens-down when the on-screen countdown hits zero."""
-    quiz = event.quiz
-    if not quiz or quiz.get("phase") != "show":
-        return False
-    ends = quiz.get("questionEndsAt")
-    if not ends:
-        return False
+def parse_when(value: str | None) -> datetime | None:
+    if not value:
+        return None
     try:
-        deadline = datetime.fromisoformat(str(ends).replace("Z", "+00:00"))
+        return utc(datetime.fromisoformat(str(value).replace("Z", "+00:00")))
     except ValueError:
+        return None
+
+
+def quiz_question_ids(quiz: dict) -> list[str]:
+    ids = quiz.get("questionIds")
+    if not isinstance(ids, list) or not ids:
+        raise HTTPException(409, "This quiz has no questions.")
+    return [str(item) for item in ids]
+
+
+def quiz_total(quiz: dict) -> int:
+    return len(quiz_question_ids(quiz))
+
+
+def question_for(quiz: dict, index: int | None = None) -> dict:
+    ids = quiz_question_ids(quiz)
+    at = quiz["index"] if index is None else index
+    if at < 0 or at >= len(ids):
+        raise HTTPException(409, "This quiz has moved on.")
+    return question_by_id(ids[at])
+
+
+def used_store(event: PartyEvent) -> dict:
+    raw = event.quiz_used if isinstance(event.quiz_used, dict) else {}
+    return {
+        "packId": raw.get("packId") or pack()["id"],
+        "ids": list(used_id_set(raw)),
+    }
+
+
+def played_question_ids(quiz: dict) -> list[str]:
+    """Questions that were actually revealed — early end does not burn the rest of the round."""
+    ids = quiz_question_ids(quiz)
+    through = quiz.get("playedThrough")
+    if through is None:
+        return []
+    try:
+        last = int(through)
+    except (TypeError, ValueError):
+        return []
+    if last < 0:
+        return []
+    return ids[: last + 1]
+
+
+def mark_quiz_used(event: PartyEvent, quiz: dict) -> None:
+    if quiz.get("practice"):
+        return
+    played = played_question_ids(quiz)
+    if not played:
+        return
+    store = used_store(event)
+    known = set(store["ids"])
+    known.update(played)
+    event.quiz_used = {"packId": pack()["id"], "ids": sorted(known)}
+    flag_modified(event, "quiz_used")
+
+
+def bank_summary(event: PartyEvent) -> dict:
+    used = used_id_set(event.quiz_used)
+    free = unused_rounds(used)
+    return {
+        "roundsTotal": ROUND_COUNT,
+        "roundsLeft": len(free),
+        "nextRound": free[0] if free else 1,
+        "usedCount": len(used),
+    }
+
+
+def lock_if_expired(event: PartyEvent) -> bool:
+    """Pens-down when the on-screen countdown hits zero (manual mode)."""
+    quiz = event.quiz
+    if not quiz or quiz.get("auto") or quiz.get("phase") != "show":
         return False
-    if utc(deadline) > utcnow():
+    deadline = parse_when(quiz.get("questionEndsAt"))
+    if not deadline or deadline > utcnow():
         return False
     event.quiz = {**quiz, "phase": "locked", "questionEndsAt": None}
     flag_modified(event, "quiz")
     return True
+
+
+async def active_guest_count(db: AsyncSession, event_id: str) -> int:
+    return int(await db.scalar(
+        select(func.count()).select_from(PartySession).where(
+            PartySession.event_id == event_id,
+            PartySession.role == "guest",
+            PartySession.expires > utcnow(),
+        )
+    ) or 0)
 
 
 async def clear_quiz(db: AsyncSession, event: PartyEvent) -> None:
@@ -73,8 +165,7 @@ async def prepare_quiz_screen(db: AsyncSession, event: PartyEvent) -> None:
     event.screen = {**screen_view(event), "rules": None, "toast": None}
 
 
-def public_question(index: int) -> dict:
-    question = question_at(index)
+def public_question(question: dict) -> dict:
     return {
         "id": question["id"],
         "text": question["text"],
@@ -89,12 +180,123 @@ async def answer_rows(db: AsyncSession, event: PartyEvent, quiz: dict, question_
     return list(await db.scalars(select(PartyQuizAnswer).where(*filters)))
 
 
-def leaderboard(scores: dict) -> list[dict]:
-    ranked = sorted(
-        scores.values(),
-        key=lambda entry: (-entry["points"], entry.get("tie") or "9999", entry["name"].casefold()),
+def ranked_scores(scores: dict) -> list[tuple[str, dict]]:
+    return sorted(
+        scores.items(),
+        key=lambda item: (-item[1]["points"], item[1].get("tie") or "9999", item[1]["name"].casefold()),
     )
-    return [{"name": entry["name"], "points": entry["points"]} for entry in ranked[:5]]
+
+
+def leaderboard(scores: dict) -> list[dict]:
+    return [{"name": entry["name"], "points": entry["points"]} for _, entry in ranked_scores(scores)[:5]]
+
+
+def personal_score(scores: dict, voter: str | None) -> dict | None:
+    if not voter or voter not in scores:
+        return None
+    for rank, (key, entry) in enumerate(ranked_scores(scores), start=1):
+        if key == voter:
+            return {"name": entry["name"], "points": entry["points"], "rank": rank}
+    return None
+
+
+def award_scores(quiz: dict, rows: list[PartyQuizAnswer], correct: str) -> dict:
+    scores = {key: dict(value) for key, value in (quiz.get("scores") or {}).items()}
+    for row in rows:
+        if row.choice != correct:
+            continue
+        entry = scores.get(row.voter) or {"name": row.name, "points": 0, "tie": None}
+        entry["name"] = row.name
+        entry["points"] = int(entry["points"]) + 1
+        stamp = utc(row.answered).isoformat()
+        if entry["tie"] is None or stamp < entry["tie"]:
+            entry["tie"] = stamp
+        scores[row.voter] = entry
+    return scores
+
+
+def open_question(quiz: dict, index: int, now: datetime) -> dict:
+    return {
+        **quiz,
+        "index": index,
+        "phase": "show",
+        "shoutWinner": None,
+        "questionEndsAt": (now + timedelta(seconds=QUESTION_SECONDS)).isoformat(),
+        "autoAt": None,
+    }
+
+
+async def reveal_current(db: AsyncSession, event: PartyEvent, quiz: dict, *, shout: str | None = None) -> dict:
+    question = question_for(quiz)
+    rows = await answer_rows(db, event, quiz, question["id"])
+    now = utcnow()
+    next_quiz = {
+        **quiz,
+        "phase": "reveal",
+        "questionEndsAt": None,
+        "shoutWinner": shout if shout is not None else quiz.get("shoutWinner"),
+        "scores": award_scores(quiz, rows, question["correct"]),
+        "playedThrough": quiz["index"],
+    }
+    if quiz.get("auto"):
+        next_quiz["autoAt"] = (now + timedelta(seconds=AUTO_REVEAL_SECONDS)).isoformat()
+    else:
+        next_quiz["autoAt"] = None
+    return next_quiz
+
+
+async def advance_after_reveal(db: AsyncSession, event: PartyEvent, quiz: dict) -> dict:
+    nxt = quiz["index"] + 1
+    if nxt >= quiz_total(quiz):
+        ended = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None, "autoAt": None}
+        mark_quiz_used(event, ended)
+        return ended
+    return open_question(quiz, nxt, utcnow())
+
+
+async def maybe_auto_step(db: AsyncSession, event: PartyEvent) -> bool:
+    """Drive auto quizzes forward from any poll or answer."""
+    quiz = event.quiz
+    if not quiz or not quiz.get("auto") or event.state == "closed":
+        return False
+    phase = quiz.get("phase")
+    now = utcnow()
+    total = quiz_total(quiz)
+
+    if phase == "show":
+        index = quiz["index"]
+        if index < 0 or index >= total:
+            ended = {**quiz, "phase": "ended", "questionEndsAt": None, "autoAt": None}
+            mark_quiz_used(event, ended)
+            event.quiz = ended
+            flag_modified(event, "quiz")
+            return True
+        question = question_for(quiz)
+        rows = await answer_rows(db, event, quiz, question["id"])
+        expected = int(quiz.get("expected") or 0)
+        deadline = parse_when(quiz.get("questionEndsAt"))
+        timed_out = deadline is not None and deadline <= now
+        all_in = expected > 0 and len(rows) >= expected
+        if not timed_out and not all_in:
+            return False
+        event.quiz = await reveal_current(db, event, quiz)
+        flag_modified(event, "quiz")
+        return True
+
+    if phase == "locked":
+        event.quiz = await reveal_current(db, event, quiz)
+        flag_modified(event, "quiz")
+        return True
+
+    if phase == "reveal":
+        auto_at = parse_when(quiz.get("autoAt"))
+        if not auto_at or auto_at > now:
+            return False
+        event.quiz = await advance_after_reveal(db, event, quiz)
+        flag_modified(event, "quiz")
+        return True
+
+    return False
 
 
 async def quiz_view(
@@ -105,48 +307,64 @@ async def quiz_view(
     host: bool = False,
     commit_expiry: bool = True,
 ) -> dict | None:
-    if lock_if_expired(event) and commit_expiry:
+    changed = await maybe_auto_step(db, event)
+    if not changed:
+        changed = lock_if_expired(event)
+    if changed and commit_expiry:
         await db.commit()
     quiz = event.quiz
     if not quiz or event.state == "closed":
         return None
     index = quiz["index"]
     phase: Phase = quiz["phase"]
-    total = question_count()
+    total = quiz_total(quiz)
     scores = quiz.get("scores") or {}
+    bank = bank_summary(event)
     view: dict = {
         "id": quiz["id"],
         "phase": phase,
         "index": index,
         "total": total,
+        "round": quiz.get("round"),
+        "practice": bool(quiz.get("practice")),
         "questionEndsAt": quiz.get("questionEndsAt"),
         "shoutWinner": quiz.get("shoutWinner"),
         "answered": 0,
+        "expected": int(quiz.get("expected") or 0) or None,
+        "auto": bool(quiz.get("auto")),
+        "autoAt": quiz.get("autoAt"),
         "counts": None,
         "choice": None,
         "result": None,
         "correct": None,
         "payoff": None,
         "leaderboard": leaderboard(scores) if phase == "ended" or host else None,
+        "you": personal_score(scores, voter) if phase == "ended" else None,
         "question": None,
+        "bank": bank if host else None,
     }
     if phase == "ended":
         view["leaderboard"] = leaderboard(scores)
+        view["you"] = personal_score(scores, voter)
         return view
 
     if index < 0 or index >= total:
-        # Pack changed under a live quiz — park on the scoreboard instead of 500ing the TV.
-        event.quiz = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None}
+        ended = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None, "autoAt": None}
+        mark_quiz_used(event, ended)
+        event.quiz = ended
         flag_modified(event, "quiz")
         if commit_expiry:
             await db.commit()
         view["phase"] = "ended"
         view["questionEndsAt"] = None
+        view["autoAt"] = None
         view["leaderboard"] = leaderboard(scores)
+        view["you"] = personal_score(scores, voter)
+        view["bank"] = bank_summary(event) if host else None
         return view
 
-    question = question_at(index)
-    view["question"] = public_question(index)
+    question = question_for(quiz)
+    view["question"] = public_question(question)
     rows = await answer_rows(db, event, quiz, question["id"])
     view["answered"] = len(rows)
     if phase in ("locked", "reveal"):
@@ -167,38 +385,86 @@ async def quiz_view(
     return view
 
 
-def award_scores(quiz: dict, rows: list[PartyQuizAnswer], correct: str) -> dict:
-    scores = {key: dict(value) for key, value in (quiz.get("scores") or {}).items()}
-    for row in rows:
-        if row.choice != correct:
-            continue
-        entry = scores.get(row.voter) or {"name": row.name, "points": 0, "tie": None}
-        entry["name"] = row.name
-        entry["points"] = int(entry["points"]) + 1
-        stamp = utc(row.answered).isoformat()
-        if entry["tie"] is None or stamp < entry["tie"]:
-            entry["tie"] = stamp
-        scores[row.voter] = entry
-    return scores
+def build_quiz(event: PartyEvent, *, auto: bool, practice: bool, expected: int) -> dict:
+    now = utcnow()
+    if practice:
+        question_ids = practice_question_ids()
+        round_number = None
+    else:
+        used = used_id_set(event.quiz_used)
+        round_number, question_ids, reset = pick_round(used)
+        if reset:
+            event.quiz_used = {"packId": pack()["id"], "ids": []}
+            flag_modified(event, "quiz_used")
+    return {
+        "id": str(uuid4()),
+        "packId": pack()["id"],
+        "index": 0,
+        "phase": "show",
+        "shoutWinner": None,
+        "scores": {},
+        "questionEndsAt": (now + timedelta(seconds=QUESTION_SECONDS)).isoformat(),
+        "auto": auto,
+        "expected": expected,
+        "autoAt": None,
+        "practice": practice,
+        "round": round_number,
+        "questionIds": question_ids,
+        "playedThrough": None,
+    }
 
 
 @router.post("/host/{event_id}/quiz", status_code=201)
-async def start_quiz(event_id: str, request: Request):
+async def start_quiz(
+    event_id: str,
+    request: Request,
+    auto: bool = Query(False),
+    practice: bool = Query(False),
+):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
         if event.quiz:
             raise HTTPException(409, "End or dismiss the current quiz first.")
         await prepare_quiz_screen(db, event)
-        now = utcnow()
-        event.quiz = {
-            "id": str(uuid4()),
-            "packId": pack()["id"],
-            "index": 0,
-            "phase": "show",
-            "shoutWinner": None,
-            "scores": {},
-            "questionEndsAt": (now + timedelta(seconds=QUESTION_SECONDS)).isoformat(),
-        }
+        expected = await active_guest_count(db, event.id) if auto else 0
+        event.quiz = build_quiz(event, auto=auto, practice=practice, expected=expected)
+        flag_modified(event, "quiz")
+        return await quiz_view(db, event, host=True, commit_expiry=False)
+
+
+@router.post("/host/{event_id}/quiz/reset-used")
+async def reset_quiz_used(event_id: str, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        event = await screen_event(db, request, event_id)
+        event.quiz_used = {"packId": pack()["id"], "ids": []}
+        flag_modified(event, "quiz_used")
+        return {"bank": bank_summary(event)}
+
+
+@router.get("/host/{event_id}/quiz/bank")
+async def quiz_bank(event_id: str, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        event = await screen_event(db, request, event_id)
+        return {"bank": bank_summary(event)}
+
+
+@router.post("/host/{event_id}/quiz/{quiz_id}/auto")
+async def set_quiz_auto(event_id: str, quiz_id: UUID, body: QuizAutoBody, request: Request):
+    async with AsyncSessionLocal.begin() as db:
+        event = await screen_event(db, request, event_id)
+        quiz = current_quiz(event, quiz_id)
+        if quiz["phase"] == "ended":
+            raise HTTPException(409, "This quiz has ended.")
+        next_quiz = {**quiz, "auto": body.auto}
+        if body.auto:
+            if not next_quiz.get("expected"):
+                next_quiz["expected"] = await active_guest_count(db, event.id)
+            if next_quiz["phase"] == "reveal" and not next_quiz.get("autoAt"):
+                next_quiz["autoAt"] = (utcnow() + timedelta(seconds=AUTO_REVEAL_SECONDS)).isoformat()
+        else:
+            next_quiz["autoAt"] = None
+        event.quiz = next_quiz
+        flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
@@ -209,7 +475,8 @@ async def lock_quiz(event_id: str, quiz_id: UUID, request: Request):
         quiz = current_quiz(event, quiz_id)
         if quiz["phase"] != "show":
             raise HTTPException(409, "Only an open question can be locked.")
-        event.quiz = {**quiz, "phase": "locked", "questionEndsAt": None}
+        event.quiz = {**quiz, "phase": "locked", "questionEndsAt": None, "autoAt": None}
+        flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
@@ -219,19 +486,16 @@ async def reveal_quiz(event_id: str, quiz_id: UUID, body: QuizRevealBody, reques
         event = await screen_event(db, request, event_id)
         quiz = current_quiz(event, quiz_id)
         if quiz["phase"] == "reveal":
-            event.quiz = {**quiz, "shoutWinner": body.shoutWinner}
+            next_quiz = {**quiz, "shoutWinner": body.shoutWinner}
+            if quiz.get("auto") and not quiz.get("autoAt"):
+                next_quiz["autoAt"] = (utcnow() + timedelta(seconds=AUTO_REVEAL_SECONDS)).isoformat()
+            event.quiz = next_quiz
+            flag_modified(event, "quiz")
             return await quiz_view(db, event, host=True, commit_expiry=False)
         if quiz["phase"] not in ("show", "locked"):
             raise HTTPException(409, "Reveal the current question before moving on.")
-        question = question_at(quiz["index"])
-        rows = await answer_rows(db, event, quiz, question["id"])
-        event.quiz = {
-            **quiz,
-            "phase": "reveal",
-            "questionEndsAt": None,
-            "shoutWinner": body.shoutWinner,
-            "scores": award_scores(quiz, rows, question["correct"]),
-        }
+        event.quiz = await reveal_current(db, event, quiz, shout=body.shoutWinner)
+        flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
@@ -243,24 +507,21 @@ async def next_question(event_id: str, quiz_id: UUID, request: Request):
         if quiz["phase"] == "ended":
             raise HTTPException(409, "This quiz has ended.")
         nxt = quiz["index"] + 1
-        if nxt >= question_count():
-            event.quiz = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None}
+        if nxt >= quiz_total(quiz):
+            ended = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None, "autoAt": None}
+            mark_quiz_used(event, ended)
+            event.quiz = ended
+            flag_modified(event, "quiz")
             return await quiz_view(db, event, host=True, commit_expiry=False)
         if quiz["phase"] in ("show", "locked"):
-            question = question_at(quiz["index"])
+            question = question_for(quiz)
             await db.execute(delete(PartyQuizAnswer).where(
                 PartyQuizAnswer.event_id == event.id,
                 PartyQuizAnswer.quiz_id == quiz["id"],
                 PartyQuizAnswer.question_id == question["id"],
             ))
-        now = utcnow()
-        event.quiz = {
-            **quiz,
-            "index": nxt,
-            "phase": "show",
-            "shoutWinner": None,
-            "questionEndsAt": (now + timedelta(seconds=QUESTION_SECONDS)).isoformat(),
-        }
+        event.quiz = open_question(quiz, nxt, utcnow())
+        flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
@@ -269,7 +530,10 @@ async def end_quiz(event_id: str, quiz_id: UUID, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
         quiz = current_quiz(event, quiz_id)
-        event.quiz = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None}
+        ended = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None, "autoAt": None}
+        mark_quiz_used(event, ended)
+        event.quiz = ended
+        flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
@@ -278,8 +542,9 @@ async def dismiss_quiz(event_id: str, quiz_id: UUID, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
         current_quiz(event, quiz_id)
+        # Used rounds are recorded when a quiz ends — abandoning mid-round keeps the bank.
         await clear_quiz(db, event)
-        return {"dismissed": True}
+        return {"dismissed": True, "bank": bank_summary(event)}
 
 
 @router.put("/guest/{public_id}/quiz/{quiz_id}/answer")
@@ -290,11 +555,13 @@ async def answer_quiz(public_id: str, quiz_id: UUID, body: QuizAnswerBody, reque
         event = await get_event(db, public_id, public=True)
         event = await lock_event(db, event.id)
         guest = await get_session(db, request, event, "guest")
-        lock_if_expired(event)
+        await maybe_auto_step(db, event)
+        if not event.quiz or not event.quiz.get("auto"):
+            lock_if_expired(event)
         quiz = current_quiz(event, quiz_id)
         if event.state == "closed" or quiz["phase"] != "show":
             raise HTTPException(409, "Answers are closed for this question.")
-        question = question_at(quiz["index"])
+        question = question_for(quiz)
         if not any(option["id"] == body.choice for option in question["options"]):
             raise HTTPException(422, "Choose one of the answers on screen.")
         profile_name = None
@@ -306,7 +573,6 @@ async def answer_quiz(public_id: str, quiz_id: UUID, body: QuizAnswerBody, reque
         ballot = await db.get(PartyQuizAnswer, identity)
         now = utcnow()
         if ballot:
-            # Keep the first answer time so late flips don't steal the tie-break.
             ballot.choice = body.choice
             ballot.name = name
         else:
@@ -315,4 +581,5 @@ async def answer_quiz(public_id: str, quiz_id: UUID, body: QuizAnswerBody, reque
                 voter=guest.vote_key, choice=body.choice, name=name, answered=now,
             ))
         await db.flush()
+        await maybe_auto_step(db, event)
         return await quiz_view(db, event, voter=guest.vote_key, commit_expiry=False)
