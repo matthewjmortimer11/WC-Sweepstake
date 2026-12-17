@@ -327,6 +327,10 @@ async def quiz_view(
     host: bool = False,
     commit_expiry: bool = True,
 ) -> dict | None:
+    # Poll GETs can auto-advance / lock on expiry — take the same event lock as host writes
+    # so concurrent phones don't commit a stale show→reveal over a newer step.
+    if commit_expiry and event.quiz and event.state != "closed":
+        event = await lock_event(db, event.id)
     changed = await maybe_auto_step(db, event)
     if not changed:
         changed = lock_if_expired(event)
