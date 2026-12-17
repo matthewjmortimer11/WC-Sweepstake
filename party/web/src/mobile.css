@@ -300,12 +300,40 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .poll-results .poll-winner, .winner-name { color: var(--accent); }
 .winner-name { font: 400 2.1rem/1.1 var(--serif); margin-bottom: .45rem; overflow-wrap: anywhere; }
 .poll-game-checks { gap: .15rem .85rem; }
-.quiz-guest-question { margin: 0; font: 400 1.35rem/1.25 var(--serif); }
-.quiz-guest-results { margin: 0; padding: 0; list-style: none; }
-.quiz-guest-results li { padding-block: .4rem; border-bottom: 1px solid var(--line); }
-.quiz-guest-results .quiz-correct, .quiz-host-options .quiz-correct { color: var(--accent); }
+.quiz-panel { gap: .85rem; }
+.quiz-guest-question {
+  margin: 0; color: var(--ink);
+  font: 400 clamp(1.45rem, 5vw, 1.85rem)/1.2 var(--serif);
+}
+.guest-quiz-options {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem;
+}
+.guest-quiz-options .quiz-choice {
+  margin: 0; width: 100%; min-height: 4.4rem; padding: .85rem .75rem; border: 0; border-radius: .65rem;
+  color: #fff; text-align: left; cursor: pointer;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .65rem; align-items: center;
+  font: 500 1.02rem/1.2 var(--sans);
+}
+.guest-quiz-options .quiz-mark {
+  display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: .4rem;
+  background: #0005; font: 700 .95rem/1 var(--sans);
+}
+.guest-quiz-options .quiz-a { background: #9a2f2f; }
+.guest-quiz-options .quiz-b { background: #1f5a9c; }
+.guest-quiz-options .quiz-c { background: #9a7610; }
+.guest-quiz-options .quiz-d { background: #1f7a42; }
+.guest-quiz-options .quiz-choice[aria-pressed="true"],
+.guest-quiz-options .quiz-choice.is-picked {
+  outline: 3px solid #ffe0a3; outline-offset: 1px;
+}
+.guest-quiz-options .quiz-choice:disabled { opacity: .92; cursor: default; }
+.guest-quiz-options .vote-mark { color: #ffe0a3; visibility: hidden; font-weight: 700; }
+.guest-quiz-options .quiz-choice[aria-pressed="true"] .vote-mark { visibility: visible; }
+.guest-quiz-options .quiz-correct { outline: 3px solid #ffe0a3; outline-offset: 1px; }
+.guest-quiz-options .quiz-miss { opacity: .45; }
 .quiz-host-options { margin: 0; padding: 0; list-style: none; }
 .quiz-host-options li { padding-block: .35rem; border-bottom: 1px solid var(--line); }
+.quiz-host-options .quiz-correct { color: var(--accent); }
 .quiz-leaderboard { margin: 0; padding: 0; list-style: none; }
 .quiz-leaderboard li {
   display: flex; justify-content: space-between; gap: .85rem; align-items: baseline;

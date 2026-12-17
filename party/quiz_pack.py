@@ -1,129 +1,159 @@
-"""Curated Christmas in Edinburgh quiz pack for the shared TV."""
+"""Unusual Christmas quiz — stolen from the deep cuts of online pub quizzes.
+
+Sources mined for least-common, shoutable rounds:
+- trivia near me hard Christmas MC
+- quiz trivia games unusual Christmas
+- world Christmas traditions rounds
+"""
 
 from __future__ import annotations
 
-PACK_ID = "christmas-edinburgh-2026"
+PACK_ID = "christmas-unusual-2026"
 
 QUESTIONS: list[dict] = [
     {
-        "id": "market-east",
-        "text": "Which Christmas market sits at the east end of Princes Street?",
+        "id": "radish-night",
+        "text": "Every 23 December, Oaxaca’s Night of the Radishes carves nativity scenes from what?",
         "options": [
-            {"id": "a", "text": "Edinburgh Christmas Market"},
-            {"id": "b", "text": "Stockbridge Market"},
-            {"id": "c", "text": "Farmers’ Market"},
-            {"id": "d", "text": "Castlehill Fayre"},
+            {"id": "a", "text": "Pumpkins"},
+            {"id": "b", "text": "Ice"},
+            {"id": "c", "text": "Radishes"},
+            {"id": "d", "text": "Chocolate"},
         ],
-        "correct": "a",
-        "payoff": "The big one by the Scott Monument — lights, stalls, and a long queue for mulled wine.",
+        "correct": "c",
+        "payoff": "Radishes — Noche de Rábanos, and somehow the whole city turns up.",
     },
     {
-        "id": "hogmanay",
-        "text": "What do Scots traditionally call New Year’s Eve?",
+        "id": "norad-sears",
+        "text": "NORAD’s Santa tracker began when a store ad’s phone number rang a military command centre. Which store?",
         "options": [
-            {"id": "a", "text": "Burns Night"},
-            {"id": "b", "text": "Hogmanay"},
-            {"id": "c", "text": "Yule"},
-            {"id": "d", "text": "St Andrew’s Eve"},
+            {"id": "a", "text": "Macy’s"},
+            {"id": "b", "text": "Sears"},
+            {"id": "c", "text": "Gimbels"},
+            {"id": "d", "text": "Montgomery Ward"},
         ],
         "correct": "b",
-        "payoff": "Hogmanay — then first-footing with a lump of coal if you’re doing it properly.",
+        "payoff": "Sears — a misprinted Santa hotline that NORAD never hung up.",
     },
     {
-        "id": "santa-snack",
-        "text": "What should you leave out for Santa in this house?",
+        "id": "ukraine-webs",
+        "text": "In Ukraine, people hang fake spider webs on the tree instead of what?",
         "options": [
-            {"id": "a", "text": "Milk and a mince pie"},
-            {"id": "b", "text": "Irn-Bru and a Tunnock’s"},
-            {"id": "c", "text": "A Ready Salted and a lager"},
-            {"id": "d", "text": "Nothing — he brings his own"},
+            {"id": "a", "text": "Candy canes"},
+            {"id": "b", "text": "Tinsel"},
+            {"id": "c", "text": "Fairy lights"},
+            {"id": "d", "text": "Baubles"},
         ],
-        "correct": "a",
-        "payoff": "Classic milk and a mince pie. The reindeer can negotiate separately.",
+        "correct": "b",
+        "payoff": "Tinsel — a poor family’s spiders decorated the tree; luck followed.",
     },
     {
-        "id": "fake-number-one",
-        "text": "Which of these was never a UK Christmas number one?",
+        "id": "japan-kfc",
+        "text": "Which fast-food chain is a traditional Christmas meal in Japan?",
         "options": [
-            {"id": "a", "text": "Bohemian Rhapsody — Queen"},
-            {"id": "b", "text": "Merry Xmas Everybody — Slade"},
-            {"id": "c", "text": "Last Christmas — Wham!"},
-            {"id": "d", "text": "Fairytale of New York — The Pogues"},
+            {"id": "a", "text": "McDonald’s"},
+            {"id": "b", "text": "Burger King"},
+            {"id": "c", "text": "KFC"},
+            {"id": "d", "text": "Pizza Hut"},
+        ],
+        "correct": "c",
+        "payoff": "KFC — book weeks ahead or you’re queuing in the cold.",
+    },
+    {
+        "id": "venezuela-skate",
+        "text": "In which country do cities shut main streets so people can rollerskate on Christmas Eve?",
+        "options": [
+            {"id": "a", "text": "Colombia"},
+            {"id": "b", "text": "Venezuela"},
+            {"id": "c", "text": "Chile"},
+            {"id": "d", "text": "Portugal"},
+        ],
+        "correct": "b",
+        "payoff": "Venezuela — Caracas clears the roads for midnight mass on wheels.",
+    },
+    {
+        "id": "iceland-potatoes",
+        "text": "In Iceland, naughty children risk finding what in their shoes?",
+        "options": [
+            {"id": "a", "text": "Coal"},
+            {"id": "b", "text": "Rotting potatoes"},
+            {"id": "c", "text": "A birch switch"},
+            {"id": "d", "text": "Wet wool socks"},
+        ],
+        "correct": "b",
+        "payoff": "Rotting potatoes — courtesy of the Yule Lads’ darker moods.",
+    },
+    {
+        "id": "befana",
+        "text": "What is the name of Italy’s Christmas witch who delivers gifts on Epiphany Eve?",
+        "options": [
+            {"id": "a", "text": "Krampus"},
+            {"id": "b", "text": "Perchta"},
+            {"id": "c", "text": "La Befana"},
+            {"id": "d", "text": "Frau Holle"},
+        ],
+        "correct": "c",
+        "payoff": "La Befana — broomstick, soot, and a bag of sweets (or coal).",
+    },
+    {
+        "id": "norway-broom",
+        "text": "What do Norwegians traditionally hide before Christmas to keep witches from flying?",
+        "options": [
+            {"id": "a", "text": "Hats"},
+            {"id": "b", "text": "Brooms"},
+            {"id": "c", "text": "Shoes"},
+            {"id": "d", "text": "Keys"},
+        ],
+        "correct": "b",
+        "payoff": "Brooms — no transport, no midwinter mischief.",
+    },
+    {
+        "id": "apollo-genesis",
+        "text": "On Christmas Eve 1968, Apollo 8’s crew read aloud from which book of the Bible while orbiting the Moon?",
+        "options": [
+            {"id": "a", "text": "Psalms"},
+            {"id": "b", "text": "Luke"},
+            {"id": "c", "text": "Genesis"},
+            {"id": "d", "text": "Exodus"},
+        ],
+        "correct": "c",
+        "payoff": "Genesis — “In the beginning…” broadcast back to Earth.",
+    },
+    {
+        "id": "gavle-goat",
+        "text": "Which country builds a giant straw goat in town each year — often doomed to arson?",
+        "options": [
+            {"id": "a", "text": "Norway"},
+            {"id": "b", "text": "Finland"},
+            {"id": "c", "text": "Denmark"},
+            {"id": "d", "text": "Sweden"},
         ],
         "correct": "d",
-        "payoff": "Fairytale topped out at number two. Wham! finally got there decades later.",
+        "payoff": "Sweden — the Gävle Goat, Christmas’s most flammable celebrity.",
     },
     {
-        "id": "castle-view",
-        "text": "From Princes Street Gardens, which fortress looms over the Christmas lights?",
+        "id": "schmutzli",
+        "text": "Schmutzli is Saint Nicholas’s soot-faced companion. Where is he from?",
         "options": [
-            {"id": "a", "text": "Stirling Castle"},
-            {"id": "b", "text": "Edinburgh Castle"},
-            {"id": "c", "text": "Blackness Castle"},
-            {"id": "d", "text": "Tantallon Castle"},
+            {"id": "a", "text": "Austria"},
+            {"id": "b", "text": "Switzerland"},
+            {"id": "c", "text": "Belgium"},
+            {"id": "d", "text": "Germany"},
         ],
         "correct": "b",
-        "payoff": "Edinburgh Castle — the backdrop on every postcard and every slightly cold night out.",
+        "payoff": "Switzerland — Samichlaus brings the gifts; Schmutzli brings the side-eye.",
     },
     {
-        "id": "first-footing",
-        "text": "In first-footing tradition, what should the first visitor after midnight ideally bring?",
+        "id": "caganer",
+        "text": "In a Catalan nativity scene, what is the cheeky ‘caganer’ figure doing?",
         "options": [
-            {"id": "a", "text": "Salt, coal, and shortbread"},
-            {"id": "b", "text": "A Christmas cracker"},
-            {"id": "c", "text": "A sprig of mistletoe"},
-            {"id": "d", "text": "A new calendar"},
-        ],
-        "correct": "a",
-        "payoff": "Salt, coal, and something to eat — prosperity, warmth, and not going hungry.",
-    },
-    {
-        "id": "advent",
-        "text": "How many doors does a traditional Advent calendar have?",
-        "options": [
-            {"id": "a", "text": "12"},
-            {"id": "b", "text": "24"},
-            {"id": "c", "text": "25"},
-            {"id": "d", "text": "31"},
+            {"id": "a", "text": "Sleeping"},
+            {"id": "b", "text": "Pooping"},
+            {"id": "c", "text": "Stealing a sheep"},
+            {"id": "d", "text": "Playing the bagpipes"},
         ],
         "correct": "b",
-        "payoff": "Twenty-four — one a day through to Christmas Eve.",
-    },
-    {
-        "id": "royal-mile",
-        "text": "The Royal Mile runs between which two landmarks?",
-        "options": [
-            {"id": "a", "text": "Castle and Holyrood"},
-            {"id": "b", "text": "Waverley and Haymarket"},
-            {"id": "c", "text": "Arthur’s Seat and Calton Hill"},
-            {"id": "d", "text": "Dean Village and Leith"},
-        ],
-        "correct": "a",
-        "payoff": "Edinburgh Castle at one end, the Palace of Holyroodhouse at the other.",
-    },
-    {
-        "id": "mistletoe",
-        "text": "Kissing under mistletoe is meant to bring what?",
-        "options": [
-            {"id": "a", "text": "Good luck for the new year"},
-            {"id": "b", "text": "An end to winter"},
-            {"id": "c", "text": "A free round of drinks"},
-            {"id": "d", "text": "Forgiveness for burnt roasties"},
-        ],
-        "correct": "a",
-        "payoff": "Good luck — and a slightly awkward pause at every office party.",
-    },
-    {
-        "id": "party-drink",
-        "text": "On this party’s TV, what opens on a schedule so guests can order?",
-        "options": [
-            {"id": "a", "text": "The drinks menu"},
-            {"id": "b", "text": "The coat check"},
-            {"id": "c", "text": "The taxi rank"},
-            {"id": "d", "text": "The karaoke list"},
-        ],
-        "correct": "a",
-        "payoff": "The drinks menu — scan the QR, don’t shout across the room.",
+        "payoff": "Pooping — for luck and a good harvest. Really.",
     },
 ]
 

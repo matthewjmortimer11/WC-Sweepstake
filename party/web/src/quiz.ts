@@ -44,7 +44,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
       </li>`;
     }).join('')}</ul>
     <p class="tv-poll-count">${quiz.phase === 'show'
-      ? `${quiz.answered} answered${remaining > 0 ? ` · ${timerText(remaining)}` : ''}${canScan ? ' · Scan to play' : ' · Answer on your phone'}`
+      ? `${quiz.answered} answered · <span data-quiz-remaining>${remaining > 0 ? timerText(remaining) : 'Time’s up'}</span>${canScan ? ' · Scan to play' : ' · Answer on your phone'}`
       : quiz.phase === 'locked' ? `${quiz.answered} answers locked`
         : quiz.shoutWinner ? `Shout winner · ${escape(quiz.shoutWinner)}`
           : (quiz.payoff ? escape(quiz.payoff) : 'And the answer is…')}</p>`;
@@ -60,7 +60,7 @@ export function guestQuiz(
   root.innerHTML = `
     <div class="split"><h3 data-quiz-heading></h3><span class="pill" data-quiz-state></span></div>
     <p class="quiz-guest-question" data-quiz-question></p>
-    <div data-quiz-choices></div>
+    <div data-quiz-choices class="guest-quiz-options"></div>
     <p class="small" data-quiz-selection></p>
     <p class="feedback" data-quiz-status role="status"></p>`;
   const choices = element<HTMLElement>(root, '[data-quiz-choices]');
@@ -77,38 +77,49 @@ export function guestQuiz(
     const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.leaderboard]);
     element(root, '[data-quiz-heading]').textContent = quizHeading(quiz);
     element(root, '[data-quiz-state]').textContent = phaseLabel[quiz.phase];
+    root.classList.toggle('quiz-panel', true);
     if (renderKey !== key) {
       renderKey = key;
       if (quiz.phase === 'ended') {
         element(root, '[data-quiz-question]').textContent = '';
         const board = quiz.leaderboard ?? [];
+        choices.className = '';
         choices.innerHTML = board.length
           ? `<ol class="quiz-leaderboard">${board.map(entry =>
             `<li><span>${escape(entry.name)}</span><strong>${entry.points}</strong></li>`).join('')}</ol>`
           : '<p class="muted">No phone scores this round.</p>';
       } else if (quiz.question) {
         element(root, '[data-quiz-question]').textContent = quiz.question.text;
-        choices.innerHTML = quiz.phase === 'show'
-          ? `<div class="stack guest-game-choices">${quiz.question.options.map(option =>
-            `<button class="btn" type="button" data-choice="${escape(option.id)}" aria-pressed="false">
-              <span>${optionMark(option.id)}. ${escape(option.text)}</span>
-              <span class="vote-mark" aria-hidden="true">✓</span></button>`).join('')}</div>`
-          : `<ul class="quiz-guest-results">${quiz.question.options.map(option => {
-            const won = quiz.correct === option.id;
-            return `<li class="${won ? 'quiz-correct' : ''}">${optionMark(option.id)}. ${escape(option.text)}</li>`;
-          }).join('')}</ul>`;
+        choices.className = 'guest-quiz-options';
+        choices.innerHTML = quiz.question.options.map(option => {
+          const won = quiz.correct === option.id;
+          const miss = quiz.phase === 'reveal' && quiz.correct && !won;
+          const tone = `quiz-${option.id}`;
+          if (quiz.phase === 'show') {
+            return `<button class="quiz-choice ${tone}" type="button" data-choice="${escape(option.id)}" aria-pressed="false">
+              <span class="quiz-mark">${optionMark(option.id)}</span>
+              <span class="quiz-option-text">${escape(option.text)}</span>
+              <span class="vote-mark" aria-hidden="true">✓</span></button>`;
+          }
+          return `<div class="quiz-choice ${tone}${won ? ' quiz-correct' : ''}${miss ? ' quiz-miss' : ''}">
+            <span class="quiz-mark">${optionMark(option.id)}</span>
+            <span class="quiz-option-text">${escape(option.text)}</span>
+            ${quiz.counts?.[option.id] != null ? `<strong>${quiz.counts[option.id]}</strong>` : '<span></span>'}
+          </div>`;
+        }).join('');
       }
     }
     const own = quiz.question?.options.find(option => option.id === quiz.choice);
     element(root, '[data-quiz-selection]').textContent = quiz.phase === 'ended' ? ''
       : quiz.result === 'correct' ? 'You got it.'
         : quiz.result === 'wrong' ? (own ? `You picked ${optionMark(own.id)}. Nice try.` : 'Nice try.')
-          : own ? `Your answer · ${optionMark(own.id)}. ${own.text}`
-            : quiz.phase === 'show' ? 'Tap an answer. You can change until the host locks.'
+          : own ? `Your answer · ${optionMark(own.id)}`
+            : quiz.phase === 'show' ? 'Tap a colour. You can change until the host locks.'
               : 'No answer from this phone.';
     for (const button of choices.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
       button.disabled = busy || quiz.phase !== 'show';
       button.setAttribute('aria-pressed', String(button.dataset.choice === quiz.choice));
+      button.classList.toggle('is-picked', button.dataset.choice === quiz.choice);
     }
   }
 
@@ -187,12 +198,12 @@ export function hostQuiz(root: HTMLElement, endpoint: string, refresh: () => Pro
            ${quiz.phase === 'show' ? `<div class="flow">
                <button class="btn primary" data-quiz-action="lock">Lock answers</button>
                <button class="btn" data-quiz-action="reveal">Reveal now</button>
-               <button class="btn quiet" data-quiz-action="next">Skip</button>
+               <button class="btn quiet" data-quiz-action="next">Skip · no points</button>
                <button class="btn quiet" data-quiz-action="end">End quiz</button>
              </div>` : ''}
            ${quiz.phase === 'locked' ? `<div class="flow">
                <button class="btn primary" data-quiz-action="reveal">Reveal answer</button>
-               <button class="btn quiet" data-quiz-action="next">Skip</button>
+               <button class="btn quiet" data-quiz-action="next">Skip · no points</button>
                <button class="btn quiet" data-quiz-action="end">End quiz</button>
              </div>` : ''}
            ${quiz.phase === 'reveal' ? `

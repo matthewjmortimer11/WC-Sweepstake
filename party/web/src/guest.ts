@@ -265,11 +265,11 @@ export async function guest(app: HTMLElement, publicId: string) {
   function drawTable() {
     const rules = data.screen?.rules;
     const voting = data.poll?.status === 'open';
-    const quizOpen = data.quiz?.phase === 'show';
+    const quizLive = Boolean(data.quiz);
     const hasContent = Boolean(rules || data.screen?.timer || data.poll || data.quiz);
     element<HTMLElement>(app, '#welcome-vote').hidden = !voting;
-    element<HTMLElement>(app, '#welcome-quiz').hidden = !quizOpen;
-    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting || quizOpen;
+    element<HTMLElement>(app, '#welcome-quiz').hidden = !quizLive;
+    element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting || quizLive;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
     if (view !== 'table') return;
     showPoll(data.poll ?? null);

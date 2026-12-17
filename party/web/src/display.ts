@@ -306,7 +306,8 @@ function tickMenu(now: Date) {
     manual = undefined;
     scheduled = next;
   }
-  setMenu(manual ?? (now.getTime() < openUntil || (!presenting && next)));
+  // While a quiz/toast/poll/rules card owns the room, keep the drinks menu off the feature slot.
+  setMenu(manual ?? (!presenting && (now.getTime() < openUntil || next)));
 }
 
 function apply(next: Settings) {
@@ -487,14 +488,19 @@ function renderGamePoll(poll: GamePoll | null) {
 
 function renderQuiz(quiz: PartyQuiz | null, now = Date.now()) {
   quizPanel.hidden = !quiz;
-  if (!quiz) return;
+  if (!quiz) { quizKey = ''; return; }
   const remaining = quiz.questionEndsAt
     ? Math.max(0, Math.ceil((Date.parse(quiz.questionEndsAt) - (now + timerOffset)) / 1000))
     : 0;
-  const key = JSON.stringify([quiz, qr.hidden, remaining > 0 ? remaining : 0]);
-  if (key === quizKey) return;
-  quizKey = key;
-  quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining);
+  // Rebuild only when the question state changes — not every countdown tick.
+  const key = JSON.stringify([quiz, qr.hidden]);
+  if (key !== quizKey) {
+    quizKey = key;
+    quizPanel.innerHTML = displayQuizMarkup(quiz, !qr.hidden, remaining);
+    return;
+  }
+  const clock = quizPanel.querySelector('[data-quiz-remaining]');
+  if (clock) clock.textContent = remaining > 0 ? timerText(remaining) : 'Time’s up';
 }
 
 function renderToast(show: boolean) {
@@ -520,6 +526,7 @@ function renderPresentation(now = new Date()) {
     tickMenu(now);
     updateFeatureLayout();
   }
+  stage.classList.toggle('quiz-on', Boolean(quiz));
   const qrCaption = element(qr, 'p');
   const caption = quiz?.phase === 'show' ? 'Scan to play'
     : poll?.status === 'open' ? 'Scan to vote' : 'Scan for the party menu';
@@ -713,6 +720,7 @@ async function refresh() {
       screen = { rules: null, timer: null };
       gamePoll = null;
       partyQuiz = null;
+      stage.classList.remove('quiz-on');
       coupTable.update(null);
       renderPresentation();
       renderTimer();
@@ -802,7 +810,7 @@ snow.start(settings.snow);
 showClock(new Date());
 if (!previewMode) {
   void refresh();
-  poll(refresh);
+  poll(refresh, () => partyQuiz?.phase === 'show' ? 1000 : 3000);
   poll(refreshMusic, 12_000);
   if ('serviceWorker' in navigator) {
     void navigator.serviceWorker.register('/christmas/sw.js', { scope: '/christmas/' }).catch(() => {});

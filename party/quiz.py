@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from db import AsyncSessionLocal
 from party.access import check_browser_write, get_event, get_session, limit, utc
@@ -40,6 +41,25 @@ def current_quiz(event: PartyEvent, quiz_id: UUID) -> dict:
     return quiz
 
 
+def lock_if_expired(event: PartyEvent) -> bool:
+    """Pens-down when the on-screen countdown hits zero."""
+    quiz = event.quiz
+    if not quiz or quiz.get("phase") != "show":
+        return False
+    ends = quiz.get("questionEndsAt")
+    if not ends:
+        return False
+    try:
+        deadline = datetime.fromisoformat(str(ends).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if utc(deadline) > utcnow():
+        return False
+    event.quiz = {**quiz, "phase": "locked", "questionEndsAt": None}
+    flag_modified(event, "quiz")
+    return True
+
+
 async def clear_quiz(db: AsyncSession, event: PartyEvent) -> None:
     if event.quiz:
         await db.execute(delete(PartyQuizAnswer).where(PartyQuizAnswer.event_id == event.id))
@@ -50,7 +70,7 @@ async def prepare_quiz_screen(db: AsyncSession, event: PartyEvent) -> None:
     from party.polls import clear_poll
 
     await clear_poll(db, event)
-    event.screen = {**screen_view(event), "rules": None}
+    event.screen = {**screen_view(event), "rules": None, "toast": None}
 
 
 def public_question(index: int) -> dict:
@@ -83,7 +103,10 @@ async def quiz_view(
     *,
     voter: str | None = None,
     host: bool = False,
+    commit_expiry: bool = True,
 ) -> dict | None:
+    if lock_if_expired(event) and commit_expiry:
+        await db.commit()
     quiz = event.quiz
     if not quiz or event.state == "closed":
         return None
@@ -165,7 +188,7 @@ async def start_quiz(event_id: str, request: Request):
             "scores": {},
             "questionEndsAt": (now + timedelta(seconds=QUESTION_SECONDS)).isoformat(),
         }
-        return await quiz_view(db, event, host=True)
+        return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/lock")
@@ -176,7 +199,7 @@ async def lock_quiz(event_id: str, quiz_id: UUID, request: Request):
         if quiz["phase"] != "show":
             raise HTTPException(409, "Only an open question can be locked.")
         event.quiz = {**quiz, "phase": "locked", "questionEndsAt": None}
-        return await quiz_view(db, event, host=True)
+        return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/reveal")
@@ -186,7 +209,7 @@ async def reveal_quiz(event_id: str, quiz_id: UUID, body: QuizRevealBody, reques
         quiz = current_quiz(event, quiz_id)
         if quiz["phase"] == "reveal":
             event.quiz = {**quiz, "shoutWinner": body.shoutWinner}
-            return await quiz_view(db, event, host=True)
+            return await quiz_view(db, event, host=True, commit_expiry=False)
         if quiz["phase"] not in ("show", "locked"):
             raise HTTPException(409, "Reveal the current question before moving on.")
         question = question_at(quiz["index"])
@@ -198,7 +221,7 @@ async def reveal_quiz(event_id: str, quiz_id: UUID, body: QuizRevealBody, reques
             "shoutWinner": body.shoutWinner,
             "scores": award_scores(quiz, rows, question["correct"]),
         }
-        return await quiz_view(db, event, host=True)
+        return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/next")
@@ -211,7 +234,7 @@ async def next_question(event_id: str, quiz_id: UUID, request: Request):
         nxt = quiz["index"] + 1
         if nxt >= question_count():
             event.quiz = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None}
-            return await quiz_view(db, event, host=True)
+            return await quiz_view(db, event, host=True, commit_expiry=False)
         if quiz["phase"] in ("show", "locked"):
             question = question_at(quiz["index"])
             await db.execute(delete(PartyQuizAnswer).where(
@@ -227,7 +250,7 @@ async def next_question(event_id: str, quiz_id: UUID, request: Request):
             "shoutWinner": None,
             "questionEndsAt": (now + timedelta(seconds=QUESTION_SECONDS)).isoformat(),
         }
-        return await quiz_view(db, event, host=True)
+        return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/end")
@@ -236,7 +259,7 @@ async def end_quiz(event_id: str, quiz_id: UUID, request: Request):
         event = await screen_event(db, request, event_id)
         quiz = current_quiz(event, quiz_id)
         event.quiz = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None}
-        return await quiz_view(db, event, host=True)
+        return await quiz_view(db, event, host=True, commit_expiry=False)
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/dismiss")
@@ -256,6 +279,7 @@ async def answer_quiz(public_id: str, quiz_id: UUID, body: QuizAnswerBody, reque
         event = await get_event(db, public_id, public=True)
         event = await lock_event(db, event.id)
         guest = await get_session(db, request, event, "guest")
+        lock_if_expired(event)
         quiz = current_quiz(event, quiz_id)
         if event.state == "closed" or quiz["phase"] != "show":
             raise HTTPException(409, "Answers are closed for this question.")
@@ -271,13 +295,13 @@ async def answer_quiz(public_id: str, quiz_id: UUID, body: QuizAnswerBody, reque
         ballot = await db.get(PartyQuizAnswer, identity)
         now = utcnow()
         if ballot:
+            # Keep the first answer time so late flips don't steal the tie-break.
             ballot.choice = body.choice
             ballot.name = name
-            ballot.answered = now
         else:
             db.add(PartyQuizAnswer(
                 event_id=event.id, quiz_id=quiz["id"], question_id=question["id"],
                 voter=guest.vote_key, choice=body.choice, name=name, answered=now,
             ))
         await db.flush()
-        return await quiz_view(db, event, voter=guest.vote_key)
+        return await quiz_view(db, event, voter=guest.vote_key, commit_expiry=False)

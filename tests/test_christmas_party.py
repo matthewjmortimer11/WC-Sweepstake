@@ -999,11 +999,15 @@ async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypat
         quizzes = host_path + "/quiz"
 
         assert (await bob.post(quizzes)).status_code == 401
+        toast = {"name": "Hold orders", "line": "Quiz starting"}
+        assert (await host.put(host_path + "/screen/toast", json={"toast": toast})).status_code == 200
+        assert (await tv.get(tv_path)).json()["screen"]["toast"] == toast
         opened = await host.post(quizzes)
         assert opened.status_code == 201, opened.text
         quiz = opened.json()
         quiz_id = quiz["id"]
         assert quiz["phase"] == "show" and quiz["index"] == 0 and quiz["correct"] == QUESTIONS[0]["correct"]
+        assert "toast" not in (await tv.get(tv_path)).json()["screen"]
         assert (await host.post(quizzes)).status_code == 409
 
         answer = f"{guest_path}/quiz/{quiz_id}/answer"
@@ -1016,11 +1020,16 @@ async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypat
         guest_open = (await alice.get(guest_path)).json()["quiz"]
         assert guest_open["correct"] is None and guest_open["choice"] is None
 
-        first = await alice.put(answer, json={"choice": "b", "name": "Alice"})
-        assert first.status_code == 200 and first.json()["choice"] == "b" and first.json()["answered"] == 1
+        wrong = next(option["id"] for option in QUESTIONS[0]["options"] if option["id"] != QUESTIONS[0]["correct"])
+        other_wrong = next(
+            option["id"] for option in QUESTIONS[0]["options"]
+            if option["id"] not in {QUESTIONS[0]["correct"], wrong}
+        )
+        first = await alice.put(answer, json={"choice": wrong, "name": "Alice"})
+        assert first.status_code == 200 and first.json()["choice"] == wrong and first.json()["answered"] == 1
         changed = await alice.put(answer, json={"choice": QUESTIONS[0]["correct"], "name": "Alice"})
         assert changed.json()["choice"] == QUESTIONS[0]["correct"] and changed.json()["answered"] == 1
-        assert (await bob.put(answer, json={"choice": "c", "name": "Bob"})).json()["answered"] == 2
+        assert (await bob.put(answer, json={"choice": other_wrong, "name": "Bob"})).json()["answered"] == 2
 
         claim_nonce = (await alice.post(guest_path + "/account/challenge")).json()["nonce"]
         assert (await alice.post(guest_path + "/account/login", json={"credential": claim_nonce})).status_code == 200
@@ -1066,3 +1075,36 @@ async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypat
         card = {"title": "Rules", "lines": ["One rule."]}
         assert (await host.put(host_path + "/screen/rules", json={"card": card})).status_code == 200
         assert (await tv.get(tv_path)).json()["quiz"] is None
+
+
+async def test_christmas_quiz_timer_auto_locks(client, monkeypatch):
+    from datetime import timedelta
+
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from party.models import utcnow
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice, browser() as tv:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        tv_path = "/christmas/api/display/christmas"
+        opened = await host.post(host_path + "/quiz")
+        assert opened.status_code == 201
+        quiz_id = opened.json()["id"]
+
+        async with AsyncSessionLocal.begin() as db:
+            event = await db.get(PartyEvent, "christmas")
+            assert event and event.quiz
+            event.quiz = {**event.quiz, "questionEndsAt": (utcnow() - timedelta(seconds=1)).isoformat()}
+            flag_modified(event, "quiz")
+
+        expired = (await tv.get(tv_path)).json()["quiz"]
+        assert expired["phase"] == "locked" and expired["questionEndsAt"] is None
+        assert (await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer",
+            json={"choice": "a", "name": "Alice"},
+        )).status_code == 409
