@@ -1077,6 +1077,19 @@ async def test_christmas_quiz_host_guest_tv_and_answer_leakage(client, monkeypat
         assert (await tv.get(tv_path)).json()["quiz"] is None
 
 
+def test_christmas_quiz_pack_is_party_ready():
+    from party.quiz_pack import QUESTIONS, PACK_ID, question_count
+
+    assert PACK_ID
+    assert question_count() >= 20
+    ids = [question["id"] for question in QUESTIONS]
+    assert len(ids) == len(set(ids))
+    for question in QUESTIONS:
+        assert {option["id"] for option in question["options"]} == {"a", "b", "c", "d"}
+        assert question["correct"] in {"a", "b", "c", "d"}
+        assert question["payoff"]
+
+
 async def test_christmas_quiz_timer_auto_locks(client, monkeypatch):
     from datetime import timedelta
 

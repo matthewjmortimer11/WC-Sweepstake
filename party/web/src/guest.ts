@@ -271,9 +271,10 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#welcome-quiz').hidden = !quizLive;
     element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting || quizLive;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
+    // Keep phone answers warm even if the guest is still on Home/Drinks.
+    showQuiz(data.quiz ?? null);
     if (view !== 'table') return;
     showPoll(data.poll ?? null);
-    showQuiz(data.quiz ?? null);
     const key = JSON.stringify(rules);
     if (tableKey !== key) {
       tableKey = key;

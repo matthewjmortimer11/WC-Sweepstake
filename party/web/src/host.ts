@@ -8,7 +8,7 @@ import { LibraryPanel } from './library-panel';
 import { longestWaiting, waitText } from './party-ui';
 import { HostStats } from './host-stats';
 import { hostMusic } from './music';
-import { createSettingsForm, defaults, scenePresets } from './settings';
+import { createSettingsForm, defaults, scenePresets, validateSettings } from './settings';
 import { hostGamePoll } from './game-poll';
 import { hostQuiz } from './quiz';
 import { hostScreen } from './screen';
@@ -106,7 +106,7 @@ export async function host(app: HTMLElement, id: string) {
   syncQuiz = hostQuiz(quizHold, endpoint, refresh, quizDock, {
     get: () => data.settings.quizLayout ?? 'centre',
     set: async layout => {
-      const settings = { ...data.settings, quizLayout: layout };
+      const settings = validateSettings({ ...data.settings, quizLayout: layout });
       const result = await api<{ settingsVersion: number }>(endpoint + '/settings', 'PUT', {
         settings, revision: data.settingsVersion,
       });
@@ -619,7 +619,14 @@ export async function host(app: HTMLElement, id: string) {
         await refresh();
       } else if (action === 'pair-code') {
         const { code } = await api<{ code: string }>(endpoint + '/pair-code', 'POST');
-        if (tab === 'screen') element(body, '#pair-code').textContent = code;
+        if (tab === 'screen') {
+          tvPane = 'setup';
+          useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
+          showTvPane(tvPane);
+          const codeNode = body.querySelector<HTMLElement>('#pair-code');
+          if (codeNode) codeNode.textContent = code;
+          setFeedback(feedback, 'Pairing code · ' + code);
+        }
       } else if (action === 'unpair') {
         confirmAction('Unpair the TV?', 'Paired screens will need a new code to reconnect.', async () => {
           await api(endpoint + '/unpair', 'POST'); await refresh();

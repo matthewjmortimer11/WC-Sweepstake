@@ -134,6 +134,17 @@ async def quiz_view(
         view["leaderboard"] = leaderboard(scores)
         return view
 
+    if index < 0 or index >= total:
+        # Pack changed under a live quiz — park on the scoreboard instead of 500ing the TV.
+        event.quiz = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None}
+        flag_modified(event, "quiz")
+        if commit_expiry:
+            await db.commit()
+        view["phase"] = "ended"
+        view["questionEndsAt"] = None
+        view["leaderboard"] = leaderboard(scores)
+        return view
+
     question = question_at(index)
     view["question"] = public_question(index)
     rows = await answer_rows(db, event, quiz, question["id"])
