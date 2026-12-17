@@ -403,9 +403,11 @@ export function guestQuiz(
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-choice]');
     const quiz = current;
     const choice = button?.dataset.choice;
-    if (!quiz || quiz.phase !== 'show' || !choice || busy || choice === quiz.choice) return;
+    const questionId = quiz?.question?.id;
+    if (!quiz || quiz.phase !== 'show' || !choice || !questionId || busy || choice === quiz.choice) return;
     if (quiz.questionEndsAt && remainingSeconds(quiz, timerOffset) <= 0) return;
     busy = true;
+    const previous = quiz.choice ?? null;
     // Optimistic pick — the room should feel the tap before the network answers.
     buzz(14);
     current = { ...quiz, choice };
@@ -425,14 +427,20 @@ export function guestQuiz(
       let name = guestName().trim();
       if (!name) name = (await askName()).trim();
       if (!name) {
+        current = { ...quiz, choice: previous };
         setFeedback(status, 'Add a name so you can appear on the board.', true);
         return;
       }
-      const result = await api<PartyQuiz>(endpoint + '/quiz/' + quiz.id + '/answer', 'PUT', { choice, name });
+      const result = await api<PartyQuiz>(endpoint + '/quiz/' + quiz.id + '/answer', 'PUT', {
+        choice, name, questionId,
+      });
       if (current?.id === quiz.id && current.index === quiz.index) {
         show(result);
       }
-    } catch (error) { setFeedback(status, message(error), true); }
+    } catch (error) {
+      current = { ...quiz, choice: previous };
+      setFeedback(status, message(error), true);
+    }
     finally {
       busy = false;
       show(current);
@@ -653,25 +661,32 @@ export function hostQuiz(
 
   async function advance() {
     if (!current || busy || closed) return;
+    const quizId = current.id;
+    const fromIndex = current.index;
+    const doneLabel = fromIndex + 1 >= current.total ? 'The board.' : 'Next.';
     if (current.phase === 'reveal') {
       const shout = management.querySelector<HTMLInputElement>('[name=shout]')?.value.trim()
         ?? '';
       if (shout && shout !== (current.shoutWinner ?? '')) {
         busy = true;
         show(current, closed);
+        setFeedback(feedback, '');
         try {
-          await api(endpoint + '/quiz/' + current.id + '/reveal', 'POST', { shoutWinner: shout });
+          await api(endpoint + '/quiz/' + quizId + '/reveal', 'POST', { shoutWinner: shout });
+          const quiz = await api<PartyQuiz>(endpoint + '/quiz/' + quizId + '/next', 'POST', { index: fromIndex });
+          show(quiz, closed);
+          setFeedback(feedback, doneLabel);
         } catch (error) {
-          busy = false;
           setFeedback(feedback, message(error), true);
+        } finally {
+          busy = false;
           show(current, closed);
-          return;
+          await refresh();
         }
-        busy = false;
+        return;
       }
     }
-    void run('/' + current.id + '/next', 'POST', undefined,
-      current.index + 1 >= current.total ? 'The board.' : 'Next.');
+    void run('/' + quizId + '/next', 'POST', { index: fromIndex }, doneLabel);
   }
 
   function handleAction(action: string | undefined) {
@@ -725,7 +740,7 @@ export function hostQuiz(
       }
       case 'next':
         if (current?.phase === 'reveal') void advance();
-        else if (current) void run('/' + current.id + '/next', 'POST', undefined, 'Skipped.');
+        else if (current) void run('/' + current.id + '/next', 'POST', { index: current.index }, 'Skipped.');
         break;
       case 'end':
         if (!current) break;

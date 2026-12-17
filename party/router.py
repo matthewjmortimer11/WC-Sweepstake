@@ -146,11 +146,15 @@ async def guest_join(public_id: str, request: Request, response: Response):
     check_browser_write(request)
     async with AsyncSessionLocal.begin() as db:
         event = await get_event(db, public_id, public=True)
-        if not await get_session(db, request, event, "guest", required=False):
-            if event.state == "closed":
-                return {"joined": False}
-            limit(request, "join", 80)
-            issue_session(db, request, response, event, "guest")
+        guest = await get_session(db, request, event, "guest", required=False)
+        if guest:
+            guest.last_seen = utcnow()
+            return {"joined": True}
+        if event.state == "closed":
+            return {"joined": False}
+        limit(request, "join", 80)
+        session = issue_session(db, request, response, event, "guest")
+        session.last_seen = utcnow()
     return {"joined": True}
 
 
@@ -159,6 +163,8 @@ async def guest_view(public_id: str, request: Request):
     async with AsyncSessionLocal() as db:
         event = await get_event(db, public_id, public=True)
         guest = await get_session(db, request, event, "guest", required=False)
+        if guest:
+            guest.last_seen = utcnow()
         orders = list(await db.scalars(select(PartyOrder).where(
             PartyOrder.event_id == event.id, PartyOrder.guest == guest.guest_key
         ).order_by(PartyOrder.number.desc()).limit(30))) if guest else []
@@ -167,7 +173,7 @@ async def guest_view(public_id: str, request: Request):
             PartyProfile.id == guest.profile_id
         ))).one_or_none() if guest and guest.profile_id else None
         to_thank, thanks = await guest_thanks(db, event, guest.guest_key if guest else None, orders)
-        return {
+        payload = {
             "name": event.name, **ordering_snapshot(event), "menuVersion": event.menu_version,
             "menu": credit(effective_menu(recipes_for(event), unavailable_stock(event)), ingredients_for(event)),
             "orders": [{**order_view(order), "thanks": to_thank.get(order.id, [])} for order in orders],
@@ -184,6 +190,8 @@ async def guest_view(public_id: str, request: Request):
             "coup": await guest_table(db, event, guest),
             "bring": await bring_view(db, event, guest.guest_key if guest else None),
         }
+        await db.commit()
+        return payload
 
 
 @api.post("/guest/{public_id}/snow")

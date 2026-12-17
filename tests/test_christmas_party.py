@@ -1341,3 +1341,39 @@ async def test_empty_quiz_blob_does_not_block_host(client, monkeypatch):
         opened = await host.post(host_path + "/quiz")
         assert opened.status_code == 201, opened.text
         assert opened.json()["total"] > 0
+
+
+async def test_quiz_stale_next_and_question_guard(client, monkeypatch):
+    """Stale host Next must not skip; late answers must not bind to the next Q."""
+    from party.quiz_pack import QUESTIONS
+
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice:
+        await sign_in(host)
+        await join(alice)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        opened = await host.post(host_path + "/quiz?auto=true")
+        assert opened.status_code == 201, opened.text
+        quiz_id = opened.json()["id"]
+        q0 = QUESTIONS[0]["id"]
+
+        # Answer Q0 then reveal so we can advance.
+        assert (await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer",
+            json={"choice": QUESTIONS[0]["correct"], "name": "Alice", "questionId": q0},
+        )).status_code == 200
+        assert (await host.post(f"{host_path}/quiz/{quiz_id}/reveal", json={})).status_code == 200
+
+        # Auto-style advance to Q1, then a stale Next for index 0 must no-op.
+        advanced = await host.post(f"{host_path}/quiz/{quiz_id}/next", json={"index": 0})
+        assert advanced.status_code == 200 and advanced.json()["index"] == 1
+        stale = await host.post(f"{host_path}/quiz/{quiz_id}/next", json={"index": 0})
+        assert stale.status_code == 200 and stale.json()["index"] == 1
+
+        # Answering with the previous question id must not write onto Q1.
+        late = await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer",
+            json={"choice": "a", "name": "Alice", "questionId": q0},
+        )
+        assert late.status_code == 409

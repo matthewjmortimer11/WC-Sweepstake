@@ -31,12 +31,14 @@ router = APIRouter(prefix="/api")
 
 QUESTION_SECONDS = 30
 AUTO_REVEAL_SECONDS = 12
+ACTIVE_GUEST_SECONDS = 90
 Phase = Literal["show", "locked", "reveal", "ended"]
 
 
 class QuizAnswerBody(Payload):
     choice: Literal["a", "b", "c", "d"]
     name: Label
+    questionId: str | None = None
 
 
 class QuizRevealBody(Payload):
@@ -45,6 +47,11 @@ class QuizRevealBody(Payload):
 
 class QuizAutoBody(Payload):
     auto: bool
+
+
+class QuizNextBody(Payload):
+    """Host Next/Skip — `index` is the question the host thinks they are leaving."""
+    index: int | None = None
 
 
 def current_quiz(event: PartyEvent, quiz_id: UUID) -> dict:
@@ -143,11 +150,15 @@ def lock_if_expired(event: PartyEvent) -> bool:
 
 
 async def active_guest_count(db: AsyncSession, event_id: str) -> int:
+    """Guests polling the party recently — not every 24h session that ever joined."""
+    cutoff = utcnow() - timedelta(seconds=ACTIVE_GUEST_SECONDS)
     return int(await db.scalar(
         select(func.count()).select_from(PartySession).where(
             PartySession.event_id == event_id,
             PartySession.role == "guest",
             PartySession.expires > utcnow(),
+            PartySession.last_seen.is_not(None),
+            PartySession.last_seen > cutoff,
         )
     ) or 0)
 
@@ -251,7 +262,10 @@ async def advance_after_reveal(db: AsyncSession, event: PartyEvent, quiz: dict) 
         ended = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None, "autoAt": None}
         mark_quiz_used(event, ended)
         return ended
-    return open_question(quiz, nxt, utcnow())
+    next_quiz = open_question(quiz, nxt, utcnow())
+    if quiz.get("auto"):
+        next_quiz["expected"] = await active_guest_count(db, event.id)
+    return next_quiz
 
 
 async def maybe_auto_step(db: AsyncSession, event: PartyEvent) -> bool:
@@ -525,12 +539,17 @@ async def reveal_quiz(event_id: str, quiz_id: UUID, body: QuizRevealBody, reques
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/next")
-async def next_question(event_id: str, quiz_id: UUID, request: Request):
+async def next_question(event_id: str, quiz_id: UUID, request: Request, body: QuizNextBody | None = None):
+    advance = body or QuizNextBody()
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
+        await maybe_auto_step(db, event)
         quiz = current_quiz(event, quiz_id)
         if quiz["phase"] == "ended":
-            raise HTTPException(409, "This quiz has ended.")
+            return await quiz_view(db, event, host=True, commit_expiry=False)
+        # Stale Next after auto already advanced — treat as idempotent.
+        if advance.index is not None and quiz["index"] != advance.index:
+            return await quiz_view(db, event, host=True, commit_expiry=False)
         nxt = quiz["index"] + 1
         if nxt >= quiz_total(quiz):
             ended = {**quiz, "phase": "ended", "questionEndsAt": None, "shoutWinner": None, "autoAt": None}
@@ -545,7 +564,10 @@ async def next_question(event_id: str, quiz_id: UUID, request: Request):
                 PartyQuizAnswer.quiz_id == quiz["id"],
                 PartyQuizAnswer.question_id == question["id"],
             ))
-        event.quiz = open_question(quiz, nxt, utcnow())
+        next_quiz = open_question(quiz, nxt, utcnow())
+        if quiz.get("auto"):
+            next_quiz["expected"] = await active_guest_count(db, event.id)
+        event.quiz = next_quiz
         flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 
@@ -587,6 +609,8 @@ async def answer_quiz(public_id: str, quiz_id: UUID, body: QuizAnswerBody, reque
         if event.state == "closed" or quiz["phase"] != "show":
             raise HTTPException(409, "Answers are closed for this question.")
         question = question_for(quiz)
+        if body.questionId and body.questionId != question["id"]:
+            raise HTTPException(409, "That question has moved on.")
         if not any(option["id"] == body.choice for option in question["options"]):
             raise HTTPException(422, "Choose one of the answers on screen.")
         profile_name = None
