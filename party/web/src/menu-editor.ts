@@ -178,6 +178,11 @@ export class MenuEditor {
     await this.refresh();
   }
 
+  private paintPublishBar() {
+    const bar = this.root.querySelector<HTMLElement>('[data-publish-bar]');
+    if (bar) bar.hidden = !this.changed;
+  }
+
   private paintTonight() {
     const panel = this.root.querySelector<HTMLElement>('[data-tonight-bar]');
     if (!panel) return;
@@ -306,9 +311,14 @@ export class MenuEditor {
         <p class="small" data-no-menu-results hidden>No drinks match that search.</p>
         <div class="stack">${this.draft.map((drink, i) => this.card(drink, i, open)).join('')}</div>
         <p class="feedback menu-feedback" role="status"></p>
-        <div class="flow"><button class="btn primary" type="submit">Publish menu</button>
+        <div class="flow menu-publish-inline"><button class="btn primary" type="submit">Publish menu</button>
         <button class="btn quiet" type="button" data-reload>Reload published menu</button></div>
-      </form>`;
+      </form>
+      <div class="menu-publish-bar" data-publish-bar ${this.changed ? '' : 'hidden'}>
+        <span>Unsaved recipe edits</span>
+        <button class="btn quiet" type="button" data-reload>Reload</button>
+        <button class="btn primary" type="button" data-publish-sticky>Publish menu</button>
+      </div>`;
     const form = element<HTMLFormElement>(this.root, '.menu-editor');
     this.form = form;
     this.paintHouse();
@@ -318,11 +328,27 @@ export class MenuEditor {
       if ('houseDismiss' in button.dataset) { this.houseDismissed = true; this.paintHouse(); }
       else if ('houseApply' in button.dataset) void this.applyHouse(button);
     });
+    this.root.querySelector<HTMLElement>('[data-publish-bar]')?.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!button || this.publishing || this.stockBusy) return;
+      if ('publishSticky' in button.dataset) {
+        form.requestSubmit();
+        return;
+      }
+      if ('reload' in button.dataset) {
+        if (this.changed && !confirm('Discard the unsaved menu changes?')) return;
+        this.changed = false;
+        this.stale = false;
+        this.revision = 0;
+        this.spirits.clear();
+        this.pendingAlcohol.clear();
+        void this.refresh();
+      }
+    });
     element(this.root, '[data-tonight-bar]').addEventListener('click', event => {
       const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
       if (!button || this.stockBusy || this.publishing) return;
       if ('tonightClear' in button.dataset) {
-        if (!confirm('Clear every drink for guests? Recipes stay — tap drinks to put them back on.')) return;
         void this.setTonight(false);
         return;
       }
@@ -419,6 +445,7 @@ export class MenuEditor {
       if (field.hasAttribute('data-custom-alcohol')) {
         this.pendingAlcohol.set(drink.id, field.value);
         this.changed = true;
+        this.paintPublishBar();
         return;
       }
       const group = drink.groups.find(g => g.id === field.closest<HTMLElement>('[data-group]')?.dataset.group);
@@ -436,6 +463,7 @@ export class MenuEditor {
         default: return;
       }
       this.changed = true;
+      this.paintPublishBar();
     });
 
     form.addEventListener('change', event => {

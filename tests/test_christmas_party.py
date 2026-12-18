@@ -196,6 +196,26 @@ async def test_tonight_bar_clear_and_restore(client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_host_dismisses_all_tv_alerts(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as guest, browser() as other:
+        await sign_in(host)
+        await join(guest)
+        await join(other)
+        host_path = "/christmas/api/host/christmas"
+        for client_as, label in ((guest, "First"), (other, "Second")):
+            path = "/christmas/api/guest/guest-link"
+            result = await client_as.post(path + "/orders", json=draft(label=label, key=str(uuid4())))
+            assert result.status_code == 201, result.text
+        queue = (await host.get(host_path)).json()
+        assert len(queue["notices"]) >= 2
+        cleared = await host.post(host_path + "/notices/acknowledge-all")
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["cleared"] is True
+        assert (await host.get(host_path)).json()["notices"] == []
+
+
+@pytest.mark.asyncio
 async def test_writes_reject_foreign_origin_and_party_is_opt_in(client, monkeypatch):
     monkeypatch.delenv("PARTY_ENABLED", raising=False)
     async with browser() as host:

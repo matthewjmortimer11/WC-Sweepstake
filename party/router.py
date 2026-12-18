@@ -593,6 +593,19 @@ async def host_unpair(event_id: str, request: Request):
     return {"paired": False}
 
 
+@api.post("/host/{event_id}/notices/acknowledge-all")
+async def host_notices_clear(event_id: str, request: Request):
+    check_browser_write(request)
+    async with AsyncSessionLocal.begin() as db:
+        event = await get_event(db, event_id)
+        await get_session(db, request, event, "host")
+        await lock_event(db, event_id)
+        notices = await active_notices(db, event_id)
+        for notice in notices:
+            await dismiss_notice(db, notice)
+    return {"cleared": True}
+
+
 @api.post("/host/{event_id}/notices/{notice_id}/{action}")
 async def host_notice(event_id: str, notice_id: int, action: str, request: Request):
     check_browser_write(request)

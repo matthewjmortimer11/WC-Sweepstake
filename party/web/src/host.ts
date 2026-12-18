@@ -71,6 +71,7 @@ export async function host(app: HTMLElement, id: string) {
   const rememberedPane = useStorage<TvPane>('sessionStorage', 'wheesht-tv-pane');
   let tvPane: TvPane = rememberedPane && tvPanes.some(pane => pane.id === rememberedPane) ? rememberedPane : 'room';
   let autoQuizPane = false;
+  let lastPairCode = '';
   app.classList.add('host-page');
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
@@ -165,13 +166,31 @@ export async function host(app: HTMLElement, id: string) {
     review.textContent = manual.checking ? 'Check manual order' : `Review order · ${manual.total}`;
   }
 
+  function activeSceneKey(): keyof typeof scenePresets | null {
+    const { menu, showQr } = data.settings;
+    if (menu.mode === 'always') return 'drinks';
+    if (menu.mode === 'schedule') return 'arrive';
+    if (menu.mode === 'off') return showQr ? 'table' : 'late';
+    return null;
+  }
+
+  function paintScenes() {
+    const live = activeSceneKey();
+    for (const button of body.querySelectorAll<HTMLButtonElement>('[data-scene]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.scene === live));
+    }
+  }
+
   function renderQueue() {
     const activeOrders = data.orders.filter(isActive);
     const unacknowledged = data.notices.filter(n => n.kind !== 'ready');
     const noticeText = element(body, '#alert-count');
     noticeText.textContent = unacknowledged.length
       ? `${unacknowledged.length} TV ${unacknowledged.length === 1 ? 'alert' : 'alerts'} to dismiss` : '';
+    const nudge = body.querySelector<HTMLElement>('#orders-tv-nudge');
+    if (nudge) nudge.hidden = data.displayOnline;
     element(body, '#current-count').textContent = `${activeOrders.length} / ${data.settings.maxActiveOrders} active`;
+    drawOrderControls();
 
     const current = element(body, '#active-orders');
     const pending = new Map(activeOrders.map(order => [order.id, order]));
@@ -256,16 +275,40 @@ export async function host(app: HTMLElement, id: string) {
       noticeKey = '';
       body.innerHTML = `
         <div class="split"><h2>Order queue</h2><span class="pill" id="current-count"></span></div>
+        <div class="host-service-strip flow" id="orders-service">
+          <button class="btn" data-state="open" type="button">Open</button>
+          <button class="btn" data-state="paused" type="button">Pause</button>
+          <button class="btn" data-last-orders="start" type="button">Last orders</button>
+        </div>
+        <section id="host-last-orders" class="last-orders-controls stack" hidden>
+          <div class="split"><h4>Last orders</h4><strong role="timer" aria-label="Time left for drink orders"></strong></div>
+          <div class="flow">
+            <button class="btn" data-last-orders="extend" type="button">Add 5 minutes</button>
+            <button class="btn quiet" data-last-orders="cancel" type="button">Cancel</button>
+            <button class="btn danger" data-last-orders="close" type="button">Close now</button>
+          </div>
+        </section>
+        <p class="small tv-pair-nudge" id="orders-tv-nudge" hidden>
+          TV isn’t connected — alerts won’t show on the living-room screen.
+          <button class="btn quiet" type="button" data-host="pair-code">Get pairing code</button>
+        </p>
         <p class="small" id="alert-count" aria-live="polite"></p>
-        <details class="panel tv-alerts" id="alert-area" open hidden><summary>${icon('tv')}TV alerts</summary><div id="host-alerts" class="stack section"></div></details>
+        <details class="panel tv-alerts" id="alert-area" open hidden>
+          <summary>${icon('tv')}TV alerts</summary>
+          <div class="flow tv-alerts-actions">
+            <button class="btn quiet" type="button" data-host="dismiss-alerts">Dismiss all</button>
+          </div>
+          <div id="host-alerts" class="stack section"></div>
+        </details>
         <div id="active-orders" class="host-grid"></div><p id="no-orders" class="subtle">Waiting for the first order.</p>
-        <details class="panel"><summary>Add a manual order</summary>
+        <details class="panel" open><summary>Add a manual order</summary>
           <div class="stack section"><label>Drink <select id="manual-drink"></select></label>
           <div class="flow"><button class="btn" data-add-manual>Add drink</button>
           <button class="btn primary" data-review-manual hidden>Review order</button></div></div>
         </details>
         <details class="panel" id="history-area" hidden><summary>Order history</summary><div id="history" class="host-grid section"></div></details>`;
       renderQueue();
+      drawOrderControls();
     } else if (tab === 'menu') {
       body.replaceChildren(libraryPanel, menuPanel);
       library ??= new LibraryPanel(libraryPanel, endpoint, refresh);
@@ -310,7 +353,7 @@ export async function host(app: HTMLElement, id: string) {
             <div class="split"><h3>Set the room</h3><span class="pill">Scenes</span></div>
             <p class="small">One tap changes the TV mood for the night.</p>
             <div class="tv-scene-grid" id="tv-scenes">${Object.entries(scenePresets).map(([key, scene]) =>
-              `<button class="tv-scene-card" type="button" data-scene="${key}">
+              `<button class="tv-scene-card" type="button" data-scene="${key}" aria-pressed="false">
                 <strong>${escape(scene.label)}</strong>
                 <span>${escape(sceneCopy[key as keyof typeof scenePresets])}</span>
               </button>`).join('')}</div>
@@ -333,9 +376,10 @@ export async function host(app: HTMLElement, id: string) {
             <p class="small">Open the TV on the living-room screen, then enter the code there.</p>
             <div class="flow">
               <button class="btn primary" data-host="pair-code" type="button">Get pairing code</button>
+              <button class="btn quiet" data-host="copy-pair" type="button"${lastPairCode ? '' : ' hidden'}>Copy code</button>
               <button class="btn quiet" data-host="unpair" type="button">Unpair displays</button>
             </div>
-            <p id="pair-code" class="pair-code" role="status"></p>
+            <p id="pair-code" class="pair-code" role="status">${lastPairCode ? escape(lastPairCode) : ''}</p>
           </section>
           <details class="panel" open><summary>Settings · look, snow, songs</summary>
             <div id="tv-settings" class="section"></div>
@@ -348,6 +392,7 @@ export async function host(app: HTMLElement, id: string) {
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       showTvPane(tvPane);
       updateDisplayStatus();
+      paintScenes();
       element(body, '.tv-panes').addEventListener('click', event => {
         const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-tv-pane]');
         const next = button?.dataset.tvPane as TvPane | undefined;
@@ -369,6 +414,7 @@ export async function host(app: HTMLElement, id: string) {
           });
           data.settings = settings;
           data.settingsVersion = result.settingsVersion;
+          paintScenes();
           setFeedback(sceneFeedback, scene.label + ' scene on the TV.');
           await refresh();
         } catch (error) { setFeedback(sceneFeedback, message(error), true); }
@@ -462,21 +508,30 @@ export async function host(app: HTMLElement, id: string) {
     element(body, '#menu-override').textContent = data.openUntil && Date.parse(data.openUntil) > Date.now()
       ? 'Drinks menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
       : 'Drinks menu follows the schedule — or open it now.';
+    paintScenes();
   }
 
   function drawOrderControls() {
     const clock = lastOrdersClock(data, Date.now() + serverOffset);
-    element(body, '#order-state').textContent = clock.remaining ? 'Last orders'
-      : { open: 'Open', paused: clock.ended ? 'Last orders ended' : 'Paused', closed: 'Ended' }[clock.state];
+    const orderState = body.querySelector('#order-state');
+    if (orderState) {
+      orderState.textContent = clock.remaining ? 'Last orders'
+        : { open: 'Open', paused: clock.ended ? 'Last orders ended' : 'Paused', closed: 'Ended' }[clock.state];
+    }
     for (const control of body.querySelectorAll<HTMLButtonElement>('[data-state]')) {
       control.disabled = changingOrders || clock.state === 'closed' || clock.state === control.dataset.state;
+      control.classList.toggle('primary', control.dataset.state === clock.state && !clock.remaining);
     }
-    const start = element<HTMLButtonElement>(body, '[data-last-orders=start]');
-    start.hidden = clock.remaining > 0;
-    start.disabled = changingOrders || clock.state !== 'open';
-    const panel = element<HTMLElement>(body, '#host-last-orders');
+    const start = body.querySelector<HTMLButtonElement>('[data-last-orders=start]');
+    if (start) {
+      start.hidden = clock.remaining > 0;
+      start.disabled = changingOrders || clock.state !== 'open';
+    }
+    const panel = body.querySelector<HTMLElement>('#host-last-orders');
+    if (!panel) return;
     panel.hidden = !clock.remaining;
-    element(panel, '[role=timer]').textContent = timerText(clock.remaining);
+    const timer = panel.querySelector('[role=timer]');
+    if (timer) timer.textContent = timerText(clock.remaining);
     for (const control of panel.querySelectorAll<HTMLButtonElement>('button')) control.disabled = changingOrders;
   }
 
@@ -616,7 +671,7 @@ export async function host(app: HTMLElement, id: string) {
         setFeedback(feedback, message(error), true);
       } finally {
         changingOrders = false;
-        if (tab === 'event') drawOrderControls();
+        if (tab === 'event' || tab === 'orders') drawOrderControls();
       }
       return;
     }
@@ -633,14 +688,40 @@ export async function host(app: HTMLElement, id: string) {
         await refresh();
       } else if (action === 'pair-code') {
         const { code } = await api<{ code: string }>(endpoint + '/pair-code', 'POST');
-        if (tab === 'screen') {
+        lastPairCode = code;
+        if (tab !== 'screen') {
+          tab = 'screen';
+          tvPane = 'setup';
+          useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
+          for (const control of app.querySelectorAll<HTMLElement>('[data-tab]')) {
+            control.setAttribute('aria-pressed', String(control.dataset.tab === tab));
+          }
+          renderTab();
+        } else {
           tvPane = 'setup';
           useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
           showTvPane(tvPane);
-          const codeNode = body.querySelector<HTMLElement>('#pair-code');
-          if (codeNode) codeNode.textContent = code;
-          setFeedback(feedback, 'Pairing code · ' + code);
         }
+        const codeNode = body.querySelector<HTMLElement>('#pair-code');
+        if (codeNode) codeNode.textContent = code;
+        const copy = body.querySelector<HTMLButtonElement>('[data-host=copy-pair]');
+        if (copy) copy.hidden = false;
+        setFeedback(feedback, 'Pairing code · ' + code);
+      } else if (action === 'copy-pair') {
+        if (!lastPairCode) {
+          setFeedback(feedback, 'Get a pairing code first.', true);
+        } else {
+          try {
+            await navigator.clipboard.writeText(lastPairCode.replace(/\s+/g, ''));
+            setFeedback(feedback, 'Code copied.');
+          } catch {
+            setFeedback(feedback, 'Couldn’t copy — type ' + lastPairCode + ' on the TV.', true);
+          }
+        }
+      } else if (action === 'dismiss-alerts') {
+        await api(endpoint + '/notices/acknowledge-all', 'POST');
+        await refresh();
+        setFeedback(feedback, 'TV alerts cleared.');
       } else if (action === 'unpair') {
         confirmAction('Unpair the TV?', 'Paired screens will need a new code to reconnect.', async () => {
           await api(endpoint + '/unpair', 'POST'); await refresh();
@@ -648,7 +729,10 @@ export async function host(app: HTMLElement, id: string) {
       } else if (action === 'open-menu') {
         const result = await api<{ openUntil: string }>(endpoint + '/open-menu', 'POST');
         data.openUntil = result.openUntil;
-        if (tab === 'screen') updateDisplayStatus();
+        const until = new Date(result.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        setFeedback(feedback, 'Drinks menu open until ' + until + '.');
+        updateDisplayStatus();
+        await refresh();
       } else if (action === 'logout') {
         await api(endpoint + '/logout', 'POST');
         location.reload();
@@ -665,7 +749,7 @@ export async function host(app: HTMLElement, id: string) {
   window.setInterval(() => {
     if (!data.lastOrdersUntil) return;
     announce();
-    if (tab === 'event') drawOrderControls();
+    if (tab === 'event' || tab === 'orders') drawOrderControls();
   }, 1000);
 }
 
