@@ -5,6 +5,7 @@ import type { GamePoll } from './types';
 const gameNames = {
   poker: 'Poker',
   coup: 'Coup',
+  mafia: 'Mafia / Werewolf',
   deduction: 'Secret Hitler',
   shithead: 'Shithead',
   switch: 'Switch',

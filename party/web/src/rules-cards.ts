@@ -33,6 +33,20 @@ export const ruleCards: Record<string, RulesCard> = {
       'Coup · Pay 7 to make a player reveal a card. At 10+, you must coup.',
     ],
   },
+  mafia: {
+    title: 'Mafia / Werewolf',
+    illustration: 'deduction',
+    lines: [
+      'Setup · Everyone joins on their phone and gets a secret role.',
+      'Night · The village sleeps. Werewolves choose a victim. The Medic may save one person.',
+      'Dawn · The host resolves the night on the TV. Discuss who you suspect.',
+      'Day · Everyone votes to eliminate someone. Ties mean nobody leaves.',
+      'Win · Villagers win if all wolves are gone. Wolves win when they match or outnumber the village.',
+      'Werewolves · You know each other. Pick the same victim on your phones.',
+      'Medic · Wake after the wolves. Protect one player — yourself included.',
+      'Villagers · No night power. Watch, argue, and vote by day.',
+    ],
+  },
   deduction: {
     title: 'Secret Hitler',
     illustration: 'deduction',

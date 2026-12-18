@@ -18,7 +18,7 @@ from party.screen import RulesCard, new_timer, screen_event, screen_view
 
 router = APIRouter(prefix="/api")
 
-GameKey = Literal["poker", "coup", "deduction", "shithead", "switch", "rummy", "custom"]
+GameKey = Literal["poker", "coup", "deduction", "shithead", "switch", "rummy", "mafia", "custom"]
 
 
 class GameOption(Payload):

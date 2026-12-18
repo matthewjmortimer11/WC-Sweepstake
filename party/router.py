@@ -31,6 +31,7 @@ from party.library_api import router as library_router
 from party.bring import bring_view, credit, recent_moments, router as bring_router
 from party.thanks import guest_thanks, router as thanks_router, top_bringers
 from party.coup_api import guest_table, router as coup_router, table_summary
+from party.mafia_api import guest_table as mafia_guest_table, router as mafia_router, table_summary as mafia_table_summary
 from party.quiz import bank_summary, quiz_view, router as quiz_router
 from party.screen import router as screen_router, screen_view, start_snow
 from party.schema import (
@@ -189,6 +190,7 @@ async def guest_view(public_id: str, request: Request):
             "snowRequests": {"enabled": settings.guestSnow.enabled and event.state != "closed",
                              "cooldown": settings.guestSnow.cooldown},
             "coup": await guest_table(db, event, guest),
+            "mafia": await mafia_guest_table(db, event, guest),
             "bring": await bring_view(db, event, guest.guest_key if guest else None),
         }
         await db.commit()
@@ -703,6 +705,7 @@ async def display_view(event_id: str, request: Request):
             "quiz": await quiz_view(db, event),
             "musicRequestsOpen": music_enabled() and can_request(event, await db.get(PartyMusic, event_id)),
             "coup": await table_summary(db, event),
+            "mafia": await mafia_table_summary(db, event),
             "moments": await recent_moments(db, event_id),
         }
 
@@ -714,6 +717,7 @@ router.include_router(social_router)
 router.include_router(poll_router)
 router.include_router(quiz_router)
 router.include_router(coup_router)
+router.include_router(mafia_router)
 router.include_router(glance_router)
 router.include_router(library_router)
 router.include_router(bring_router)

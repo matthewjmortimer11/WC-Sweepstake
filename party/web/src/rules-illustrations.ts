@@ -17,6 +17,7 @@ const examples: Record<RulesIllustration, { images: string[]; caption: string; u
   poker: [{ images: [poker], caption: '' }],
   coup: [{ images: [coup], caption: '' }],
   deduction: [{ images: [back, back], caption: 'Keep roles hidden' }],
+  mafia: [{ images: [back, back], caption: 'Keep roles hidden' }],
   shithead: [
     { images: [sixSpades, sevenClubs, eightDiamonds], under: back, caption: '3 up over 3 down' },
     { images: [threeHearts, fourHearts, fiveHearts], caption: '3 in your hand' },

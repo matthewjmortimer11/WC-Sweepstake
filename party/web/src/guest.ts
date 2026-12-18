@@ -4,6 +4,7 @@ import { icon } from './icons';
 import { clockTime } from './party-ui';
 import { guestGamePoll } from './game-poll';
 import { coupPhone, hubStatus } from './coup-phone';
+import { mafiaHubStatus, mafiaPhone } from './mafia-phone';
 import { bringStatus, guestBring, thanksBlock, wireThanks } from './bring';
 import { guestQuiz } from './quiz';
 import { guestMusic } from './music';
@@ -11,7 +12,7 @@ import { guestMessages, guestProfile } from './social';
 import { lastOrdersClock, secondsLeft, timerText } from './timer';
 import type { Drink, GuestData, Order, SnowBurst } from './types';
 
-type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'quiz' | 'coup' | 'bring';
+type GuestView = 'home' | 'drinks' | 'menu' | 'songs' | 'receipts' | 'profile' | 'messages' | 'table' | 'quiz' | 'coup' | 'mafia' | 'bring';
 
 function guestView(hasMusic: boolean, data: GuestData): GuestView {
   switch (location.hash) {
@@ -22,6 +23,7 @@ function guestView(hasMusic: boolean, data: GuestData): GuestView {
     case '#table': return 'table';
     case '#quiz': return data.quiz ? 'quiz' : 'home';
     case '#coup': return data.coup ? 'coup' : 'home';
+    case '#mafia': return data.mafia ? 'mafia' : 'home';
     case '#bring': return data.bring ? 'bring' : 'home';
     case '#messages': return data.profile ? 'messages' : 'home';
     case '#songs': return hasMusic ? 'songs' : 'home';
@@ -65,6 +67,7 @@ export async function guest(app: HTMLElement, publicId: string) {
             <span aria-hidden="true">→</span>
           </a>
           <a class="welcome-action welcome-coup" id="welcome-coup" href="#coup" hidden>${icon('cards', 'welcome-icon')}<span><strong>Naughty or Nice</strong><small id="coup-status"></small></span><span aria-hidden="true">→</span></a>
+          <a class="welcome-action welcome-mafia" id="welcome-mafia" href="#mafia" hidden>${icon('vote', 'welcome-icon')}<span><strong>Mafia / Werewolf</strong><small id="mafia-status"></small></span><span aria-hidden="true">→</span></a>
           <a class="welcome-action welcome-order" id="welcome-order" href="#drinks">
             ${icon('glass', 'welcome-icon')}<span><strong>Order a drink</strong><small id="welcome-drinks"></small></span><span aria-hidden="true">→</span>
           </a>
@@ -112,6 +115,7 @@ export async function guest(app: HTMLElement, publicId: string) {
         <p id="table-empty" class="muted">Check back when a game starts.</p>
       </section>
       <section id="coup" class="section" aria-labelledby="coup-title" hidden></section>
+      <section id="mafia" class="section" aria-labelledby="mafia-title" hidden></section>
       <section id="bring" class="section stack" aria-labelledby="bring-title" hidden></section>
       <section id="receipts" class="section" aria-labelledby="receipts-title" hidden>
         <h2 id="receipts-title" tabindex="-1">Your orders</h2>
@@ -247,6 +251,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     askName,
   );
   const coup = coupPhone(element(app, '#coup'), endpoint, () => data.profile?.name || rememberedName, () => { void refresh(); });
+  const mafia = mafiaPhone(element(app, '#mafia'), endpoint, () => data.profile?.name || rememberedName, () => { void refresh(); });
   const getName = async () => data.profile?.name || rememberedName || await askName();
   const bring = guestBring(element(app, '#bring'), endpoint, getName, refresh);
   wireThanks(receipts, endpoint, getName, feedback, () => { void refresh(); });
@@ -264,6 +269,13 @@ export async function guest(app: HTMLElement, publicId: string) {
     link.classList.toggle('needs-you', Boolean(data.coup?.needsYou));
     element(app, '#coup-status').textContent = hubStatus(data.coup);
     if (!data.coup && view === 'coup') location.hash = '#home';
+  }
+  function drawMafia() {
+    const link = element<HTMLElement>(app, '#welcome-mafia');
+    link.hidden = !data.mafia;
+    link.classList.toggle('needs-you', Boolean(data.mafia?.needsYou));
+    element(app, '#mafia-status').textContent = mafiaHubStatus(data.mafia);
+    if (!data.mafia && view === 'mafia') location.hash = '#home';
   }
   function drawTimer() {
     const timer = data.screen?.timer;
@@ -340,9 +352,11 @@ export async function guest(app: HTMLElement, publicId: string) {
     element<HTMLElement>(app, '#quiz').hidden = view !== 'quiz';
     element<HTMLElement>(app, '#table').hidden = view !== 'table';
     element<HTMLElement>(app, '#coup').hidden = view !== 'coup';
+    element<HTMLElement>(app, '#mafia').hidden = view !== 'mafia';
     element<HTMLElement>(app, '#bring').hidden = view !== 'bring';
     if (view === 'bring') drawBring();
     coup.show(view === 'coup');
+    mafia.show(view === 'mafia');
     window.clearInterval(tableTick);
     drawTable();
     if (view === 'table') tableTick = window.setInterval(drawTimer, 1000);
@@ -451,6 +465,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     timerOffset = data.serverNow ? Date.parse(data.serverNow) - Date.now() : 0;
     drawTable();
     drawCoup();
+    drawMafia();
     drawBring();
     const profileLink = app.querySelector<HTMLElement>('#welcome-profile');
     if (profileLink) {
