@@ -77,6 +77,17 @@ function progressMarkup(quiz: PartyQuiz) {
   }).join('')}</div>`;
 }
 
+/** TV type scale — tuned for Christmas pack lengths, not only pasted family quizzes. */
+export function quizTvSizeClass(question: { text: string; options: { text: string }[] }) {
+  const questionLen = question.text.length;
+  const optionLen = question.options.reduce((sum, option) => sum + option.text.length, 0);
+  const total = questionLen + optionLen;
+  const longestOption = Math.max(...question.options.map(option => option.text.length));
+  if (total > 135 || questionLen > 92 || longestOption > 28) return ' quiz-xlong';
+  if (total > 105 || questionLen > 72 || longestOption > 22) return ' quiz-long';
+  return '';
+}
+
 export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: number, fill = 0) {
   if (quiz.phase === 'ended') {
     const board = quiz.leaderboard ?? [];
@@ -98,8 +109,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
   const reveal = quiz.phase === 'reveal';
   const locked = quiz.phase === 'locked';
   const answerText = question.options.find(option => option.id === correct)?.text ?? '';
-  const words = question.text.length + question.options.reduce((sum, option) => sum + option.text.length, 0);
-  const size = words > 260 ? ' quiz-xlong' : words > 170 ? ' quiz-long' : '';
+  const size = quizTvSizeClass(question);
   return `<div class="quiz-tv-stage${reveal ? ' is-reveal' : ''}${locked ? ' is-locked' : ''}${size}" data-quiz-phase="${quiz.phase}">
     ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
     <p class="kicker">${quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz'}</p>
