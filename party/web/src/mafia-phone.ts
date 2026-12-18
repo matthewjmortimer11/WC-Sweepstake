@@ -20,7 +20,7 @@ export function mafiaPhone(section: HTMLElement, endpoint: string, defaultName: 
   let timer = 0;
   let busy = false;
   let note = '';
-  let pick: number | null = null;
+  let pick: number | null | undefined;
   let reveal = false;
   section.classList.add('mafia-phone');
 
@@ -37,19 +37,21 @@ export function mafiaPhone(section: HTMLElement, endpoint: string, defaultName: 
     return `<div class="mafia-role${reveal ? '' : ' is-hidden'}" role="button" tabindex="0" aria-label="Hold to see your role">
       <strong style="color:${copy.tone}">${copy.name}</strong><small>${escape(copy.hint)}</small>
       ${me.pack.length ? `<p class="mafia-pack">Your pack: ${me.pack.map(escape).join(', ')}</p>` : ''}
+      ${me.packVotes?.length ? `<p class="mafia-pack">Votes: ${me.packVotes.map(v => `${v.wolf}${v.target ? ` → ${v.target}` : ' · choosing…'}`).join(' · ')}</p>` : ''}
     </div><p class="small">${reveal ? 'Tap away when you’re done peeking' : 'Hold to peek at your role'}</p>`;
   }
 
   function targets(label: string, allowSkip: boolean): string {
     const mine = me;
     if (!table || !mine) return '';
-    const seats = table.players.filter(p => p.alive && p.seat !== mine.seat);
-    const ready = pick !== null && pick !== undefined;
+    const selfOk = Boolean(mine.nightAct?.kind === 'medic');
+    const seats = table.players.filter(p => p.alive && (selfOk || p.seat !== mine.seat));
+    const ready = pick !== undefined;
     return `<p class="mafia-ph-ask">${label}</p>
       <div class="mafia-targets">${seats.map(p => `<button type="button" class="mafia-target${pick === p.seat ? ' picked' : ''}" data-target="${p.seat}">
         <strong>${escape(p.name)}</strong></button>`).join('')}
       ${allowSkip ? `<button type="button" class="mafia-target${pick === null ? ' picked' : ''}" data-target="skip"><strong>Abstain</strong></button>` : ''}</div>
-      <button type="button" class="btn primary wide" data-mafia="go" ${allowSkip ? '' : ready ? '' : 'disabled'}>Confirm</button>`;
+      <button type="button" class="btn primary wide" data-mafia="go" ${ready ? '' : 'disabled'}>Confirm</button>`;
   }
 
   function controls(): string {
@@ -78,10 +80,16 @@ export function mafiaPhone(section: HTMLElement, endpoint: string, defaultName: 
       <p class="small">${escape(detail)}</p>${roleCard()}${controls()}
       <p class="feedback${note ? ' error' : ''}" role="status">${escape(note)}</p>`;
     const role = section.querySelector<HTMLElement>('.mafia-role');
-    const hold = (on: boolean) => { reveal = on; role?.classList.toggle('is-hidden', !on); };
-    role?.addEventListener('pointerdown', () => hold(true));
-    role?.addEventListener('pointerup', () => hold(false));
-    role?.addEventListener('pointerleave', () => hold(false));
+    const peek = (on: boolean) => { reveal = on; role?.classList.toggle('is-hidden', !on); };
+    role?.addEventListener('pointerdown', () => peek(true));
+    role?.addEventListener('pointerup', () => peek(false));
+    role?.addEventListener('pointerleave', () => peek(false));
+    role?.addEventListener('keydown', event => {
+      if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); peek(true); }
+    });
+    role?.addEventListener('keyup', event => {
+      if (event.key === ' ' || event.key === 'Enter') peek(false);
+    });
     section.querySelector('[data-mafia-join]')?.addEventListener('submit', event => {
       event.preventDefault();
       const name = new FormData(event.target as HTMLFormElement).get('name')?.toString().trim();
@@ -100,7 +108,7 @@ export function mafiaPhone(section: HTMLElement, endpoint: string, defaultName: 
       table = result.table;
       me = result.me ?? null;
       canJoin = Boolean(result.canJoin);
-      pick = null;
+      pick = undefined;
       onChange();
     } catch (error) { note = message(error); }
     finally { busy = false; draw(); }
@@ -116,6 +124,7 @@ export function mafiaPhone(section: HTMLElement, endpoint: string, defaultName: 
         table = result.table;
         me = result.me ?? null;
         canJoin = Boolean(result.canJoin);
+        pick = undefined;
         if (!busy) draw();
         onChange();
       }
@@ -131,11 +140,11 @@ export function mafiaPhone(section: HTMLElement, endpoint: string, defaultName: 
     if (el.dataset.mafia === 'leave') { void send('leave'); return; }
     if (el.dataset.mafia === 'go' && table && me) {
       const step = table.step;
-      if (me.nightAct && me.nightAct.chosen === null && pick !== null && pick !== undefined) {
+      if (me.nightAct && me.nightAct.chosen === null && pick !== undefined && pick !== null) {
         void send('night', { step, target: pick });
         return;
       }
-      if (table.phase === 'day' && me.dayVote === null && (pick !== null && pick !== undefined)) {
+      if (table.phase === 'day' && me.dayVote === null && pick !== undefined && pick !== null) {
         void send('vote', { step, target: pick });
         return;
       }

@@ -31,6 +31,18 @@ def test_roles_dealt_and_wolves_see_pack():
     assert "role" not in str(public)
 
 
+def test_medic_can_protect_self():
+    g = game(("Ann", "Bo", "Cal", "Di", "Eve"), seed=3)
+    g.start()
+    seats = {p["role"]: p["seat"] for p in g.players}
+    wolf = seats["werewolf"]
+    medic = seats["medic"]
+    g.night_pick(wolf, medic)
+    g.night_pick(medic, medic)
+    g.resolve_night()
+    assert g.players[medic]["alive"]
+
+
 def test_night_kill_and_medic_save():
     g = game(("Ann", "Bo", "Cal", "Di", "Eve"), seed=3)
     g.start()

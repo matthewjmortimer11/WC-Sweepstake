@@ -733,8 +733,21 @@ async function refresh() {
     gamePoll = data.poll ?? null;
     partyQuiz = data.quiz ?? null;
     // Quiz and Naughty or Nice both want the whole room — quiz wins while it is up.
-    coupTable.update(partyQuiz ? null : data.coup);
-    mafiaBoard.update(partyQuiz ? null : data.mafia);
+    const blockGames = partyQuiz;
+    const coup = blockGames ? null : data.coup;
+    const mafia = blockGames ? null : data.mafia;
+    const coupLive = coup && !['lobby', 'over', 'closed'].includes(coup.phase);
+    const mafiaLive = mafia && !['lobby', 'over', 'closed'].includes(mafia.phase);
+    if (mafiaLive) {
+      mafiaBoard.update(mafia);
+      coupTable.update(null);
+    } else if (coupLive) {
+      coupTable.update(coup);
+      mafiaBoard.update(null);
+    } else {
+      coupTable.update(coup);
+      mafiaBoard.update(mafia);
+    }
     moments.update(data.moments);
     renderPresentation();
     renderTimer();

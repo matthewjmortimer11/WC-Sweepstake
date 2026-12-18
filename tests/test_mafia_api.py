@@ -64,6 +64,7 @@ async def test_roles_stay_off_the_tv(client, monkeypatch, clock):
             assert "werewolf" not in others and '"role"' not in others
 
         assert "werewolf" in roles and "villager" in roles
+        assert "packVotes" not in blob
 
         assert (await host.post(HOST + "/hurry-night")).status_code == 200
         assert (await host.post(HOST + "/dawn")).status_code == 200

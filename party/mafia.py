@@ -203,9 +203,11 @@ class Mafia:
         if not player["alive"]:
             raise MafiaError("You are out.")
         night = self.s["night"]
-        if target not in self.alive() or target == seat:
-            raise MafiaError("Pick someone else who is still in.")
+        if target not in self.alive():
+            raise MafiaError("Pick someone who is still in.")
         if night["stage"] == "wolf":
+            if target == seat:
+                raise MafiaError("Pick someone else who is still in.")
             if player["role"] != "werewolf":
                 raise MafiaError("Only the wolves choose now.")
             night["wolfVotes"][str(seat)] = target
@@ -378,10 +380,22 @@ class Mafia:
             elif night["stage"] == "medic" and role == "medic":
                 nightAct = {"kind": "medic", "chosen": night["protect"]}
         dayVote = self.s["dayVotes"].get(str(seat)) if self.s["phase"] == "day" and player["alive"] else None
+        packVotes: list[dict[str, Any]] = []
+        if role == "werewolf" and player["alive"] and self.s["phase"] == "night" and night["stage"] == "wolf":
+            for wolf in self.wolves_alive():
+                key = str(wolf)
+                if key not in night["wolfVotes"]:
+                    continue
+                pick = night["wolfVotes"][key]
+                packVotes.append({
+                    "wolf": self.name(wolf),
+                    "target": None if pick is None else self.name(pick),
+                })
         reveal = role if self.s["phase"] != "lobby" else None
         return {
             "seat": seat, "name": player["name"], "alive": player["alive"],
             "role": reveal, "pack": pack if role == "werewolf" and player["alive"] else [],
+            "packVotes": packVotes,
             "nightAct": nightAct, "dayVote": dayVote,
             "out": not player["alive"],
         }

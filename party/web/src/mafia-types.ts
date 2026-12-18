@@ -33,6 +33,7 @@ export interface MafiaMe {
   alive: boolean;
   role: MafiaRole | null;
   pack: string[];
+  packVotes?: { wolf: string; target: string | null }[];
   nightAct: { kind: 'wolf' | 'medic'; chosen: number | null } | null;
   dayVote: number | null;
   out: boolean;
@@ -58,5 +59,5 @@ export interface MafiaResponse {
 export const roleCopy: Record<MafiaRole, { name: string; hint: string; tone: string }> = {
   werewolf: { name: 'Werewolf', hint: 'Choose a victim with the pack each night.', tone: '#5a2430' },
   villager: { name: 'Villager', hint: 'No night power. Vote carefully by day.', tone: '#2a4a3a' },
-  medic: { name: 'Medic', hint: 'Each night, pick someone to protect.', tone: '#1f4f7a' },
+  medic: { name: 'Medic', hint: 'Each night, pick someone to protect — yourself included.', tone: '#1f4f7a' },
 };
