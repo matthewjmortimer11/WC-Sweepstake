@@ -16,15 +16,19 @@ from db import AsyncSessionLocal
 from party.access import check_browser_write, get_event, get_session, limit, utc
 from party.models import PartyEvent, PartyProfile, PartyQuizAnswer, PartySession, utcnow
 from party.orders import lock_event
-from party.quiz_pack import (
-    ROUND_COUNT,
-    pack,
+from party.quiz_banks import (
+    PackKey,
+    banks_catalog,
+    kicker_for_pack_id,
+    pack_key_for_event,
+    pack_meta,
     pick_round,
     practice_question_ids,
     question_by_id,
+    round_count,
     unused_rounds,
-    used_id_set,
 )
+from party.quiz_pack_core import used_id_set
 from party.schema import Label, Payload
 from party.screen import screen_event, screen_view
 
@@ -74,6 +78,10 @@ class QuizStartBody(Payload):
     custom: list[CustomQuestion] = Field(min_length=1, max_length=30)
 
 
+class QuizPackBody(Payload):
+    pack: PackKey
+
+
 class QuizNextBody(Payload):
     """Host Next/Skip — `index` is the question the host thinks they are leaving."""
     index: int | None = None
@@ -117,13 +125,23 @@ def question_for(quiz: dict, index: int | None = None) -> dict:
             if question["id"] == ids[at]:
                 return question
         raise HTTPException(409, "This quiz has changed. Check the latest round.")
-    return question_by_id(ids[at])
+    return question_by_id(quiz.get("packId"), ids[at])
+
+
+def active_pack_id(event: PartyEvent, quiz: dict | None = None) -> str:
+    if quiz and quiz.get("packId") and quiz.get("packId") != "family":
+        return str(quiz["packId"])
+    key = pack_key_for_event(event.settings, event.quiz_used)
+    return pack_meta(key)["id"]
 
 
 def used_store(event: PartyEvent) -> dict:
     raw = event.quiz_used if isinstance(event.quiz_used, dict) else {}
+    pack_id = active_pack_id(event)
+    if raw.get("packId") and raw.get("packId") != pack_id:
+        return {"packId": pack_id, "ids": []}
     return {
-        "packId": raw.get("packId") or pack()["id"],
+        "packId": raw.get("packId") or pack_id,
         "ids": list(used_id_set(raw)),
     }
 
@@ -152,15 +170,23 @@ def mark_quiz_used(event: PartyEvent, quiz: dict) -> None:
     store = used_store(event)
     known = set(store["ids"])
     known.update(played)
-    event.quiz_used = {"packId": pack()["id"], "ids": sorted(known)}
+    event.quiz_used = {"packId": quiz["packId"], "ids": sorted(known)}
     flag_modified(event, "quiz_used")
 
 
 def bank_summary(event: PartyEvent) -> dict:
-    used = used_id_set(event.quiz_used)
-    free = unused_rounds(used)
+    key = pack_key_for_event(event.settings, event.quiz_used)
+    meta = pack_meta(key)
+    store = used_store(event)
+    used = set(store["ids"])
+    pack_id = meta["id"]
+    free = unused_rounds(pack_id, used)
+    total = round_count(pack_id)
     return {
-        "roundsTotal": ROUND_COUNT,
+        "pack": key,
+        "title": meta["title"],
+        "kicker": meta["kicker"],
+        "roundsTotal": total,
         "roundsLeft": len(free),
         "nextRound": free[0] if free else 1,
         "usedCount": len(used),
@@ -427,6 +453,7 @@ async def quiz_view(
         "round": quiz.get("round"),
         "practice": bool(quiz.get("practice")),
         "family": bool(quiz.get("custom")),
+        "packKicker": kicker_for_pack_id(quiz.get("packId")) if not quiz.get("custom") else "Family quiz",
         "questionEndsAt": quiz.get("questionEndsAt"),
         "shoutWinner": quiz.get("shoutWinner"),
         "answered": 0,
@@ -518,21 +545,24 @@ def build_quiz(
     event: PartyEvent, *, auto: bool, practice: bool, expected: int, custom: list[dict] | None = None,
 ) -> dict:
     now = utcnow()
+    key = pack_key_for_event(event.settings, event.quiz_used)
+    pack_id = pack_meta(key)["id"]
     if custom:
         question_ids = [question["id"] for question in custom]
         round_number = None
+        pack_id = "family"
     elif practice:
-        question_ids = practice_question_ids()
+        question_ids = practice_question_ids(pack_id)
         round_number = None
     else:
-        used = used_id_set(event.quiz_used)
-        round_number, question_ids, reset = pick_round(used)
+        used = set(used_store(event)["ids"])
+        round_number, question_ids, reset = pick_round(pack_id, used)
         if reset:
-            event.quiz_used = {"packId": pack()["id"], "ids": []}
+            event.quiz_used = {"packId": pack_id, "ids": []}
             flag_modified(event, "quiz_used")
     return {
         "id": str(uuid4()),
-        "packId": pack()["id"],
+        "packId": pack_id,
         "index": 0,
         "phase": "show",
         "shoutWinner": None,
@@ -573,7 +603,8 @@ async def start_quiz(
 async def reset_quiz_used(event_id: str, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
-        event.quiz_used = {"packId": pack()["id"], "ids": []}
+        pack_id = pack_meta(pack_key_for_event(event.settings))["id"]
+        event.quiz_used = {"packId": pack_id, "ids": []}
         flag_modified(event, "quiz_used")
         return {"bank": bank_summary(event)}
 
@@ -582,7 +613,28 @@ async def reset_quiz_used(event_id: str, request: Request):
 async def quiz_bank(event_id: str, request: Request):
     async with AsyncSessionLocal.begin() as db:
         event = await screen_event(db, request, event_id)
-        return {"bank": bank_summary(event)}
+        return {"bank": bank_summary(event), "banks": banks_catalog()}
+
+
+@router.put("/host/{event_id}/quiz/pack")
+async def set_quiz_pack(event_id: str, body: QuizPackBody, request: Request):
+    check_browser_write(request)
+    if body.pack not in {item["key"] for item in banks_catalog()}:
+        raise HTTPException(422, "Unknown quiz pack.")
+    async with AsyncSessionLocal.begin() as db:
+        event = await screen_event(db, request, event_id)
+        if event.quiz:
+            raise HTTPException(409, "End or dismiss the current quiz before changing the question bank.")
+        settings = dict(event.settings or {})
+        settings["quizPack"] = body.pack
+        event.settings = settings
+        flag_modified(event, "settings")
+        meta = pack_meta(body.pack)
+        store = event.quiz_used if isinstance(event.quiz_used, dict) else {}
+        if store.get("packId") != meta["id"]:
+            event.quiz_used = {"packId": meta["id"], "ids": []}
+            flag_modified(event, "quiz_used")
+        return {"bank": bank_summary(event), "banks": banks_catalog()}
 
 
 @router.post("/host/{event_id}/quiz/{quiz_id}/auto")

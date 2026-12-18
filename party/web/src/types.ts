@@ -46,6 +46,9 @@ export type QuizQuestion = { id: string; text: string; options: QuizOption[] };
 export type QuizScore = { name: string; points: number };
 export type QuizYou = { name: string; points: number; rank: number };
 export type QuizBank = {
+  pack: 'unusual' | 'mayhem';
+  title: string;
+  kicker: string;
   roundsTotal: number;
   roundsLeft: number;
   nextRound: number;
@@ -59,6 +62,7 @@ export type PartyQuiz = {
   round: number | null;
   practice: boolean;
   family?: boolean;
+  packKicker?: string;
   question: QuizQuestion | null;
   questionEndsAt: string | null;
   shoutWinner: string | null;
