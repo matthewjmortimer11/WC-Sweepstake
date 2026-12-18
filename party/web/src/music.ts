@@ -1,4 +1,4 @@
-import { api, element, escape, message, setBusy, setFeedback, useStorage } from './common';
+import { api, element, escape, message, setBusy, setFeedback, useStorage, uuid } from './common';
 import { icon } from './icons';
 import { clockTime, trackLength, trackVersion } from './party-ui';
 import spotifyLogo from './spotify-white.png';
@@ -156,7 +156,7 @@ export function guestMusic(root: HTMLElement, endpoint: string, getName: () => P
       const intent = JSON.stringify(payload);
       const intentKey = `${localKey}:add:${track.id}`;
       const cached = useStorage<{ intent: string; key: string }>('sessionStorage', intentKey);
-      const key = cached?.intent === intent ? cached.key : crypto.randomUUID();
+      const key = cached?.intent === intent ? cached.key : uuid();
       useStorage('sessionStorage', intentKey, { intent, key });
       const song = await api<Song>(endpoint + '/queue', 'POST', { ...payload, key });
       if (song.state === 'queued') {

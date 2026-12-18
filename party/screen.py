@@ -95,6 +95,8 @@ async def set_rules(event_id: str, body: RulesUpdate, request: Request):
         if body.card is not None:
             await clear_quiz(db, event)
             event.screen = {**screen_view(event), "rules": body.card.model_dump(exclude_none=True), "toast": None}
+            if event.game_poll:
+                event.game_poll = {**event.game_poll, "onScreen": False}
         else:
             event.screen = {**screen_view(event), "rules": None}
         return event.screen

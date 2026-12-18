@@ -24,6 +24,14 @@ describe('parseFamilyQuiz', () => {
     expect(parseFamilyQuiz('Who? | *a | b | c | d | e').errors[0]).toContain('2 to 4');
   });
 
+  it('never turns the reveal line into an answer', () => {
+    const trailing = parseFamilyQuiz('Who burnt it? | Dad | *Mum | = Mum confessed |');
+    expect(trailing.errors).toEqual([]);
+    expect(trailing.questions[0].options.map(option => option.text)).toEqual(['Dad', 'Mum']);
+    expect(trailing.questions[0].payoff).toBe('Mum confessed');
+    expect(parseFamilyQuiz('Who? | = early | *Mum | Dad').errors[0]).toContain('reveal line last');
+  });
+
   it('caps the number of questions', () => {
     const many = Array.from({ length: 31 }, (_, i) => `Question ${i}? | *Yes | No`).join('\n');
     const result = parseFamilyQuiz(many);

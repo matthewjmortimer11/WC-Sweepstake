@@ -25,9 +25,13 @@ export function parseFamilyQuiz(source: string): FamilyParse {
     const label = `Line ${index + 1}`;
     const parts = line.split('|').map(part => part.trim());
     const text = parts.shift() ?? '';
-    let payoff = '';
-    if (parts.length && parts[parts.length - 1].startsWith('=')) payoff = (parts.pop() as string).slice(1).trim();
     const options = parts.filter(Boolean);
+    let payoff = '';
+    if (options.length && options[options.length - 1].startsWith('=')) payoff = (options.pop() as string).slice(1).trim();
+    if (options.some(option => option.startsWith('='))) {
+      errors.push(`${label}: put the = reveal line last, and only once.`);
+      return;
+    }
     if (text.length < 3) { errors.push(`${label}: the question is too short.`); return; }
     if (text.length > 220) { errors.push(`${label}: keep the question under 220 characters.`); return; }
     if (options.length < 2 || options.length > 4) { errors.push(`${label}: give 2 to 4 answers.`); return; }

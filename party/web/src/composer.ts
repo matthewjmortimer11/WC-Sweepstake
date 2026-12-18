@@ -1,4 +1,4 @@
-import { ApiError, active, element, escape, labels, message, setBusy, setFeedback, useStorage } from './common';
+import { ApiError, active, element, escape, labels, message, setBusy, setFeedback, useStorage, uuid } from './common';
 import { icon } from './icons';
 import { progressIndex, progressSteps } from './party-ui';
 import type { Draft, Drink, Line, Order } from './types';
@@ -236,6 +236,8 @@ export class Composer {
         ${this.browse && !this.pending ? '<button class="btn quiet" type="button" data-browse>Add another drink</button>' : ''}
         ${this.edit ? '<button class="btn quiet" type="button" data-cancel-edit>Stop editing</button>' : ''}
       </form>`);
+    // Closing the receipt sheet ends an edit, so the next drink starts a fresh order.
+    if (this.edit) element(this.dialog, '[data-close]').addEventListener('click', () => this.cancelEdit());
     const form = element<HTMLFormElement>(this.dialog, 'form');
     const capture = () => {
       const values = new FormData(form);
@@ -279,7 +281,7 @@ export class Composer {
       if (!this.edit && !this.pending) this.rememberName?.(this.label);
       const draft = { menuVersion: this.version, label: this.label, note: this.note, items: this.lines };
       if (!this.edit && !this.pending) {
-        this.pending = { key: crypto.randomUUID(), path: this.endpoint, draft, scope: this.scope };
+        this.pending = { key: uuid(), path: this.endpoint, draft, scope: this.scope };
         useStorage('sessionStorage', this.storageKey, this.pending);
       }
       const pending = this.pending ?? { key: '', path: this.endpoint, draft };
@@ -304,6 +306,11 @@ export class Composer {
         if (definitive) {
           this.pending = null;
           useStorage('sessionStorage', this.storageKey, null);
+          if (this.edit && error.status === 409) {
+            this.edit = undefined;
+            this.lines = this.readBasket();
+            this.note = '';
+          }
           this.updated();
           this.cart();
           setFeedback(element(this.dialog, '.feedback'), message(error), true);

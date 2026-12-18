@@ -97,7 +97,10 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
   const showTimer = quiz.phase === 'show';
   const reveal = quiz.phase === 'reveal';
   const locked = quiz.phase === 'locked';
-  return `<div class="quiz-tv-stage${reveal ? ' is-reveal' : ''}${locked ? ' is-locked' : ''}" data-quiz-phase="${quiz.phase}">
+  const answerText = question.options.find(option => option.id === correct)?.text ?? '';
+  const words = question.text.length + question.options.reduce((sum, option) => sum + option.text.length, 0);
+  const size = words > 260 ? ' quiz-xlong' : words > 170 ? ' quiz-long' : '';
+  return `<div class="quiz-tv-stage${reveal ? ' is-reveal' : ''}${locked ? ' is-locked' : ''}${size}" data-quiz-phase="${quiz.phase}">
     ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
     <p class="kicker">${quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz'}</p>
     ${progressMarkup(quiz)}
@@ -121,7 +124,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
         : locked
           ? `<p class="quiz-tv-locked"><span data-quiz-answered>${quiz.answered} locked</span><strong>Pens down</strong></p>`
           : `<div class="quiz-tv-reveal">
-              ${quiz.payoff ? `<p class="quiz-tv-payoff">${escape(quiz.payoff)}</p>` : '<p class="quiz-tv-payoff">And the answer is…</p>'}
+              ${quiz.payoff || answerText ? `<p class="quiz-tv-payoff">${escape(quiz.payoff || answerText)}</p>` : ''}
               ${quiz.shoutWinner ? `<p class="quiz-tv-shout">Shout · ${escape(quiz.shoutWinner)}</p>` : ''}
             </div>`}
     </div>

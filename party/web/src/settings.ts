@@ -175,7 +175,9 @@ export function createSettingsForm(
     `<option ${current === item ? 'selected' : ''} value="${item}">${item[0].toUpperCase() + item.slice(1)}</option>`).join('')}</select>`;
   const number = (name: string, value: number, min: number, max: number, step = 1) =>
     `<input name="${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required>`;
+  let dirty = false;
   const render = (settings: Settings) => {
+    dirty = false;
     root.innerHTML = `
       <form class="stack">
         <fieldset class="stack"><legend>Drinks menu</legend>
@@ -281,6 +283,7 @@ export function createSettingsForm(
         setFeedback(element(root, '.feedback'), 'Defaults selected. Save to apply them.');
       }
     });
+    form.addEventListener('input', () => { dirty = true; });
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const values = fields();
@@ -310,10 +313,18 @@ export function createSettingsForm(
       };
       const button = element<HTMLButtonElement>(form, 'button[type=submit]');
       setBusy(button, true);
-      try { revision = await save(value, revision); setFeedback(feedback, 'Settings saved.'); }
+      try { revision = await save(value, revision); dirty = false; setFeedback(feedback, 'Settings saved.'); }
       catch (error) { setFeedback(feedback, message(error), true); }
       finally { setBusy(button, false); }
     });
   };
   render(validateSettings(initial));
+  return {
+    /** Follow changes made elsewhere (scenes, quiz layout) unless the host is mid-edit. */
+    sync(next: Settings, nextRevision: number) {
+      if (nextRevision === revision) return;
+      revision = nextRevision;
+      if (!dirty) render(validateSettings(next));
+    },
+  };
 }

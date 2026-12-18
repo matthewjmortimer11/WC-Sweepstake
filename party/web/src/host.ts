@@ -72,6 +72,7 @@ export async function host(app: HTMLElement, id: string) {
   let tvPane: TvPane = rememberedPane && tvPanes.some(pane => pane.id === rememberedPane) ? rememberedPane : 'room';
   let autoQuizPane = false;
   let lastPairCode = '';
+  let settingsForm: ReturnType<typeof createSettingsForm> | undefined;
   app.classList.add('host-page');
   app.innerHTML = `
     <header class="host-header"><div class="shell stack">
@@ -427,7 +428,7 @@ export async function host(app: HTMLElement, id: string) {
         } catch (error) { setFeedback(sceneFeedback, message(error), true); }
         finally { setBusy(button, false); }
       });
-      createSettingsForm(element(body, '#tv-settings'), data.settings, data.settingsVersion,
+      settingsForm = createSettingsForm(element(body, '#tv-settings'), data.settings, data.settingsVersion,
         async (settings, revision) => {
           const result = await api<{ settingsVersion: number }>(endpoint + '/settings', 'PUT', { settings, revision });
           await refresh();
@@ -516,6 +517,7 @@ export async function host(app: HTMLElement, id: string) {
       ? 'Drinks menu open until ' + new Date(data.openUntil).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
       : 'Drinks menu follows the schedule — or open it now.';
     paintScenes();
+    settingsForm?.sync(data.settings, data.settingsVersion);
   }
 
   function drawOrderControls() {
@@ -525,7 +527,7 @@ export async function host(app: HTMLElement, id: string) {
       orderState.textContent = clock.remaining ? 'Last orders'
         : { open: 'Open', paused: clock.ended ? 'Last orders ended' : 'Paused', closed: 'Ended' }[clock.state];
     }
-    for (const control of body.querySelectorAll<HTMLButtonElement>('[data-state]')) {
+    for (const control of body.querySelectorAll<HTMLButtonElement>('button[data-state]')) {
       control.disabled = changingOrders || clock.state === 'closed' || clock.state === control.dataset.state;
       control.classList.toggle('primary', control.dataset.state === clock.state && !clock.remaining);
     }
@@ -609,9 +611,13 @@ export async function host(app: HTMLElement, id: string) {
         const button = element<HTMLButtonElement>(form, 'button[type=submit]');
         setBusy(button, true);
         try {
-          await applyAction(order, action, String(new FormData(form).get('reason') || ''));
+          const latest = data.orders.find(entry => entry.id === order.id) ?? order;
+          await applyAction(latest, action, String(new FormData(form).get('reason') || ''));
           dialog.close();
-        } catch (error) { setFeedback(element(dialog, '.feedback'), message(error), true); }
+        } catch (error) {
+          setFeedback(element(dialog, '.feedback'), message(error), true);
+          if (error instanceof ApiError && error.status === 409) void refresh();
+        }
         finally { setBusy(button, false); }
       });
       dialog.showModal();
@@ -688,14 +694,26 @@ export async function host(app: HTMLElement, id: string) {
     try {
       setBusy(button, true);
       if (state === 'closed') {
-        confirmAction('End the party?', 'Guest ordering will close. You can still finish orders in the queue.', () => setState(state));
-      } else if (state) await setState(state);
+        confirmAction('End the party for good?',
+          'This can’t be undone — guests can’t order, join or play again tonight. Use Pause for a break. You can still finish orders in the queue.',
+          () => setState(state));
+      } else if (state) {
+        changingOrders = true;
+        drawOrderControls();
+        try { await setState(state); }
+        finally {
+          changingOrders = false;
+          if (tab === 'event' || tab === 'orders') drawOrderControls();
+        }
+        return;
+      }
       else if (button.dataset.notice) {
         await api(endpoint + '/notices/' + button.dataset.notice + '/' + button.dataset.action, 'POST');
         await refresh();
       } else if (action === 'pair-code') {
         const { code } = await api<{ code: string }>(endpoint + '/pair-code', 'POST');
         lastPairCode = code;
+        autoQuizPane = true;
         if (tab !== 'screen') {
           tab = 'screen';
           tvPane = 'setup';
@@ -704,6 +722,7 @@ export async function host(app: HTMLElement, id: string) {
             control.setAttribute('aria-pressed', String(control.dataset.tab === tab));
           }
           renderTab();
+          window.scrollTo(0, 0);
         } else {
           tvPane = 'setup';
           useStorage('sessionStorage', 'wheesht-tv-pane', tvPane);
@@ -731,7 +750,9 @@ export async function host(app: HTMLElement, id: string) {
         setFeedback(feedback, 'TV alerts cleared.');
       } else if (action === 'unpair') {
         confirmAction('Unpair the TV?', 'Paired screens will need a new code to reconnect.', async () => {
-          await api(endpoint + '/unpair', 'POST'); await refresh();
+          await api(endpoint + '/unpair', 'POST');
+          lastPairCode = '';
+          await refresh();
         });
       } else if (action === 'open-menu') {
         const result = await api<{ openUntil: string }>(endpoint + '/open-menu', 'POST');
@@ -745,7 +766,10 @@ export async function host(app: HTMLElement, id: string) {
         location.reload();
       }
     } catch (error) { setFeedback(feedback, message(error), true); }
-    finally { setBusy(button, false); }
+    finally {
+      setBusy(button, false);
+      if (state && (tab === 'event' || tab === 'orders')) drawOrderControls();
+    }
   });
 
   manual.sync(data.menu, data.menuVersion, data.settings.maxPerOrder);

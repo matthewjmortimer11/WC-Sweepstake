@@ -270,6 +270,9 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
   .host-page .library-bar, .host-page .menu-publish-bar, .host-page .quiz-dock {
     bottom: calc(5.2rem + env(safe-area-inset-bottom));
   }
+  .host-page.quiz-running .library-bar, .host-page.quiz-running .menu-publish-bar {
+    bottom: calc(10.6rem + env(safe-area-inset-bottom));
+  }
   .mobile-sheet { inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 90dvh;
     border-radius: 1.2rem 1.2rem 0 0; padding: 1.15rem 1.05rem calc(1.15rem + env(safe-area-inset-bottom)); }
 }
@@ -903,3 +906,8 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .family-quiz [data-family-status].error { color: var(--error); }
 
 .host-order-count[hidden], .host-music-count[hidden] { display: none; }
+
+/* Keep sticky drink bars clear of the quiz dock while a quiz is live. */
+@media (min-width: 601px) {
+  .host-page.quiz-running .library-bar, .host-page.quiz-running .menu-publish-bar { bottom: 6rem; }
+}

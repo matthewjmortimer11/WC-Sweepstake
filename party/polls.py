@@ -90,6 +90,7 @@ async def open_poll(event_id: str, body: PollStart, request: Request):
         if event.game_poll:
             raise HTTPException(409, "Dismiss the current vote before starting another.")
         await clear_quiz(db, event)
+        event.screen = {**screen_view(event), "toast": None}
         event.game_poll = {
             "id": str(uuid4()), "options": [{"id": game.id, "name": game.name,
                          "rules": game.rules.model_dump(exclude_none=True) if game.rules else None}
@@ -171,12 +172,15 @@ def winning_game(poll: dict) -> dict:
 @router.post("/host/{event_id}/game-poll/{poll_id}/rules")
 async def show_game_rules(event_id: str, poll_id: UUID, request: Request):
     async with AsyncSessionLocal.begin() as db:
+        from party.quiz import clear_quiz
+
         event = await screen_event(db, request, event_id)
         poll = current_poll(event, poll_id)
         game = winning_game(poll)
         if game["rules"] is None:
             raise HTTPException(409, "This game has no rules card. Use the custom rules form.")
-        event.screen = {**screen_view(event), "rules": game["rules"]}
+        await clear_quiz(db, event)
+        event.screen = {**screen_view(event), "rules": game["rules"], "toast": None}
         event.game_poll = {**poll, "onScreen": False}
         return await poll_view(db, event)
 

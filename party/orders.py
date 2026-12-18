@@ -121,7 +121,7 @@ async def create_order(db: AsyncSession, event: PartyEvent, guest: str, draft: O
         PartyOrder.event_id == event.id, PartyOrder.state.in_(BLOCKING)
     )
     if actor == "guest" and await db.scalar(active.where(PartyOrder.guest == guest)) >= settings.maxPerGuest:
-        raise HTTPException(409, "You already have an active order. Follow its progress below.")
+        raise HTTPException(409, "You already have a drink on the way. Check it under Your orders — you can order again once it’s served.")
     if await db.scalar(active) >= settings.maxActiveOrders:
         raise HTTPException(409, "The bar is busy. Try again in a few minutes.")
     await check_counts(db, event, items)

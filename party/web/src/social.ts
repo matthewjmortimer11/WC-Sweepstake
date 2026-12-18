@@ -1,4 +1,4 @@
-import { api, element, escape, message, setBusy, setFeedback, useStorage } from './common';
+import { api, element, escape, message, setBusy, setFeedback, useStorage, uuid } from './common';
 
 const avatars = { initial: '', star: '⭐', tree: '🎄', robin: '🐦', snow: '❄️', bell: '🔔' } as const;
 type Avatar = keyof typeof avatars | 'photo';
@@ -244,7 +244,7 @@ export function guestMessages(root: HTMLElement, endpoint: string, own: string) 
           || '<p class="small">Say hello to start the conversation.</p>';
         if (atBottom || first) list.scrollTop = list.scrollHeight;
       }
-      const lastIncoming = result.messages.filter(row => row.from === peer.id).at(-1)?.id;
+      const lastIncoming = result.messages.filter(row => row.from === peer.id).slice(-1)[0]?.id;
       if (peer.unread && lastIncoming && lastIncoming > markThrough && !document.hidden) {
         await api(endpoint + '/messages/' + peer.id + '/read/' + lastIncoming, 'POST');
         if (selected === peer.id) markThrough = lastIncoming;
@@ -270,7 +270,7 @@ export function guestMessages(root: HTMLElement, endpoint: string, own: string) 
     const peer = selected;
     const button = element<HTMLButtonElement>(form, 'button');
     if (!body || !peer || button.disabled) return;
-    if (!pending || pending.peer !== peer || pending.body !== body) pending = { peer, body, key: crypto.randomUUID() };
+    if (!pending || pending.peer !== peer || pending.body !== body) pending = { peer, body, key: uuid() };
     setBusy(button, true);
     try {
       await api(endpoint + '/messages/' + peer, 'POST', { body, key: pending.key });

@@ -26,7 +26,7 @@ export function hostCoup(section: HTMLElement, endpoint: string) {
 
   function button(action: string, label: string, kind = '', confirm = '') {
     const isArmed = armed === action;
-    return `<button type="button" class="btn ${kind}" data-coup-host="${action}"${confirm ? ` data-confirm="${escape(confirm)}"` : ''}>
+    return `<button type="button" class="btn ${kind}" data-coup-host="${action}"${confirm ? ` data-confirm="${escape(confirm)}"` : ''}${busy ? ' disabled' : ''}>
       ${escape(isArmed ? confirm : label)}</button>`;
   }
 
@@ -86,6 +86,7 @@ export function hostCoup(section: HTMLElement, endpoint: string) {
     };
     const [path, method, payload] = paths[name];
     busy = true;
+    draw();
     try {
       const result = await api<CoupResponse>(endpoint + path, method, payload);
       note = '';
@@ -103,7 +104,7 @@ export function hostCoup(section: HTMLElement, endpoint: string) {
 
   section.addEventListener('click', event => {
     const control = (event.target as Element).closest<HTMLButtonElement>('[data-coup-host]');
-    if (!control) return;
+    if (!control || busy) return;
     const action = control.dataset.coupHost!;
     if (control.dataset.confirm && armed !== action) { armed = action; draw(); return; }
     void run(action);

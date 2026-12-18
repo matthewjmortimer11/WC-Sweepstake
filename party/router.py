@@ -606,9 +606,9 @@ async def host_notices_clear(event_id: str, request: Request):
         event = await get_event(db, event_id)
         await get_session(db, request, event, "host")
         await lock_event(db, event_id)
-        notices = await active_notices(db, event_id)
-        for notice in notices:
-            await dismiss_notice(db, notice)
+        await db.execute(update(PartyNotice).where(
+            PartyNotice.event_id == event_id, PartyNotice.acknowledged.is_(False),
+        ).values(acknowledged=True))
     return {"cleared": True}
 
 

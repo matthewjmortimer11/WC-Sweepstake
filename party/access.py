@@ -51,8 +51,15 @@ def check_browser_write(request: Request) -> None:
         raise HTTPException(413, "This update is too large.")
 
 
+IP_ONLY_LIMITS = {"host", "join", "pair", "google-challenge", "google-login", "music-connect"}
+
+
 def limit(request: Request, kind: str, count: int, window: float = 60) -> None:
     address = request.client.host if request.client else "unknown"
+    # A whole party shares one Wi-Fi address, so guest actions are counted per phone.
+    guest = request.cookies.get(COOKIE["guest"], "")
+    if guest and kind not in IP_ONLY_LIMITS:
+        address = "guest:" + digest(guest)[:24]
     now = monotonic()
     if len(_auth_attempts) >= 1000:
         for key, entries in list(_auth_attempts.items()):

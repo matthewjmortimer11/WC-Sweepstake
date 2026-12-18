@@ -59,7 +59,7 @@ export async function guest(app: HTMLElement, publicId: string) {
         <nav class="welcome-menu" aria-label="Party menu">
           <a class="welcome-action welcome-quiz" id="welcome-quiz" href="#quiz" hidden>
             <span class="welcome-quiz-copy">
-              <strong>Christmas quiz</strong>
+              <strong id="welcome-quiz-name">Christmas quiz</strong>
               <small id="welcome-quiz-status">Answer now</small>
             </span>
             <span aria-hidden="true">→</span>
@@ -85,7 +85,7 @@ export async function guest(app: HTMLElement, publicId: string) {
       </div>
     </section>
     <div class="shell"><p class="feedback" id="guest-feedback" role="status"></p></div>
-    <a class="quiz-live-nudge" id="quiz-nudge" href="#quiz" hidden>Christmas quiz is live · Answer now <span aria-hidden="true">→</span></a>
+    <a class="quiz-live-nudge" id="quiz-nudge" href="#quiz" hidden><span id="quiz-nudge-name">Christmas quiz</span> is live · Answer now <span aria-hidden="true">→</span></a>
     <div class="guest-connection" id="guest-connection" role="status" hidden>Connection lost. Reconnecting…</div>
     <div class="shell guest-content" id="guest-detail" hidden>
       <a class="btn guest-back" href="#home"><span aria-hidden="true">←</span> Party menu</a>
@@ -302,6 +302,9 @@ export async function guest(app: HTMLElement, publicId: string) {
     quizLink.hidden = !quizLive;
     quizLink.classList.toggle('needs-you', quizLive && data.quiz?.phase === 'show' && !data.quiz.choice);
     element(app, '#welcome-quiz-status').textContent = quizStatusLine();
+    const quizName = data.quiz?.family ? 'Family quiz' : 'Christmas quiz';
+    element(app, '#welcome-quiz-name').textContent = quizName;
+    element(app, '#quiz-nudge-name').textContent = quizName;
     element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting;
     element<HTMLElement>(app, '#table-empty').hidden = hasContent;
     showQuiz(data.quiz ?? null, data.serverNow);

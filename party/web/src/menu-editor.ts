@@ -1,4 +1,4 @@
-import { active, api, element, escape, message, setBusy, setFeedback } from './common';
+import { active, api, element, escape, message, setBusy, setFeedback, uuid } from './common';
 import { alcoholTypes } from './types';
 import type { Choice, Drink, Order, StockMenu } from './types';
 
@@ -14,14 +14,14 @@ export function ordersUsing(orders: Order[], menu: Drink[], kind: 'drinks' | 'in
   }));
 }
 
-const key = () => crypto.randomUUID().slice(0, 16);
+const key = () => uuid().slice(0, 16);
 type HouseUpdates = {
   revision: number; ingredients: string[];
   drinks: { id: string; name: string; category: string; description: string }[];
   options: { label: string; drinks: string[] }[];
   remove?: { id: string; name: string; reason: string }[];
 };
-const listWords = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items.at(-1);
+const listWords = (items: string[]) => items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
 
 export class MenuEditor {
   private draft: Drink[];

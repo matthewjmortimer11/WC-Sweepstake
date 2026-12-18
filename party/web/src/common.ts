@@ -11,9 +11,28 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+function timeoutSignal(ms: number): AbortSignal | undefined {
+  // iOS 15 and older Safari have no AbortSignal.timeout.
+  if (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal) return AbortSignal.timeout(ms);
+  if (typeof AbortController === 'undefined') return undefined;
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+/** Random id that also works on Safari before 15.4 (no crypto.randomUUID). */
+export function uuid(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export async function api<T>(path: string, method = 'GET', payload?: unknown): Promise<T> {
   const response = await fetch('/christmas/api' + path, {
-    method, cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(9000),
+    method, cache: 'no-store', credentials: 'same-origin', signal: timeoutSignal(9000),
     headers: method === 'GET' ? undefined : {
       'Content-Type': 'application/json', 'X-Party-Request': '1',
     },
@@ -22,7 +41,7 @@ export async function api<T>(path: string, method = 'GET', payload?: unknown): P
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
     const detail = problem.detail;
-    const field = Array.isArray(detail) ? detail[0]?.loc?.at(-1) : null;
+    const field = Array.isArray(detail) ? detail[0]?.loc?.slice(-1)[0] : null;
     const message = typeof detail === 'string' ? detail
       : field === 'label' ? 'Enter a short name for the order.'
       : response.status === 422 ? 'Check the entered values and try again.'

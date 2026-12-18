@@ -324,9 +324,17 @@ async def maybe_auto_step(db: AsyncSession, event: PartyEvent) -> bool:
             return True
         question = question_for(quiz)
         rows = await answer_rows(db, event, quiz, question["id"])
-        expected = int(quiz.get("expected") or 0)
         deadline = parse_when(quiz.get("questionEndsAt"))
         timed_out = deadline is not None and deadline <= now
+        expected = int(quiz.get("expected") or 0)
+        if not timed_out and expected > 0 and len(rows) >= expected:
+            # Phones wake up after the round starts — wait for everyone now in the room.
+            live = await active_guest_count(db, event.id)
+            if live > expected:
+                expected = live
+                quiz = {**quiz, "expected": live}
+                event.quiz = quiz
+                flag_modified(event, "quiz")
         all_in = expected > 0 and len(rows) >= expected
         if not timed_out and not all_in:
             return False
@@ -350,6 +358,32 @@ async def maybe_auto_step(db: AsyncSession, event: PartyEvent) -> bool:
     return False
 
 
+def quiz_step_due(quiz: dict | None, now: datetime) -> bool:
+    """Whether a read could move the quiz on, so polls only take the event lock when they must."""
+    if not quiz:
+        return False
+    ids = quiz_question_ids(quiz)
+    if not ids:
+        return True
+    phase = quiz.get("phase")
+    if phase == "ended":
+        return False
+    index = int(quiz.get("index") or 0)
+    if index < 0 or index >= len(ids):
+        return True
+    if phase == "show":
+        deadline = parse_when(quiz.get("questionEndsAt"))
+        return deadline is not None and deadline <= now
+    if not quiz.get("auto"):
+        return False
+    if phase == "locked":
+        return True
+    if phase == "reveal":
+        auto_at = parse_when(quiz.get("autoAt"))
+        return auto_at is not None and auto_at <= now
+    return False
+
+
 async def quiz_view(
     db: AsyncSession,
     event: PartyEvent,
@@ -360,13 +394,18 @@ async def quiz_view(
 ) -> dict | None:
     # Poll GETs can auto-advance / lock on expiry — take the same event lock as host writes
     # so concurrent phones don't commit a stale show→reveal over a newer step.
-    if commit_expiry and event.quiz and event.state != "closed":
+    changed = False
+    if not commit_expiry:
+        changed = await maybe_auto_step(db, event)
+        if not changed:
+            changed = lock_if_expired(event)
+    elif event.state != "closed" and quiz_step_due(event.quiz, utcnow()):
         event = await lock_event(db, event.id)
-    changed = await maybe_auto_step(db, event)
-    if not changed:
-        changed = lock_if_expired(event)
-    if changed and commit_expiry:
-        await db.commit()
+        changed = await maybe_auto_step(db, event)
+        if not changed:
+            changed = lock_if_expired(event)
+        if changed:
+            await db.commit()
     quiz = event.quiz
     if not quiz or event.state == "closed":
         return None
@@ -555,8 +594,9 @@ async def set_quiz_auto(event_id: str, quiz_id: UUID, body: QuizAutoBody, reques
             raise HTTPException(409, "This quiz has ended.")
         next_quiz = {**quiz, "auto": body.auto}
         if body.auto:
-            if not next_quiz.get("expected"):
-                next_quiz["expected"] = await active_guest_count(db, event.id)
+            next_quiz["expected"] = max(
+                int(next_quiz.get("expected") or 0), await active_guest_count(db, event.id),
+            )
             if next_quiz["phase"] == "reveal" and not next_quiz.get("autoAt"):
                 next_quiz["autoAt"] = (utcnow() + timedelta(seconds=AUTO_REVEAL_SECONDS)).isoformat()
         else:
