@@ -1,4 +1,5 @@
 import type { CoupSummary } from './coup-types';
+import type { MafiaSummary } from './mafia-types';
 export type Ingredient = { id: string; label: string; available: boolean; type?: string; broughtBy?: string };
 export type Choice = { id: string; label: string; available: boolean; stockIds?: string[] };
 export type Group = { id: string; label: string; required: boolean; choices: Choice[] };
@@ -76,7 +77,7 @@ export type PartyQuiz = {
   stoppedEarly: boolean;
   bank: QuizBank | null;
 };
-export type RulesIllustration = 'poker' | 'coup' | 'deduction' | 'shithead' | 'switch' | 'rummy';
+export type RulesIllustration = 'poker' | 'coup' | 'mafia' | 'deduction' | 'shithead' | 'switch' | 'rummy';
 export type RulesCard = { title: string; lines: string[]; illustration?: RulesIllustration };
 export type PartyTimer = { label: string; seconds: number; remaining: number; endsAt: string | null };
 export type SnowBurst = { id: number; label: string; at: string; until: string };
@@ -114,6 +115,7 @@ export type GuestData = OrderService & {
   screen: ScreenState; poll: GamePoll | null; quiz: PartyQuiz | null;
   snowRequests?: { enabled: boolean; cooldown: number };
   coup?: CoupSummary | null;
+  mafia?: MafiaSummary | null;
   bring?: BringData; thanks?: ReceivedThanks;
 };
 export type StockMenu = {
@@ -131,5 +133,7 @@ export type DisplayData = OrderService & {
   guestUrl: string; menu: Drink[]; menuVersion: number;
   screen: ScreenState; poll: GamePoll | null; quiz: PartyQuiz | null;
   settings: Settings; openUntil: string | null; notices: DisplayNotice[]; musicRequestsOpen: boolean;
-  coup?: CoupSummary | null; moments?: Moment[];
+  coup?: CoupSummary | null;
+  mafia?: MafiaSummary | null;
+  moments?: Moment[];
 };

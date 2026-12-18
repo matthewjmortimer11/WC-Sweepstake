@@ -205,6 +205,16 @@ class PartyCoup(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
 
 
+class PartyMafia(Base):
+    """One Mafia / Werewolf game per party — roles stay server-side until revealed to each phone."""
+
+    __tablename__ = "party_mafia"
+
+    event_id: Mapped[str] = mapped_column(ForeignKey("party_events.id", ondelete="CASCADE"), primary_key=True)
+    game: Mapped[dict[str, Any]] = mapped_column(JSON)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+
 class PartyBottle(Base):
     """Something a guest brought to the party: a pack of beer, a bottle of wine or a spirit."""
 

@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import './fonts';
 import './display.css';
 import { coupTv } from './coup-tv';
+import { mafiaTv } from './mafia-tv';
 import { tvMoments } from './tv-moments';
 import spotifyLogo from './spotify-white.png';
 import starterMenu from '../../menu.json';
@@ -59,6 +60,7 @@ const coupTable = coupTv(stage, endpoint, () => {
   stage.classList.add('snow-burst');
   window.setTimeout(() => stage.classList.remove('snow-burst'), 15_000);
 });
+const mafiaBoard = mafiaTv(stage, endpoint);
 const moments = tvMoments(stage);
 let snowSeen: number | null = null;
 let snowNoteTimer = 0;
@@ -732,6 +734,7 @@ async function refresh() {
     partyQuiz = data.quiz ?? null;
     // Quiz and Naughty or Nice both want the whole room — quiz wins while it is up.
     coupTable.update(partyQuiz ? null : data.coup);
+    mafiaBoard.update(partyQuiz ? null : data.mafia);
     moments.update(data.moments);
     renderPresentation();
     renderTimer();
@@ -759,6 +762,7 @@ async function refresh() {
       partyQuiz = null;
       stage.classList.remove('quiz-on', 'quiz-centre');
       coupTable.update(null);
+      mafiaBoard.update(null);
       renderPresentation();
       renderTimer();
       pair.hidden = false;

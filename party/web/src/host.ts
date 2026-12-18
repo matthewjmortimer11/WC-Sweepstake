@@ -1,4 +1,5 @@
 import { hostCoup } from './coup-host';
+import { hostMafia } from './mafia-host';
 import QRCode from 'qrcode';
 import { api, ApiError, element, escape, labels, message, poll, setBusy, setFeedback, useStorage } from './common';
 import { Composer, isActive, receiptItems, statePill } from './composer';
@@ -28,7 +29,7 @@ type TvPane = 'room' | 'quiz' | 'games' | 'moments' | 'setup';
 const tvPanes: { id: TvPane; label: string; hint: string }[] = [
   { id: 'room', label: 'Room', hint: 'Scenes and drinks menu' },
   { id: 'quiz', label: 'Quiz', hint: 'Christmas quiz' },
-  { id: 'games', label: 'Games', hint: 'Coup and game vote' },
+  { id: 'games', label: 'Games', hint: 'Coup, Werewolf and game vote' },
   { id: 'moments', label: 'Moments', hint: 'Toast, rules, timer' },
   { id: 'setup', label: 'Setup', hint: 'Pairing and settings' },
 ];
@@ -373,6 +374,7 @@ export async function host(app: HTMLElement, id: string) {
         </div>
         <div class="tv-pane tv-pane-split" data-pane="games" ${tvPane === 'games' ? '' : 'hidden'}>
           <section id="host-coup" class="panel stack coup-host"></section>
+          <section id="host-mafia" class="panel stack"></section>
           <section id="host-game-poll" class="panel stack"></section>
         </div>
         <div class="tv-pane" data-pane="moments" ${tvPane === 'moments' ? '' : 'hidden'}>
@@ -396,6 +398,7 @@ export async function host(app: HTMLElement, id: string) {
       const quizSlot = element<HTMLElement>(body, '#host-quiz');
       quizSlot.replaceWith(quizHold);
       hostCoup(element(body, '#host-coup'), endpoint);
+      hostMafia(element(body, '#host-mafia'), endpoint);
       syncGamePoll = hostGamePoll(element(body, '#host-game-poll'), endpoint, refresh);
       syncScreen = hostScreen(element(body, '#tv-live'), endpoint, refresh);
       showTvPane(tvPane);
