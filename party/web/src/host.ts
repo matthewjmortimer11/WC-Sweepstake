@@ -78,7 +78,7 @@ export async function host(app: HTMLElement, id: string) {
       <div class="split"><p class="eyebrow">Christmas in Edinburgh</p><span id="host-state" class="pill service-state"></span></div>
       <h1>Behind the bar</h1>
       <nav class="host-tabs" id="host-tabs" aria-label="Host controls">${tabs.filter(([key]) => key !== 'music' || data.music).map(([key, text]) =>
-        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${icon(tabIcons[key], 'tab-icon')}<span class="tab-label">${text}</span>${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}${key === 'screen' ? '<span class="host-quiz-dot" hidden aria-label="Quiz live"></span>' : ''}</button>`).join('')}</nav>
+        `<button class="btn" data-tab="${key}" aria-pressed="${tab === key}">${icon(tabIcons[key], 'tab-icon')}<span class="tab-label">${text}</span>${key === 'orders' ? '<span class="host-order-count" hidden></span>' : ''}${key === 'screen' ? '<span class="host-quiz-dot" hidden aria-label="Quiz live"></span>' : ''}${key === 'music' ? '<span class="host-music-count" hidden></span>' : ''}</button>`).join('')}</nav>
     </div></header>
     <section class="shell section host-panel">
       <p id="host-feedback" role="status" class="feedback"></p>
@@ -132,6 +132,13 @@ export async function host(app: HTMLElement, id: string) {
     count.hidden = !incoming;
     count.textContent = String(incoming);
     count.setAttribute('aria-label', incoming === 1 ? '1 new order' : incoming + ' new orders');
+    const songs = app.querySelector<HTMLElement>('.host-music-count');
+    if (songs) {
+      const waiting = data.musicWaiting ?? 0;
+      songs.hidden = !waiting;
+      songs.textContent = String(waiting);
+      songs.setAttribute('aria-label', waiting === 1 ? '1 song request waiting' : waiting + ' song requests waiting');
+    }
   }
 
   async function refresh() {

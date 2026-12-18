@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import Field, StringConstraints, model_validator
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
@@ -49,6 +50,30 @@ class QuizAutoBody(Payload):
     auto: bool
 
 
+class CustomOption(Payload):
+    id: Literal["a", "b", "c", "d"]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=90)]
+
+
+class CustomQuestion(Payload):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=220)]
+    options: list[CustomOption] = Field(min_length=2, max_length=4)
+    correct: Literal["a", "b", "c", "d"]
+    payoff: Annotated[str, StringConstraints(strip_whitespace=True, max_length=220)] = ""
+
+    @model_validator(mode="after")
+    def correct_is_an_option(self):
+        ids = [option.id for option in self.options]
+        if len(set(ids)) != len(ids) or self.correct not in ids:
+            raise ValueError("The correct answer must be one of the options.")
+        return self
+
+
+class QuizStartBody(Payload):
+    """Optional family questions typed in by the host instead of the curated bank."""
+    custom: list[CustomQuestion] = Field(min_length=1, max_length=30)
+
+
 class QuizNextBody(Payload):
     """Host Next/Skip — `index` is the question the host thinks they are leaving."""
     index: int | None = None
@@ -86,6 +111,12 @@ def question_for(quiz: dict, index: int | None = None) -> dict:
     at = quiz["index"] if index is None else index
     if at < 0 or at >= len(ids):
         raise HTTPException(409, "This quiz has moved on.")
+    custom = quiz.get("custom")
+    if custom:
+        for question in custom:
+            if question["id"] == ids[at]:
+                return question
+        raise HTTPException(409, "This quiz has changed. Check the latest round.")
     return question_by_id(ids[at])
 
 
@@ -113,7 +144,7 @@ def played_question_ids(quiz: dict) -> list[str]:
 
 
 def mark_quiz_used(event: PartyEvent, quiz: dict) -> None:
-    if quiz.get("practice"):
+    if quiz.get("practice") or quiz.get("custom"):
         return
     played = played_question_ids(quiz)
     if not played:
@@ -356,6 +387,7 @@ async def quiz_view(
         "total": total,
         "round": quiz.get("round"),
         "practice": bool(quiz.get("practice")),
+        "family": bool(quiz.get("custom")),
         "questionEndsAt": quiz.get("questionEndsAt"),
         "shoutWinner": quiz.get("shoutWinner"),
         "answered": 0,
@@ -380,6 +412,7 @@ async def quiz_view(
         through = quiz.get("playedThrough")
         view["stoppedEarly"] = (
             not quiz.get("practice")
+            and not quiz.get("custom")
             and total > 0
             and (through is None or int(through) < total - 1)
         )
@@ -400,6 +433,7 @@ async def quiz_view(
         through = ended.get("playedThrough")
         view["stoppedEarly"] = (
             not ended.get("practice")
+            and not ended.get("custom")
             and total > 0
             and (through is None or int(through) < total - 1)
         )
@@ -428,9 +462,27 @@ async def quiz_view(
     return view
 
 
-def build_quiz(event: PartyEvent, *, auto: bool, practice: bool, expected: int) -> dict:
+def custom_questions(items: list[CustomQuestion]) -> list[dict]:
+    return [
+        {
+            "id": f"family-{number}",
+            "text": item.text,
+            "options": [option.model_dump() for option in sorted(item.options, key=lambda option: option.id)],
+            "correct": item.correct,
+            "payoff": item.payoff or "",
+        }
+        for number, item in enumerate(items, start=1)
+    ]
+
+
+def build_quiz(
+    event: PartyEvent, *, auto: bool, practice: bool, expected: int, custom: list[dict] | None = None,
+) -> dict:
     now = utcnow()
-    if practice:
+    if custom:
+        question_ids = [question["id"] for question in custom]
+        round_number = None
+    elif practice:
         question_ids = practice_question_ids()
         round_number = None
     else:
@@ -454,6 +506,7 @@ def build_quiz(event: PartyEvent, *, auto: bool, practice: bool, expected: int) 
         "round": round_number,
         "questionIds": question_ids,
         "playedThrough": None,
+        **({"custom": custom, "packId": "family"} if custom else {}),
     }
 
 
@@ -461,6 +514,7 @@ def build_quiz(event: PartyEvent, *, auto: bool, practice: bool, expected: int) 
 async def start_quiz(
     event_id: str,
     request: Request,
+    body: QuizStartBody | None = None,
     auto: bool = Query(False),
     practice: bool = Query(False),
 ):
@@ -470,7 +524,8 @@ async def start_quiz(
             raise HTTPException(409, "End or dismiss the current quiz first.")
         await prepare_quiz_screen(db, event)
         expected = await active_guest_count(db, event.id) if auto else 0
-        event.quiz = build_quiz(event, auto=auto, practice=practice, expected=expected)
+        custom = custom_questions(body.custom) if body else None
+        event.quiz = build_quiz(event, auto=auto, practice=practice, expected=expected, custom=custom)
         flag_modified(event, "quiz")
         return await quiz_view(db, event, host=True, commit_expiry=False)
 

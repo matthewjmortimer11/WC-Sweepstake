@@ -1,4 +1,5 @@
-import { api, element, escape, message, setFeedback } from './common';
+import { familyExample, parseFamilyQuiz } from './family-quiz';
+import { api, element, escape, message, setFeedback, useStorage } from './common';
 import { timerText } from './timer';
 import type { PartyQuiz, QuizBank, Settings } from './types';
 
@@ -82,7 +83,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
     const title = quiz.stoppedEarly ? 'Round stopped' : 'Top of the tree';
     return `<div class="quiz-tv-stage quiz-tv-finale" data-quiz-phase="ended">
       ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
-      <p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
+      <p class="kicker">${quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz'}</p>
       <h2 id="tv-quiz-title">${title}</h2>
       ${board.length
         ? leaderboardMarkup(board)
@@ -98,7 +99,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
   const locked = quiz.phase === 'locked';
   return `<div class="quiz-tv-stage${reveal ? ' is-reveal' : ''}${locked ? ' is-locked' : ''}" data-quiz-phase="${quiz.phase}">
     ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
-    <p class="kicker">${quiz.practice ? 'Practice' : 'Christmas quiz'}</p>
+    <p class="kicker">${quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz'}</p>
     ${progressMarkup(quiz)}
     <h2 id="tv-quiz-title">${escape(locked ? 'Pens down' : quizHeading(quiz))}</h2>
     <p class="quiz-question">${escape(question.text)}</p>
@@ -280,9 +281,9 @@ export function guestQuiz(
           : 'The answer.';
     }
     if (quiz.phase !== 'reveal') lastResultKey = '';
-    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice, quiz.stoppedEarly]);
+    const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice, quiz.family, quiz.stoppedEarly]);
     ribbon.hidden = !quiz.practice;
-    element(root, '[data-quiz-kicker]').textContent = quiz.practice ? 'Practice' : 'Christmas quiz';
+    element(root, '[data-quiz-kicker]').textContent = quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz';
     element(root, '[data-quiz-heading]').textContent = quiz.phase === 'ended' && quiz.stoppedEarly
       ? 'Round stopped'
       : quizHeading(quiz);
@@ -471,6 +472,19 @@ export function hostQuiz(
         <button class="btn" type="button" data-quiz-action="start">Host it yourself</button>
         <button class="btn quiet" type="button" data-quiz-action="start-practice">Practice</button>
       </div>
+      <details class="panel family-quiz" data-family-quiz>
+        <summary>Family quiz · your own questions</summary>
+        <div class="stack section">
+          <p class="small">One question per line. Separate with <code>|</code>, put <code>*</code> before the right answer, and add <code>= reveal line</code> at the end if you like. 2–4 answers.</p>
+          <textarea rows="7" data-family-text spellcheck="true" aria-label="Family quiz questions" placeholder="${escape(familyExample)}"></textarea>
+          <p class="small" data-family-status role="status"></p>
+          <div class="flow">
+            <button class="btn primary" type="button" data-quiz-action="start-family-auto" disabled>Start auto</button>
+            <button class="btn" type="button" data-quiz-action="start-family" disabled>Host it yourself</button>
+            <button class="btn quiet" type="button" data-quiz-action="family-example">Insert examples</button>
+          </div>
+        </div>
+      </details>
     </div>
     <div class="flow quiz-layout-picks" role="group" aria-label="Quiz layout on TV" data-quiz-layout-picks>
       <button class="btn quiet" type="button" data-quiz-layout="centre" aria-pressed="false">Centre</button>
@@ -511,7 +525,7 @@ export function hostQuiz(
       bankCopy.textContent = '';
       return;
     }
-    bankCopy.textContent = bank.roundsLeft
+    bankCopy.textContent = current?.family ? 'Family quiz — your questions, the bank is untouched.' : bank.roundsLeft
       ? `${bank.roundsLeft} of ${bank.roundsTotal} rounds left · next is round ${bank.nextRound}`
       : `All ${bank.roundsTotal} rounds played · next start reshuffles from round 1`;
   }
@@ -697,9 +711,48 @@ export function hostQuiz(
     void run('/' + quizId + '/next', 'POST', { index: fromIndex }, doneLabel);
   }
 
+  const familyText = element<HTMLTextAreaElement>(root, '[data-family-text]');
+  const familyStatus = element<HTMLElement>(root, '[data-family-status]');
+  const familyStarts = [...root.querySelectorAll<HTMLButtonElement>('[data-quiz-action^=start-family]')];
+  familyText.value = useStorage<string>('localStorage', 'wheesht-family-quiz') ?? '';
+
+  function paintFamily() {
+    const { questions, errors } = parseFamilyQuiz(familyText.value);
+    familyStatus.textContent = errors.length ? errors[0]
+      : questions.length ? `${questions.length} ${questions.length === 1 ? 'question' : 'questions'} ready.`
+        : 'Add at least one question.';
+    familyStatus.classList.toggle('error', errors.length > 0);
+    for (const button of familyStarts) button.disabled = errors.length > 0 || questions.length === 0;
+    return questions;
+  }
+  familyText.addEventListener('input', () => {
+    useStorage('localStorage', 'wheesht-family-quiz', familyText.value);
+    paintFamily();
+  });
+  paintFamily();
+
+  function startFamily(auto: boolean) {
+    const custom = paintFamily();
+    if (!custom.length) return;
+    void run(auto ? '?auto=true' : '', 'POST', { custom }, auto ? 'Family quiz on — auto.' : 'Family quiz on the TV.');
+  }
+
   function handleAction(action: string | undefined) {
     if (!action) return;
     switch (action) {
+      case 'start-family-auto':
+        startFamily(true);
+        break;
+      case 'start-family':
+        startFamily(false);
+        break;
+      case 'family-example':
+        if (!familyText.value.trim() || confirm('Replace what you have typed with the examples?')) {
+          familyText.value = familyExample;
+          useStorage('localStorage', 'wheesht-family-quiz', familyText.value);
+          paintFamily();
+        }
+        break;
       case 'start':
         void run('', 'POST', undefined, 'Round on the TV.');
         break;

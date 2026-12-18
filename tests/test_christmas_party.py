@@ -209,6 +209,7 @@ async def test_host_dismisses_all_tv_alerts(client, monkeypatch):
             assert result.status_code == 201, result.text
         queue = (await host.get(host_path)).json()
         assert len(queue["notices"]) >= 2
+        assert queue["musicWaiting"] == 0
         cleared = await host.post(host_path + "/notices/acknowledge-all")
         assert cleared.status_code == 200, cleared.text
         assert cleared.json()["cleared"] is True
@@ -1337,6 +1338,60 @@ async def test_christmas_quiz_rounds_used_and_practice_ignored(client, monkeypat
         assert reset.status_code == 200
         assert reset.json()["bank"]["roundsLeft"] == 10
         assert QUESTIONS[0]["id"] == round_question_ids(1)[0]
+
+
+async def test_family_quiz_uses_host_questions_and_leaves_bank_alone(client, monkeypatch):
+    await provision(monkeypatch)
+    async with browser() as host, browser() as alice, browser() as tv:
+        await sign_in(host)
+        await pair(host, tv)
+        await join(alice)
+        host_path = "/christmas/api/host/christmas"
+        guest_path = "/christmas/api/guest/guest-link"
+        quizzes = host_path + "/quiz"
+        custom = [
+            {"text": "Who burnt the turkey?", "correct": "b", "payoff": "Mum, every year.",
+             "options": [{"id": "a", "text": "Dad"}, {"id": "b", "text": "Mum"}]},
+            {"text": "True or false: Gran never loses", "correct": "a",
+             "options": [{"id": "a", "text": "True"}, {"id": "b", "text": "False"}]},
+        ]
+
+        # Bad payloads never start a quiz.
+        assert (await host.post(quizzes, json={"custom": []})).status_code == 422
+        bad = {**custom[0], "correct": "d"}
+        assert (await host.post(quizzes, json={"custom": [bad]})).status_code == 422
+        assert (await host.post(quizzes, json={"custom": [custom[0]], "extra": 1})).status_code == 422
+
+        opened = await host.post(quizzes, json={"custom": custom})
+        assert opened.status_code == 201, opened.text
+        quiz = opened.json()
+        quiz_id = quiz["id"]
+        assert quiz["family"] is True and quiz["total"] == 2 and quiz["round"] is None
+        assert quiz["question"]["text"] == "Who burnt the turkey?"
+        assert quiz["question"]["options"] == [{"id": "a", "text": "Dad"}, {"id": "b", "text": "Mum"}]
+
+        guest_view = (await alice.get(guest_path)).json()["quiz"]
+        assert guest_view["correct"] is None and guest_view["payoff"] is None
+        answered = await alice.put(
+            f"{guest_path}/quiz/{quiz_id}/answer", json={"choice": "b", "name": "Alice"},
+        )
+        assert answered.status_code in (200, 201), answered.text
+
+        revealed = await host.post(f"{quizzes}/{quiz_id}/reveal", json={})
+        assert revealed.status_code == 200
+        assert revealed.json()["correct"] == "b" and revealed.json()["payoff"] == "Mum, every year."
+        assert (await alice.get(guest_path)).json()["quiz"]["result"] == "correct"
+        for _ in range(3):
+            nxt = await host.post(f"{quizzes}/{quiz_id}/next")
+            assert nxt.status_code == 200
+            if nxt.json()["phase"] == "ended":
+                break
+            await host.post(f"{quizzes}/{quiz_id}/reveal", json={})
+        assert nxt.json()["phase"] == "ended"
+        assert nxt.json()["stoppedEarly"] is False
+        dismissed = await host.post(f"{quizzes}/{quiz_id}/dismiss")
+        assert dismissed.json()["bank"]["usedCount"] == 0
+        assert dismissed.json()["bank"]["roundsLeft"] == 10
 
 
 async def test_christmas_quiz_guest_personal_score(client, monkeypatch):

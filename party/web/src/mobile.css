@@ -662,7 +662,7 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
   padding: .55rem .85rem; border: 1px solid #c98c74; border-radius: .35rem;
   background: #552830; color: #fff4e2; font-size: .84rem; box-shadow: 0 .35rem 1rem #08060670;
 }
-.host-order-count {
+.host-order-count, .host-music-count {
   min-width: 1rem; height: 1rem; margin-left: .35rem; padding-inline: .18rem;
   border-radius: 1rem; background: var(--accent); color: #23150c; font-size: .69rem; line-height: 1rem;
 }
@@ -749,7 +749,7 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 @media (max-width: 600px) {
   .host-tabs .btn { position: relative; flex-direction: column; gap: .18rem; min-height: 3.3rem; padding-block: .3rem; font-size: .7rem; }
   .tab-icon { width: 1.3rem; height: 1.3rem; }
-  .host-tabs .host-order-count { position: absolute; top: .3rem; left: calc(50% + .45rem); margin: 0; }
+  .host-tabs .host-order-count, .host-tabs .host-music-count { position: absolute; top: .3rem; left: calc(50% + .45rem); margin: 0; }
 }
 .stock-row small.stock-warning { color: var(--error); }
 
@@ -892,3 +892,14 @@ legend { padding: 0 .35rem; color: var(--accent); font-size: .78rem; letter-spac
 .fresh-card strong, .fresh-card small { display: block; }
 .bring-count { display: grid; gap: .4rem; }
 .bring-count-row { display: flex; align-items: center; gap: .8rem; }
+
+/* Family quiz paste-in */
+.family-quiz textarea {
+  width: 100%; min-height: 9rem; border-radius: .6rem; border: 1px solid var(--line);
+  background: var(--night); color: var(--ink); padding: .7rem .85rem; font: inherit; font-size: .92rem; line-height: 1.45;
+  resize: vertical;
+}
+.family-quiz code { background: #ffffff12; border-radius: .3rem; padding: .05rem .35rem; }
+.family-quiz [data-family-status].error { color: var(--error); }
+
+.host-order-count[hidden], .host-music-count[hidden] { display: none; }

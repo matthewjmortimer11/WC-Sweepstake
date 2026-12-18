@@ -57,6 +57,7 @@ export type PartyQuiz = {
   total: number;
   round: number | null;
   practice: boolean;
+  family?: boolean;
   question: QuizQuestion | null;
   questionEndsAt: string | null;
   shoutWinner: string | null;
@@ -122,7 +123,7 @@ export type StockMenu = {
 export type HostData = StockMenu & Omit<GuestData, 'maxPerOrder' | 'joined' | 'orderScope' | 'signIn' | 'profile' | 'screen'> & {
   guestUrl: string; screen: ScreenState; settings: Settings; settingsVersion: number;
   openUntil: string | null; notices: Notice[]; displayOnline: boolean; messagesEnabled: boolean;
-  quizBank: QuizBank;
+  quizBank: QuizBank; musicWaiting?: number;
 };
 export type DisplayNotice = Notice & { label: string; items: Pick<LineSnapshot, 'name' | 'quantity' | 'selected'>[] };
 

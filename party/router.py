@@ -10,14 +10,14 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 
 from db import AsyncSessionLocal
 from party.access import (
     COOKIE, check_browser_write, cookie_path, digest, get_event, get_session, issue_session, limit, public_origin, utc,
     verify_host,
 )
-from party.models import PartyEvent, PartyMusic, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartyProfile, PartySession, utcnow
+from party.models import PartyEvent, PartyMusic, PartyNotice, PartyOrder, PartyOrderAction, PartyPairing, PartyProfile, PartySession, PartySong, utcnow
 from party.orders import (
     ACTIVE, add_notice, affected_items, change_order, create_order, edit_order, lock_event, order_view, ordering_state,
 )
@@ -290,6 +290,11 @@ async def host_view(event_id: str, request: Request):
         notices = await active_notices(db, event_id)
         stock = stock_snapshot(event)
         unavailable = unavailable_stock(event)
+        waiting_songs = 0
+        if music_enabled():
+            waiting_songs = int(await db.scalar(select(func.count()).select_from(PartySong).where(
+                PartySong.event_id == event_id, PartySong.state.in_(("pending", "uncertain")),
+            )) or 0)
         return {
             "name": event.name, **ordering_snapshot(event), "guestUrl": guest_url(request, event), "screen": screen_view(event),
             "messagesEnabled": event.messages_enabled, "poll": await poll_view(db, event),
@@ -299,6 +304,7 @@ async def host_view(event_id: str, request: Request):
             "settingsVersion": event.settings_version, "openUntil": utc(event.open_until) if event.open_until else None,
             "orders": [{**order_view(order), "affected": affected_items(order, stock["menu"], unavailable)} for order in [*active, *history]],
             "notices": [notice_view(notice) for notice in notices], "music": music_enabled(),
+            "musicWaiting": waiting_songs,
             "displayOnline": any(d.last_seen and utc(d.last_seen) > utcnow() - timedelta(seconds=45) for d in displays),
         }
 
