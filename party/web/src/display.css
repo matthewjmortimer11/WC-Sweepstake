@@ -285,9 +285,13 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 
 .tv-quiz {
   position: relative;
+  box-sizing: border-box;
   background: #0e0c0af2; width: 100%; max-width: none;
+  max-height: 100%; min-height: 0; overflow: hidden;
   padding: clamp(1.1rem, 2.4vw, 2.4rem); border: 1px solid #e7c27d55;
 }
+.quiz-tv-stage { min-height: 0; min-width: 0; }
+.quiz-options .quiz-option-text { min-width: 0; overflow-wrap: anywhere; }
 .tv-quiz .kicker {
   font-size: clamp(.78rem, 1.15vw, 1rem); letter-spacing: .16em; opacity: .78;
 }
@@ -457,7 +461,7 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .quiz-leaderboard strong { color: var(--accent); font: 500 clamp(.95rem, 1.4vw, 1.4rem) var(--sans); }
 .quiz-leaderboard li.is-champion { color: #f6e7c8; }
 .feature-layout.quiz-on {
-  grid-template-columns: minmax(0, 1.7fr) minmax(14rem, .75fr);
+  grid-template-columns: minmax(0, 1.9fr) minmax(11rem, .62fr);
 }
 .feature-layout.quiz-on .hero .title { font-size: clamp(1.6rem, 3.6vw, 3.8rem); }
 .feature-layout.quiz-on .hero .now { opacity: .72; }
@@ -469,13 +473,13 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
   grid-template-columns: 1fr;
   grid-template-rows: 1fr;
   place-items: center;
-  padding: clamp(1.2rem, 3.5vh, 2.8rem) clamp(1.2rem, 4vw, 3.5rem);
+  padding: clamp(1rem, 3vh, 2.4rem) clamp(.85rem, 2.8vw, 2.6rem);
 }
 .feature-layout.quiz-on.quiz-centre .tv-left {
   display: contents;
 }
 .feature-layout.quiz-on.quiz-centre .tv-feature {
-  width: min(72rem, 100%);
+  width: min(88rem, 100%);
   max-height: 100%;
   align-self: center;
   justify-self: center;
@@ -525,17 +529,18 @@ html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
 .feature-layout.quiz-on.quiz-centre .display-qr img { width: 7.2rem; height: 7.2rem; }
 .feature-layout.quiz-on.quiz-centre .tv-quiz {
   width: 100%;
-  min-height: min(84vh, 54rem);
-  padding: clamp(1.35rem, 3vw, 3.1rem);
+  min-height: min(78vh, 50rem);
+  max-height: min(88vh, 56rem);
+  padding: clamp(1.2rem, 2.6vw, 2.85rem);
   justify-content: center;
 }
 .feature-layout.quiz-on.quiz-centre .tv-quiz h2 {
   font-size: clamp(1.1rem, 1.9vw, 1.7rem); color: #d8c7a8;
 }
 .feature-layout.quiz-on.quiz-centre .quiz-question {
-  margin-bottom: 1.7rem;
-  font-size: clamp(2.7rem, 5.8vw, 5.8rem);
-  line-height: 1.06;
+  margin-bottom: 1.45rem;
+  font-size: clamp(2.45rem, 5.2vw, 5.35rem);
+  line-height: 1.08;
 }
 .feature-layout.quiz-on.quiz-centre .quiz-options { gap: 1rem; }
 .feature-layout.quiz-on.quiz-centre .quiz-options li {
