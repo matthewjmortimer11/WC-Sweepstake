@@ -30,3 +30,9 @@ assert.equal(lives(60,60,61,26,45,0).won,true)
 assert.equal(lives(60,60,61,26,45,0).turn,0)
 assert.equal(lives(60,60,61,26,45).won,false)
 assert.equal(replay({names:['A','B','C'],lives:1,visits:[50,20,30,40]}).turn,2)
+const correct=Function(source+'\nreturn correctedVisits')()
+const match={names:['A','B'],lives:1,killer:true,visits:[20,30,10]}
+assert.deepEqual(correct(match,replay(match).rows,0,40),[40,30])
+assert.deepEqual(correct(match,replay(match).rows,2,60),[20,30,60])
+const classic={names:['A','B'],start:301,doubleOut:true,goal:1,visits:[180,0,121]}
+assert.deepEqual(correct(classic,replay(classic).rows,2,-1,chart),[180,0,-1])

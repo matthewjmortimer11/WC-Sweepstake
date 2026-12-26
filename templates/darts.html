@@ -206,6 +206,7 @@ td,th{padding:6px 2px;border-bottom:1px solid var(--line)}
 </div>
 <div class="line"><b>Throwing order</b><button type="button" id="minus" aria-label="Remove player">−</button><button type="button" id="plus">+ Player</button></div>
 <div id="names"></div>
+<label>Who throws first?<select id="starter"></select></label>
 <button class="primary">Start match →</button>
 <button type="button" hidden id="cancel">Resume match</button>
 </form>
@@ -223,7 +224,14 @@ td,th{padding:6px 2px;border-bottom:1px solid var(--line)}
 </form>
 </section>
 <div class="line"><b id="last"></b><button id="undo">Undo</button></div>
-<details><summary>Score sheet</summary><table><thead><tr><th>Leg</th><th>Player</th><th>Turn</th><th>Left</th></tr></thead><tbody></tbody></table></details>
+<dialog id="editor" aria-labelledby="editTitle" style="border:2px solid;border-radius:20px;max-width:min(360px,92vw)">
+<form id="correction">
+<h2 id="editTitle"></h2>
+<label>Correct turn total<input id="replacement" inputmode="numeric" pattern="[0-9]{1,3}" required maxlength="3"></label>
+<div class="line"><button type="button" id="editCancel">Cancel</button><button type="button" id="editBust">Bust</button></div>
+<button class="primary">Save correction</button>
+</form></dialog>
+<details id="sheet"><summary>Score sheet · Edit scores</summary><p>Tap a score to correct it. Later turns will be recalculated.</p><table><thead><tr><th>Leg</th><th>Player</th><th>Turn</th><th>Left</th></tr></thead><tbody></tbody></table></details>
 </div>
 <details><summary>How to play</summary>
 <p>Throw up to three darts per turn. Enter their total. A miss scores zero. The outer ring doubles the wedge, the inner ring triples it. Outer bull scores 25 and bull scores 50.</p>
@@ -274,7 +282,53 @@ function addName(value=''){
   $('names').append(label)
   limits()
 }
+function playerNames(){
+  return Array.from(document.querySelectorAll('#names input'),i=>i.value.trim()||i.placeholder)
+}
+function updateStarter(){
+  const select=$('starter'), previous=select.selectedIndex
+  select.replaceChildren(...playerNames().map((name,i)=>new Option(name,String(i))))
+  select.selectedIndex=previous>=0 && previous<select.length?previous:0
+}
+$('names').oninput=updateStarter
+
+let editing
+function openEditor(index){
+  editing=index
+  const row=state.rows[index]
+  $('editTitle').textContent=row.name+' · Turn '+(index+1)
+  $('replacement').value=game.visits[index]<0?'':game.visits[index]
+  $('replacement').setCustomValidity('')
+  $('editBust').hidden=!!game.killer
+  $('editor').showModal()
+  $('replacement').select()
+}
+function correct(score){
+  const visits=correctedVisits(game,state.rows,editing,score,chart)
+  if(!game.killer && game.doubleOut && visits.at(editing)===score && score>0){
+    const before=replay({...game,visits:visits.slice(0,editing)})
+    if(score===before.left[before.turn] && !confirm('Finished on a double or bull?'))return
+  }
+  const removed=game.visits.length-visits.length
+  if(removed && !confirm('The result, throwing order or checkout has changed. Remove the last '+removed+' turn(s) from the score sheet and save?'))return
+  game.visits=visits
+  $('editor').close()
+  render()
+}
+$('editCancel').onclick=()=>$('editor').close()
+$('editBust').onclick=()=>correct(-1)
+$('replacement').oninput=()=>$('replacement').setCustomValidity('')
+$('correction').onsubmit=e=>{
+  e.preventDefault()
+  const score=+$('replacement').value
+  if(!possible.has(score)){
+    $('replacement').setCustomValidity('Enter a total possible with three darts.')
+    return $('replacement').reportValidity()
+  }
+  correct(score)
+}
 function limits(){
+  updateStarter()
   $('minus').disabled=$('names').childElementCount<=($('classicRules').hidden?2:1)
   $('plus').disabled=$('names').childElementCount>=6
 }
@@ -285,7 +339,9 @@ $('cancel').onclick=render
 $('settings').onsubmit=e=>{
   e.preventDefault()
   if(game?.visits.length && !state.won && !confirm('Replace the current match?')) return
-  const names=Array.from(document.querySelectorAll('#names input'),i=>i.value.trim()||i.placeholder)
+  const names=playerNames()
+  names.push(...names.splice(0,+$('starter').value))
+  $('sheet').open=false
   navigator.storage?.persist?.().catch(()=>{})
   game={names,lives:$('lifeRules').hidden?0:+$('lives').value,killer:$('classicRules').hidden,start:+$('start').value,goal:+$('goal').value,doubleOut:!$('finish').selectedIndex,visits:[]}
   chart=routes(game.doubleOut)
@@ -349,9 +405,15 @@ function render(){
   $('undo').disabled=!last
   const body=document.querySelector('tbody')
   body.replaceChildren()
-  for(const row of [...rows].reverse()){
+  for(let i=rows.length-1;i>=0;i--){
+    const row=rows[i]
     const tr=body.insertRow()
     for(const value of [row.leg,row.name,row.score,...(game.lives?[row.lives]:quick?[]:[row.left])]) tr.insertCell().textContent=value
+    const editButton=document.createElement('button')
+    editButton.textContent=row.score
+    editButton.setAttribute('aria-label','Edit '+row.name+' turn '+(i+1)+' · '+row.score)
+    editButton.onclick=()=>openEditor(i)
+    tr.cells[2].replaceChildren(editButton)
   }
 }
 //effects
