@@ -187,11 +187,18 @@ td,th{padding:6px 2px;border-bottom:1px solid var(--line)}
 <section id="setup">
 <h2>Set up a match</h2>
 <form id="settings">
+<div class="grid" style="margin-bottom:16px">
+<button type="button" class="active" id="classic" aria-pressed="true">Classic</button>
+<button type="button" id="killer" aria-pressed="false">3 Dart Killer</button>
+</div>
+<p id="quickRules" hidden>Three darts each. Highest total wins. Tied leaders throw again.</p>
+<div id="classicRules">
 <div class="grid">
 <label>Starting score<select id="start"><option>301</option><option selected>501</option><option>701</option></select></label>
 <label>First to<select id="goal"><option value="1">1 leg</option><option value="2">2 legs</option><option value="3">3 legs</option><option value="5">5 legs</option></select></label>
 </div>
 <label>Finish<select id="finish"><option>Double out</option><option>Straight out</option></select></label>
+</div>
 <div class="line"><b>Throwing order</b><button type="button" id="minus" aria-label="Remove player">−</button><button type="button" id="plus">+ Player</button></div>
 <div id="names"></div>
 <button class="primary">Start match →</button>
@@ -215,7 +222,8 @@ td,th{padding:6px 2px;border-bottom:1px solid var(--line)}
 </div>
 <details><summary>How to play</summary>
 <p>Throw up to three darts per turn. Enter their total to subtract it from your score. A miss scores zero. The outer ring doubles the wedge, the inner ring triples it. Outer bull scores 25 and bull scores 50.</p>
-<p>Reach exactly zero. Straight out allows any finish. Double out needs a double or bull as your last dart. Going over, leaving one on double out or finishing illegally wipes the whole turn. Tap Bust for an illegal finish.</p>
+<p><b>3 Dart Killer</b> · Everyone gets one turn. Highest total wins. Only tied leaders throw another three darts, starting from zero.</p>
+<p><b>Classic</b> · Reach exactly zero. Straight out allows any finish. Double out needs a double or bull as your last dart. Going over, leaving one on double out or finishing illegally wipes the whole turn. Tap Bust for an illegal finish.</p>
 <p>Checkout hints show one possible route. S means single, D double and T treble. The opening player rotates each leg. First to the chosen number of legs wins.</p></details>
 <script src="/darts/assets/darts.js"></script>
 <div id="flash" role="status" hidden></div><p id="status" role="status"></p>
@@ -224,9 +232,23 @@ td,th{padding:6px 2px;border-bottom:1px solid var(--line)}
 const $=id=>document.getElementById(id)
 const key='wheesht.darts.v1'
 let game,chart,state
+function mode(quick){
+  $('classicRules').hidden=quick
+  $('quickRules').hidden=!quick
+  for(const id of ['classic','killer']){
+    const selected=(id==='killer')===quick
+    $(id).classList.toggle('active',selected)
+    $(id).setAttribute('aria-pressed',selected)
+  }
+  if(quick && $('names').childElementCount===1)addName()
+  limits()
+}
+$('classic').onclick=()=>mode(false)
+$('killer').onclick=()=>mode(true)
 function edit(names){
   $('names').replaceChildren()
   names.forEach(addName)
+  mode(!!game?.killer)
   $('setup').hidden=false
   $('match').hidden=true
   $('cancel').hidden=!game
@@ -243,7 +265,7 @@ function addName(value=''){
   limits()
 }
 function limits(){
-  $('minus').disabled=$('names').childElementCount<=1
+  $('minus').disabled=$('names').childElementCount<=($('classicRules').hidden?2:1)
   $('plus').disabled=$('names').childElementCount>=6
 }
 $('plus').onclick=()=>addName()
@@ -255,7 +277,7 @@ $('settings').onsubmit=e=>{
   if(game?.visits.length && !state.won && !confirm('Replace the current match?')) return
   const names=Array.from(document.querySelectorAll('#names input'),i=>i.value.trim()||i.placeholder)
   navigator.storage?.persist?.().catch(()=>{})
-  game={names,start:+$('start').value,goal:+$('goal').value,doubleOut:!$('finish').selectedIndex,visits:[]}
+  game={names,killer:$('classicRules').hidden,start:+$('start').value,goal:+$('goal').value,doubleOut:!$('finish').selectedIndex,visits:[]}
   chart=routes(game.doubleOut)
   render()
 }
@@ -267,22 +289,36 @@ function render(){
   const {turn,leg,left,wins,won,rows}=state
   $('match').hidden=false
   $('setup').hidden=true
-  $('format').textContent=game.start+' · '+(game.doubleOut?'Double':'Straight')+' out · First to '+game.goal
+  const quick=game.killer
+  $('bust').hidden=!!quick
+  const headers=document.querySelectorAll('th')
+  headers[0].textContent=quick?'Round':'Leg'
+  headers[2].textContent=quick?'Score':'Turn'
+  headers[3].hidden=!!quick
+  $('format').textContent=quick?'3 Dart Killer':game.start+' · '+(game.doubleOut?'Double':'Straight')+' out · First to '+game.goal
   $('cards').replaceChildren()
   game.names.forEach((name,i)=>{
     const card=document.createElement('article')
     if(turn===i) card.className='active'
     card.textContent=name
     const points=document.createElement('strong'),meta=document.createElement('small')
-    points.textContent=left[i]
-    meta.textContent='Legs won · '+wins[i]
+    points.textContent=left[i]??'–'
+    if(!quick)meta.textContent='Legs won · '+wins[i]
+    else if(won)meta.textContent=i===turn?'Winner':'Out'
+    else if(!state.players.includes(i))meta.textContent='Out'
+    else if(left[i]===null)meta.textContent=i===turn?'To throw':'Waiting'
+    else meta.textContent=left[i]===state.high?'Leading':'Scored'
     card.append(points,meta)
     $('cards').append(card)
   })
-  $('message').textContent=won?game.names[turn]+' wins!':'Leg '+leg+' · '+game.names[turn]+' to throw'
+  $('message').textContent=won?game.names[turn]+' wins!':(quick?(leg===1?'Round 1':'Tie-break '+(leg-1)):'Leg '+leg)+' · '+game.names[turn]+' to throw'
   $('entry').hidden=won
   $('hint').textContent=chart.has(left[turn])?'Checkout · '+chart.get(left[turn]):left[turn]<=180?'No three-dart finish':'Up to 3 darts · 0–180'
   $("hint").classList.toggle("finish",chart.has(left[turn]))
+  if(quick){
+    $('hint').classList.remove('finish')
+    $('hint').textContent=state.high===null?'Three darts · Highest total wins':state.high===180?'180 to tie':'Score to beat · '+state.high
+  }
   $('score').value=''
   $('score').setCustomValidity('')
   const last=rows.at(-1)
@@ -292,7 +328,7 @@ function render(){
   body.replaceChildren()
   for(const row of [...rows].reverse()){
     const tr=body.insertRow()
-    for(const value of [row.leg,row.name,row.score,row.left]) tr.insertCell().textContent=value
+    for(const value of [row.leg,row.name,row.score,...(quick?[]:[row.left])]) tr.insertCell().textContent=value
   }
 }
 //effects
@@ -302,14 +338,14 @@ function feedback(score,player){
   const row=state.rows.at(-1)
   const flash=$('flash')
   const maximum=score===180 && row.score!== 'Bust'
-  const finish=row.left===0
+  const finish=game.killer?state.won:row.left===0
   if(motion()){
     const points=$('cards').children[player].querySelector('strong')
     points.animate([{transform:'scale(.82)',opacity:.5},{transform:'scale(1.06)'},{transform:'none'}],350)
   }
   if(!finish&&!maximum&&row.score!=='Bust')return
   flash.classList.toggle('max',maximum&&!finish)
-  flash.textContent=finish?(maximum?'180! ':'')+row.name+(state.won?' wins the match!':' takes the leg!'):maximum?'180!':'Bust'
+  flash.textContent=finish?(maximum?'180! ':'')+game.names[game.killer?state.turn:player]+(state.won?' wins the match!':' takes the leg!'):maximum?'180!':'Bust'
   flash.hidden=false
   if(motion()){
     flash.animate([{scale:'.45',opacity:0},{scale:'1.12'},{scale:'1'}],360)
@@ -372,7 +408,7 @@ $('entry').onsubmit=e=>{
     $('score').setCustomValidity('Enter a total possible with three darts.')
     return $('score').reportValidity()
   }
-  if(score===state.left[state.turn] && game.doubleOut){
+  if(!game.killer && score===state.left[state.turn] && game.doubleOut){
     if(!chart.has(score)) return record(-1)
     if(!confirm('Finished on a double or bull? Cancel to correct the score or tap Bust.')) return
   }

@@ -24,7 +24,9 @@ function routes(doubleOut){
 }
 
 // Replay visits so undo also restores a previous leg or match.
-function replay({names,start,goal,doubleOut,visits}){
+function replay(game){
+  if(game.killer)return shootout(game)
+  const {names,start,goal,doubleOut,visits}=game
   const wins = names.map(()=>0)
   let left = names.map(()=>start), turn=0, leg=1, won=false
   const rows = visits.map(score=>{
@@ -42,4 +44,29 @@ function replay({names,start,goal,doubleOut,visits}){
     return row
   })
   return {wins,left,turn,leg,won,rows}
+}
+
+// A tied round starts a fresh shootout for just the highest scorers.
+function shootout({names,visits}){
+  let players=names.map((_,i)=>i), turn=0, leg=1, won=false
+  const left=names.map(()=>null)
+  const rows=visits.map(score=>{
+    left[turn]=score
+    const row={leg,name:names[turn],score}
+    const next=players[players.indexOf(turn)+1]
+    if(next!==undefined) turn=next
+    else {
+      const high=Math.max(...players.map(i=>left[i]))
+      players=players.filter(i=>left[i]===high)
+      turn=players[0]
+      won=players.length===1
+      if(!won){
+        leg++
+        players.forEach(i=>left[i]=null)
+      }
+    }
+    return row
+  })
+  const scores=players.map(i=>left[i]).filter(n=>n!==null)
+  return {players,turn,leg,won,left,rows,high:scores.length?Math.max(...scores):null}
 }
