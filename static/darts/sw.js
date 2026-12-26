@@ -1,5 +1,5 @@
 // Bump on every release. Install the entire new version before retiring the old one.
-const version='wheesht-darts-4'
+const version='wheesht-darts-5'
 const files=['/darts',...['darts.js','app.webmanifest','192.png','512.png','180.png',
   'bricolage-grotesque.woff2','hanken-grotesk.woff2'].map(file=>'/darts/assets/'+file)]
 async function install(){

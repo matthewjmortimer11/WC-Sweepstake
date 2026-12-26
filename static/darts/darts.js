@@ -25,6 +25,7 @@ function routes(doubleOut){
 
 // Replay visits so undo also restores a previous leg or match.
 function replay(game){
+  if(game.lives)return killerLives(game)
   if(game.killer)return shootout(game)
   const {names,start,goal,doubleOut,visits}=game
   const wins = names.map(()=>0)
@@ -69,4 +70,19 @@ function shootout({names,visits}){
   })
   const scores=players.map(i=>left[i]).filter(n=>n!==null)
   return {players,turn,leg,won,left,rows,high:scores.length?Math.max(...scores):null}
+}
+
+function killerLives({names,lives,visits}){
+  const remaining=names.map(()=>lives)
+  const left=names.map(()=>null)
+  let turn=0, target=null
+  const rows=visits.map((score,index)=>{
+    const lost=target!==null && score<=target
+    if(lost)remaining[turn]--
+    left[turn]=target=score
+    const row={leg:index+1,name:names[turn],score,lost,lives:remaining[turn]}
+    do {turn=(turn+1)%names.length} while(!remaining[turn])
+    return row
+  })
+  return {remaining,left,turn,target,rows,won:remaining.filter(Boolean).length===1}
 }
