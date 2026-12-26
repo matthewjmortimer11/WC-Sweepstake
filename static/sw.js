@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'wheesht-pwa-20261217-christmas-scenes';
+const CACHE_VERSION = 'wheesht-pwa-20261226-oche';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PAGE_CACHE = `${CACHE_VERSION}-pages`;
 

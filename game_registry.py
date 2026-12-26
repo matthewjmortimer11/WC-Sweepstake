@@ -58,6 +58,11 @@ _IC_COVERSTORY = (
     '<path d="M11 15h10M11 19h8"/><circle cx="15" cy="23" r="2"/>'
 )
 
+_IC_OCHE = (
+    '<circle cx="14" cy="18" r="10"/><circle cx="14" cy="18" r="4.5"/>'
+    '<path d="M14 18 26 6M22 6v4h4M26 6l2-2"/>'
+)
+
 
 GAMES: list[GameCard] = [
     GameCard(
@@ -94,6 +99,11 @@ GAMES: list[GameCard] = [
         slug="dethrone", title="The Cursed Throne", route="/dethrone",
         tagline="Scheme, duel, and betray your way to the crown on a hand-drawn map.",
         icon=_IC_DETHRONE, players="2–6 players", playtime="45 min", beta=True,
+    ),
+    GameCard(
+        slug="oche", title="Oche", route="/oche",
+        tagline="Darts on six different boards. Beat par, take on the regulars or pass the phone.",
+        icon=_IC_OCHE, players="1–4 players", playtime="5 min", beta=True,
     ),
 ]
 

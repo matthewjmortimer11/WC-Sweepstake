@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" data-game="oche">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Oche: a Wheesht darts game</title>
+  <meta name="description" content="Darts on six different boards. Play solo against par, take on the regulars or pass the phone round." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Oche: Wheesht darts" />
+  <meta property="og:description" content="Darts on six different boards. Solo, against the regulars or pass the phone." />
+  <meta property="og:image" content="/og/wheesht-og.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#F4EEE3" />
+  <meta name="color-scheme" content="light" />
+  <link rel="manifest" href="/oche/manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=20260715-app-logo" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=20260715-app-logo" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="/shared/theme.css" />
+  <link rel="stylesheet" href="/oche/assets/styles.css" />
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar">
+      <h1 class="brand">Oche</h1>
+      <span class="tools">
+        <button id="sound" class="chip" type="button" aria-pressed="true">Sound on</button>
+        <button id="quit" class="chip" type="button" hidden>Leave game</button>
+        <a id="back" class="chip" href="/games">← Games</a>
+      </span>
+    </header>
+
+    <section id="setup">
+      <div class="pick">
+        <canvas id="preview" role="img" aria-label="The chosen board"></canvas>
+        <div>
+          <h2 id="b-name"></h2>
+          <p id="b-blurb"></p>
+          <p id="b-facts" class="facts"></p>
+        </div>
+      </div>
+      <fieldset><legend>Board</legend><div id="boards" class="opts"></div></fieldset>
+      <fieldset><legend>Game</legend><div id="modes" class="opts"></div></fieldset>
+      <fieldset><legend>Your throwing arm</legend><div id="arms" class="opts"></div></fieldset>
+      <fieldset><legend>Playing against</legend><div id="foes" class="opts"></div>
+        <div id="names" class="names" hidden></div></fieldset>
+      <fieldset id="legs-box"><legend>Match</legend><div id="legs" class="opts"></div></fieldset>
+      <button id="start" class="go" type="button">Step up</button>
+    </section>
+
+    <section id="game" hidden>
+      <div id="scores" class="scores"></div>
+      <div class="stage"><canvas id="board" tabindex="0" role="application" aria-label="Dartboard. Arrow keys aim, hold space to steady, let go to throw."></canvas></div>
+      <div class="under">
+        <div id="darts" class="darts"></div>
+        <button id="coach" class="chip" type="button" aria-pressed="false">Coach</button>
+      </div>
+      <p id="say" class="say" aria-live="polite"></p>
+    </section>
+
+    <section id="result" hidden>
+      <h2 id="r-title"></h2>
+      <p id="r-line"></p>
+      <div id="r-table"></div>
+      <div class="row"><button id="again" class="go" type="button">Play again</button><button id="change" class="go alt" type="button">Change board</button></div>
+    </section>
+  </main>
+  <script type="module" src="/oche/assets/app.js"></script>
+  <script src="/shared/pwa-register.js" defer></script>
+</body>
+</html>
