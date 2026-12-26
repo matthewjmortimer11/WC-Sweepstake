@@ -61,6 +61,12 @@ _IC_COVERSTORY = (
 
 GAMES: list[GameCard] = [
     GameCard(
+        slug="darts", title="Darts", route="/darts",
+        tagline="Keep score on one phone and see how to check out in three darts.",
+        icon='<circle cx="16" cy="16" r="13"/><circle cx="16" cy="16" r="8"/><circle cx="16" cy="16" r="2"/>',
+        players="1–6 players", playtime="10 min",
+    ),
+    GameCard(
         slug="cipher", title="Cipher", route="/play",
         tagline="Two spymasters, one grid of secret agents. Custom word packs and themes.",
         icon=_IC_CIPHER, players="4–12 players", playtime="15 min",

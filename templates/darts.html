@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en" data-game="darts">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darts · Wheesht</title>
+<style>/* Wheesht shared theme — "printed game-box" editorial system.
+   One source of truth for the games dashboard AND every game. Games reuse the
+   same CSS variable names they always had (--bg, --panel, --accent, --head, …),
+   so redefining them here re-skins each game. Per-game accent comes from a
+   [data-game="…"] attribute on <html>. See docs/ADDING_A_GAME.md. */
+
+@font-face{font-family:'Bricolage Grotesque';src:url('/darts/assets/bricolage-grotesque.woff2') format('woff2');font-weight:200 800;font-display:swap}
+@font-face{font-family:'Hanken Grotesk';src:url('/darts/assets/hanken-grotesk.woff2') format('woff2');font-weight:100 900;font-display:swap}
+
+:root{
+  color-scheme:light;                     /* light-only; block browser auto-dark */
+  /* Canvas + ink */
+  --bg:#F4EEE3; --bg-2:#EDE5D6;
+  --panel:#FFFFFF; --panel-2:#FBF6EC;
+  --line:#E4DBC9; --line-strong:#1A1A1A;
+  --ink:#1A1A1A; --ink-2:#5A554C; --ink-3:#8A8378;
+
+  /* Brand accent (yellow). Games override --accent via [data-game]. */
+  --accent:#F5C800; --accent-2:#D9AE00; --accent-ink:#1A1A1A;
+
+  /* Shape + type + motion */
+  --radius:20px; --radius-sm:14px;
+  --font:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --head:"Bricolage Grotesque",var(--font);
+  --shadow:0 6px 0 var(--ink);            /* signature chunky offset */
+  --shadow-sm:0 3px 0 var(--ink);
+  --ease:cubic-bezier(.34,1.56,.64,1);
+}
+
+/* ── Per-game accents ─────────────────────────────────────────────────────
+   Base UI stays yellow/black; each game swaps in its signature accent. */
+[data-game="cipher"]  {--accent:#6C5CE7; --accent-2:#4B3FD0; --accent-ink:#FFFFFF;}
+[data-game="imposter"]{--accent:#E8455E; --accent-2:#C62C45; --accent-ink:#FFFFFF;}
+[data-game="darts"]   {--accent:#11674F; --accent-2:#094836; --accent-ink:#FFFFFF;}
+[data-game="dial"]    {--accent:#12A594; --accent-2:#0C7D70; --accent-ink:#FFFFFF;}
+[data-game="charades"]{--accent:#F5960B; --accent-2:#CF7A00; --accent-ink:#1A1A1A;}
+[data-game="whoami"]  {--accent:#3FA34D; --accent-2:#2F7D3A; --accent-ink:#FFFFFF;}
+[data-game="coverstory"]{--accent:#1746A2; --accent-2:#0F2D6B; --accent-ink:#FFFFFF;}
+[data-game="dethrone"]{--accent:#9B2242; --accent-2:#6F142E; --accent-ink:#FFFFFF;}
+
+/* ── Dashboard + shared building blocks (wa- namespace) ──────────────────── */
+.wa-reset,.wa-reset *{box-sizing:border-box}
+
+.wa-wrap{max-width:600px;margin:0 auto;
+  padding:clamp(20px,5vw,36px);
+  padding-bottom:max(24px,env(safe-area-inset-bottom))}
+
+.wa-eyebrow{font-family:var(--head);font-weight:800;font-size:.75rem;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--accent-2);display:block;margin-bottom:.55rem}
+.wa-title{font-family:var(--head);font-weight:800;letter-spacing:-.02em;
+  font-size:clamp(2.3rem,9vw,3rem);line-height:.98;margin:0;color:var(--ink)}
+.wa-title .hl{position:relative;white-space:nowrap}
+.wa-title .hl::after{content:"";position:absolute;left:0;right:-2px;bottom:.14em;height:.28em;
+  background:var(--accent);border-radius:2px;z-index:-1}
+.wa-lede{max-width:44ch;margin:.9rem 0 1.6rem;color:var(--ink-2);
+  font-weight:500;line-height:1.5;font-size:1rem}
+
+/* Full-width hero card */
+.wa-stack{display:grid;gap:14px}
+.wa-hero{display:flex;align-items:center;gap:16px;text-decoration:none;color:inherit;
+  background:var(--panel);border:3px solid var(--ink);border-radius:var(--radius);
+  padding:15px 16px;box-shadow:var(--shadow);
+  transition:transform .14s var(--ease),box-shadow .14s var(--ease),border-color .14s}
+.wa-hero:hover{transform:translateY(-3px);box-shadow:0 9px 0 var(--ink);border-color:var(--accent)}
+.wa-hero:active{transform:translateY(0);box-shadow:var(--shadow-sm)}
+.wa-hero__tile{flex:none;width:66px;height:66px;border-radius:16px;border:2.5px solid var(--ink);
+  background:var(--accent);display:flex;align-items:center;justify-content:center;box-shadow:var(--shadow-sm)}
+.wa-hero__tile svg{width:34px;height:34px;fill:none;stroke:var(--accent-ink);
+  stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.wa-hero__body{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.wa-hero__title{display:block;font-family:var(--head);font-weight:800;letter-spacing:-.01em;
+  font-size:1.3rem;line-height:1.1;color:var(--ink)}
+.wa-hero__desc{display:block;color:var(--ink-2);font-weight:500;font-size:.88rem;line-height:1.4;margin:.2rem 0 .6rem}
+.wa-meta{display:flex;gap:7px;flex-wrap:wrap}
+.wa-pill{font-weight:700;font-size:.72rem;color:var(--ink-2);background:var(--bg);
+  border:1.5px solid var(--line);padding:3px 9px;border-radius:20px}
+.wa-pill--beta{color:var(--accent-ink);background:var(--accent);border-color:var(--accent);
+  text-transform:uppercase;letter-spacing:.06em}
+.wa-hero__go{flex:none;width:40px;height:40px;border-radius:50%;border:2.5px solid var(--ink);
+  background:var(--accent);display:flex;align-items:center;justify-content:center;
+  font-family:var(--head);font-weight:700;font-size:1.25rem;color:var(--accent-ink)}
+.wa-hero:hover .wa-hero__go{transform:translateX(2px)}
+
+/* "New game" placeholder / coming soon */
+.wa-hero--soon{border-style:dashed;box-shadow:none;background:var(--panel-2);cursor:default}
+.wa-hero--soon:hover{transform:none;box-shadow:none;border-color:var(--ink-3)}
+.wa-hero--soon .wa-hero__tile{border-style:dashed;box-shadow:none;background:var(--bg)}
+.wa-hero--soon .wa-hero__tile svg{stroke:var(--ink-3)}
+.wa-hero--soon .wa-hero__title{color:var(--ink-3)}
+.wa-hero--soon .wa-hero__go{background:var(--bg);border-style:dashed;color:var(--ink-3)}
+
+.wa-foot{margin-top:1.8rem;text-align:center;font-family:var(--head);font-weight:700;
+  font-size:.8rem;color:var(--ink-3)}
+.wa-foot a{color:var(--ink);text-decoration:none;border-bottom:2px solid var(--accent)}
+
+/* Shared top bar used by each game to return to the hub */
+.wa-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wa-topbar .wa-brand{font-family:var(--head);font-weight:800;font-size:1.05rem;
+  display:flex;align-items:center;gap:.5rem;color:var(--ink)}
+.wa-topbar .wa-brand .tag{color:var(--ink-3);font-size:.68rem;text-transform:uppercase;
+  letter-spacing:.14em;font-weight:800}
+.wa-back{color:var(--ink);text-decoration:none;font-family:var(--head);font-weight:700;
+  font-size:.82rem;border:2.5px solid var(--ink);background:var(--panel);
+  padding:.4em .8em;border-radius:12px;box-shadow:var(--shadow-sm);transition:.12s var(--ease)}
+.wa-back:hover{background:var(--accent);color:var(--accent-ink)}
+.wa-back:active{transform:translateY(3px);box-shadow:0 0 0 var(--ink)}
+
+@media (prefers-reduced-motion:reduce){
+  .wa-hero,.wa-back,.wa-hero__go{transition-duration:.01ms}
+  .wa-hero:hover{transform:none}
+}
+</style>
+<style>
+*{box-sizing:border-box}
+body{margin:24px auto 60px;padding:0 16px;max-width:570px;background:var(--bg);color:var(--ink);font:600 17px var(--font)}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+a{color:inherit;text-decoration:none}
+h1,h2,strong{font:800 30px/1 var(--head);margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(54px,14vw,84px);letter-spacing:-.06em}
+header{margin:16px 0}
+.board{width:24%;aspect-ratio:1;border:8px solid;border-radius:50%;box-shadow:var(--shadow-sm);background:radial-gradient(circle,#df4230 6%,#17805c 7% 13%,transparent 14% 48%,#df4230 49% 55%,transparent 56% 77%,#17805c 78%),repeating-conic-gradient(from -9deg,#191919 0 18deg,#ffeac0 18deg 36deg)}
+section,details,article,button{background:white;border:2px solid;border-radius:18px;padding:16px;box-shadow:var(--shadow-sm)}
+section,details{margin:16px 0}
+button,input,select{font:800 17px var(--font);color:inherit;padding:10px;border:2px solid var(--ink);border-radius:11px;min-width:0;background:white}
+button,summary{cursor:pointer;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:none}
+button:disabled{opacity:.5}
+.primary,.active{background:var(--accent);color:white;border-color:var(--ink)}
+.primary{width:100%;margin-top:14px}
+label{display:grid;gap:5px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+article{overflow-wrap:anywhere;padding:12px}
+strong{display:block;font-size:48px}
+small{display:block;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+#hint{background:#ffda46;border-radius:10px;padding:10px;margin:12px 0;text-align:center}
+#score{width:100%;font-size:26px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.keys button{background:var(--panel-2)}
+table{width:100%;text-align:right;overflow-wrap:anywhere}
+td:nth-child(2){text-align:left;max-width:110px}
+[hidden]{display:none}
+</style>
+
+<!--POLISH-->
+<meta name="theme-color" content="#f4eee3">
+<link rel="manifest" href="/darts/assets/app.webmanifest">
+<link rel="apple-touch-icon" href="/darts/assets/180.png">
+<link rel="icon" href="/darts/assets/192.png">
+<style>
+body{--accent:#11674f;margin-top:12px;padding-bottom:env(safe-area-inset-bottom)}
+header{background:#11674f;color:#fff8e6;border:2px solid var(--ink);box-shadow:var(--shadow);border-radius:22px;padding:14px 20px;overflow:hidden}
+header small{color:#ffdc53;letter-spacing:1.6px;font-size:12px}
+.board{background:url(/darts/assets/512.png) center/cover;border:none;box-shadow:none;width:29%}
+body:has(#match:not([hidden])) header{padding:7px 14px;box-shadow:var(--shadow-sm)}
+body:has(#match:not([hidden])) h1{font-size:30px}
+body:has(#match:not([hidden])) .board{width:50px}
+button{transition:transform .13s,box-shadow .13s;min-height:44px}
+.primary{font:800 21px var(--head);padding:13px}
+#entry .primary{background:#ffda46;color:var(--ink)}
+#setup input,select{background:#fbf6ec;width:100%}
+#setup h2{margin-bottom:18px}
+#names{counter-reset:player}
+#names label{grid-template-columns:30px 1fr;align-items:center}
+#names label:before{counter-increment:player;content:counter(player);text-align:center;background:#ffda46;border-radius:50%;line-height:28px}
+#cancel{margin-top:12px;width:100%}
+#cards strong{font-size:clamp(44px,14vw,74px);letter-spacing:-.05em;margin:4px 0;font-variant-numeric:tabular-nums}
+.active strong{color:#ffdf60}
+#message{font-size:24px}
+#hint{background:#f4eee3;font-weight:800}
+#hint.finish{background:#b4f2d5;color:#094836}
+#last{overflow-wrap:anywhere;min-width:0}
+#reset{flex:none;font-size:15px}
+#format{font-size:15px}
+#status{text-align:center;color:#545047;font-size:14px}
+#flash{position:fixed;top:15%;left:50%;transform:translateX(-50%) rotate(-5deg);background:#ffda46;border:3px solid;border-radius:18px;padding:14px 20px;box-shadow:0 6px var(--ink);text-align:center;font:800 32px var(--head);width:max-content;max-width:90%;overflow-wrap:anywhere;pointer-events:none}
+#flash.max{font-size:74px}
+td,th{padding:6px 2px;border-bottom:1px solid var(--line)}
+@media(max-width:370px){section,article{padding:10px}body{padding-inline:10px}label,select{font-size:16px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+<header><div><small><a href="/games">← Wheesht games</a></small><h1>Darts</h1></div><div class="board"></div></header>
+<section id="setup">
+<h2>Set up a match</h2>
+<form id="settings">
+<div class="grid">
+<label>Starting score<select id="start"><option>301</option><option selected>501</option><option>701</option></select></label>
+<label>First to<select id="goal"><option value="1">1 leg</option><option value="2">2 legs</option><option value="3">3 legs</option><option value="5">5 legs</option></select></label>
+</div>
+<label>Finish<select id="finish"><option>Double out</option><option>Straight out</option></select></label>
+<div class="line"><b>Throwing order</b><button type="button" id="minus" aria-label="Remove player">−</button><button type="button" id="plus">+ Player</button></div>
+<div id="names"></div>
+<button class="primary">Start match →</button>
+<button type="button" hidden id="cancel">Resume match</button>
+</form>
+</section>
+<div id="match" hidden>
+<div class="line"><b id="format"></b><button id="reset">New match</button></div>
+<p class="grid" id="cards"></p>
+<section>
+<h2 id="message" aria-live="polite"></h2>
+<form id="entry">
+<div id="hint"></div>
+<div class="line"><input id="score" inputmode="numeric" pattern="[0-9]{1,3}" required maxlength="3" placeholder="Turn total" aria-label="Turn total"><button type="button" id="bust">Bust</button></div>
+<div class="keys"></div>
+<button class="primary">Record turn →</button>
+</form>
+</section>
+<div class="line"><b id="last"></b><button id="undo">Undo</button></div>
+<details><summary>Score sheet</summary><table><thead><tr><th>Leg</th><th>Player</th><th>Turn</th><th>Left</th></tr></thead><tbody></tbody></table></details>
+</div>
+<details><summary>How to play</summary>
+<p>Throw up to three darts per turn. Enter their total to subtract it from your score. A miss scores zero. The outer ring doubles the wedge, the inner ring triples it. Outer bull scores 25 and bull scores 50.</p>
+<p>Reach exactly zero. Straight out allows any finish. Double out needs a double or bull as your last dart. Going over, leaving one on double out or finishing illegally wipes the whole turn. Tap Bust for an illegal finish.</p>
+<p>Checkout hints show one possible route. S means single, D double and T treble. The opening player rotates each leg. First to the chosen number of legs wins.</p></details>
+<script src="/darts/assets/darts.js"></script>
+<div id="flash" role="status" hidden></div><p id="status" role="status"></p>
+<details><summary>Play offline</summary><p>Open this page online and wait for “Ready offline”. On iPhone, use Safari’s Share menu and choose Add to Home Screen. On Android, choose Install app or Add to Home screen in Chrome.</p><p>Open the installed app once online and check it’s ready before you head out. Start your match there. Scores stay in this browser or app and clearing site data removes them.</p></details>
+<script>
+const $=id=>document.getElementById(id)
+const key='wheesht.darts.v1'
+let game,chart,state
+function edit(names){
+  $('names').replaceChildren()
+  names.forEach(addName)
+  $('setup').hidden=false
+  $('match').hidden=true
+  $('cancel').hidden=!game
+}
+function addName(value=''){
+  const input=document.createElement('input')
+  input.maxLength=20
+  input.placeholder='Player '+($('names').childElementCount+1)
+  input.setAttribute('aria-label',input.placeholder)
+  input.value=value
+  const label=document.createElement('label')
+  label.append(input)
+  $('names').append(label)
+  limits()
+}
+function limits(){
+  $('minus').disabled=$('names').childElementCount<=1
+  $('plus').disabled=$('names').childElementCount>=6
+}
+$('plus').onclick=()=>addName()
+$('minus').onclick=()=>{$('names').lastChild.remove();limits()}
+$('reset').onclick=()=>edit(game.names)
+$('cancel').onclick=render
+$('settings').onsubmit=e=>{
+  e.preventDefault()
+  if(game?.visits.length && !state.won && !confirm('Replace the current match?')) return
+  const names=Array.from(document.querySelectorAll('#names input'),i=>i.value.trim()||i.placeholder)
+  navigator.storage?.persist?.().catch(()=>{})
+  game={names,start:+$('start').value,goal:+$('goal').value,doubleOut:!$('finish').selectedIndex,visits:[]}
+  chart=routes(game.doubleOut)
+  render()
+}
+function render(){
+  try{localStorage.setItem(key,JSON.stringify(game));saved=true}catch{saved=false}
+  statusLine()
+  state=replay(game)
+  clearTimeout(timer);$("flash").hidden=true
+  const {turn,leg,left,wins,won,rows}=state
+  $('match').hidden=false
+  $('setup').hidden=true
+  $('format').textContent=game.start+' · '+(game.doubleOut?'Double':'Straight')+' out · First to '+game.goal
+  $('cards').replaceChildren()
+  game.names.forEach((name,i)=>{
+    const card=document.createElement('article')
+    if(turn===i) card.className='active'
+    card.textContent=name
+    const points=document.createElement('strong'),meta=document.createElement('small')
+    points.textContent=left[i]
+    meta.textContent='Legs won · '+wins[i]
+    card.append(points,meta)
+    $('cards').append(card)
+  })
+  $('message').textContent=won?game.names[turn]+' wins!':'Leg '+leg+' · '+game.names[turn]+' to throw'
+  $('entry').hidden=won
+  $('hint').textContent=chart.has(left[turn])?'Checkout · '+chart.get(left[turn]):left[turn]<=180?'No three-dart finish':'Up to 3 darts · 0–180'
+  $("hint").classList.toggle("finish",chart.has(left[turn]))
+  $('score').value=''
+  $('score').setCustomValidity('')
+  const last=rows.at(-1)
+  $('last').textContent=last?last.name+' · '+(last.left===0?'Leg won':last.score):'First throw'
+  $('undo').disabled=!last
+  const body=document.querySelector('tbody')
+  body.replaceChildren()
+  for(const row of [...rows].reverse()){
+    const tr=body.insertRow()
+    for(const value of [row.leg,row.name,row.score,row.left]) tr.insertCell().textContent=value
+  }
+}
+//effects
+const motion=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches
+let timer
+function feedback(score,player){
+  const row=state.rows.at(-1)
+  const flash=$('flash')
+  const maximum=score===180 && row.score!== 'Bust'
+  const finish=row.left===0
+  if(motion()){
+    const points=$('cards').children[player].querySelector('strong')
+    points.animate([{transform:'scale(.82)',opacity:.5},{transform:'scale(1.06)'},{transform:'none'}],350)
+  }
+  if(!finish&&!maximum&&row.score!=='Bust')return
+  flash.classList.toggle('max',maximum&&!finish)
+  flash.textContent=finish?(maximum?'180! ':'')+row.name+(state.won?' wins the match!':' takes the leg!'):maximum?'180!':'Bust'
+  flash.hidden=false
+  if(motion()){
+    flash.animate([{scale:'.45',opacity:0},{scale:'1.12'},{scale:'1'}],360)
+    if(finish||maximum)for(let i=0;i<32;i++){
+      const bit=document.createElement('i')
+      bit.style.cssText='position:fixed;pointer-events:none;top:20%;left:50%;width:9px;height:15px;background:'+['#ff6947','#ffda46','#11674f','#65c6ff'][i%4]
+      document.body.append(bit)
+      const x=Math.random()*100-50
+      bit.animate([{}, {transform:'translate('+x+'vw,-12vh) rotate(140deg)',offset:.3},{transform:'translate('+x+'vw,58vh) rotate(600deg)',opacity:0}],1100).onfinish=()=>bit.remove()
+    }
+  }
+  timer=setTimeout(()=>flash.hidden=true,1250)
+}
+let ready=false,checking=true,saved=true
+function statusLine(){
+  const connection=ready?(navigator.onLine?'Ready offline':'Playing offline'):
+    checking?'Preparing offline play…':'Offline copy unavailable · Reconnect and reopen'
+  $('status').textContent=connection+' · '+(saved?'Scores saved on this device':'Storage unavailable — keep this page open')
+}
+async function prepare(){
+  checking=true
+  statusLine()
+  try{
+    const sw=navigator.serviceWorker
+    const current=await sw.getRegistration()
+    const registration=current?.scope===location.origin+'/darts' ? current :
+      await sw.register('/darts-sw.js',{scope:'/darts',updateViaCache:'none'})
+    const active=registration.active || registration.installing || registration.waiting
+    if(active.state!=='activated')await new Promise((resolve,reject)=>{
+      active.addEventListener('statechange',()=>{
+        if(active.state==='activated')resolve()
+        if(active.state==='redundant')reject()
+      })
+    })
+    ready=await new Promise(resolve=>{
+      const channel=new MessageChannel()
+      const timeout=setTimeout(()=>resolve(false),5000)
+      channel.port1.onmessage=e=>{clearTimeout(timeout);resolve(e.data)}
+      active.postMessage('check',[channel.port2])
+    })
+  }catch{ready=false}
+  checking=false
+  statusLine()
+}
+addEventListener('offline',statusLine)
+addEventListener('online',prepare)
+navigator.serviceWorker?.addEventListener('controllerchange',prepare)
+prepare()
+function record(score){
+  const player=state.turn
+  game.visits.push(score)
+  render()
+  feedback(score,player)
+}
+$('score').oninput=()=>$('score').setCustomValidity('')
+$('entry').onsubmit=e=>{
+  e.preventDefault()
+  const score=+$('score').value
+  if(!possible.has(score)){
+    $('score').setCustomValidity('Enter a total possible with three darts.')
+    return $('score').reportValidity()
+  }
+  if(score===state.left[state.turn] && game.doubleOut){
+    if(!chart.has(score)) return record(-1)
+    if(!confirm('Finished on a double or bull? Cancel to correct the score or tap Bust.')) return
+  }
+  record(score)
+}
+$('undo').onclick=()=>{game.visits.pop();render()}
+$('bust').onclick=()=>record(-1)
+for(const n of [0,26,45,60,81,100,140,180]){
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=n
+  button.onclick=()=>{$('score').value=n;$('score').oninput()}
+  document.querySelector('.keys').append(button)
+}
+try{game=JSON.parse(localStorage.getItem(key))}catch{saved=false;statusLine()}
+if(game){
+  $('start').value=game.start
+  $('goal').value=game.goal
+  $('finish').selectedIndex=game.doubleOut?0:1
+  chart=routes(game.doubleOut)
+  render()
+}else edit(['Matt','Shannon'])
+</script>
+</html>

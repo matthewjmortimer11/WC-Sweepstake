@@ -1408,7 +1408,22 @@ app.include_router(legacy_party_router)
 
 _GAMES_TEMPLATE = Path("templates/games.html")
 
+from starlette.staticfiles import StaticFiles  # noqa: E402
 from game_registry import render_cards as _render_game_cards  # noqa: E402
+
+
+app.mount("/darts/assets", StaticFiles(directory="static/darts"), name="darts-assets")
+
+
+@app.get("/darts-sw.js")
+async def darts_worker():
+    return FileResponse("static/darts/sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/darts"})
+
+
+@app.get("/darts", response_class=HTMLResponse)
+async def darts_page():
+    return HTMLResponse(Path("templates/darts.html").read_text(encoding="utf-8"))
 
 
 @app.get("/games", response_class=HTMLResponse)
