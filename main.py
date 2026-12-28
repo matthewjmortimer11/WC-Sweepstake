@@ -1386,6 +1386,7 @@ from dial import router as dial_router  # noqa: E402
 from imposter import router as imposter_router  # noqa: E402
 from whoami import router as whoami_router  # noqa: E402
 from dethrone import router as dethrone_router  # noqa: E402
+from oche import router as oche_router  # noqa: E402
 
 # Qualification tracker — a Wheesht extension served from /qualification. Reuses
 # the existing fixture data layer (sync.fixture_cache); see qualification/.
@@ -1398,6 +1399,7 @@ app.include_router(charades_router)
 app.include_router(whoami_router)
 app.include_router(coverstory_router)
 app.include_router(dethrone_router)
+app.include_router(oche_router)
 app.include_router(qualification_router)
 
 from party.router import legacy_router as legacy_party_router  # noqa: E402
