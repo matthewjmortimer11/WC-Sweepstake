@@ -1310,35 +1310,19 @@ QUESTIONS: list[dict] = [
     },
 ]
 
-_BY_ID = {q["id"]: q for q in QUESTIONS}
+from party.quiz_pack_core import bind_pack, used_id_set
 
-
-def _validate_pack() -> None:
-    assert len(QUESTIONS) == ROUND_COUNT * ROUND_SIZE
-    seen: set[str] = set()
-    rounds: dict[int, int] = {}
-    for question in QUESTIONS:
-        assert question["id"] not in seen, question["id"]
-        seen.add(question["id"])
-        ids = [option["id"] for option in question["options"]]
-        assert ids == ["a", "b", "c", "d"], question["id"]
-        assert question["correct"] in ids, question["id"]
-        assert 1 <= question["round"] <= ROUND_COUNT, question["id"]
-        rounds[question["round"]] = rounds.get(question["round"], 0) + 1
-        assert len(question["text"]) <= 140, question["id"]
-        assert all(len(option["text"]) <= 48 for option in question["options"]), question["id"]
-    assert rounds == {n: ROUND_SIZE for n in range(1, ROUND_COUNT + 1)}
-
-
-_validate_pack()
+_api = bind_pack(PACK_ID, QUESTIONS, ROUND_COUNT, ROUND_SIZE, PRACTICE_SIZE)
+question_by_id = _api["question_by_id"]
+practice_question_ids = _api["practice_question_ids"]
+round_question_ids = _api["round_question_ids"]
+unused_in_round = _api["unused_in_round"]
+unused_rounds = _api["unused_rounds"]
+pick_round = _api["pick_round"]
 
 
 def pack() -> dict:
     return {"id": PACK_ID, "questions": QUESTIONS, "rounds": ROUND_COUNT, "roundSize": ROUND_SIZE}
-
-
-def question_by_id(question_id: str) -> dict:
-    return _BY_ID[question_id]
 
 
 def question_at(index: int) -> dict:
@@ -1347,57 +1331,4 @@ def question_at(index: int) -> dict:
 
 def question_count() -> int:
     return len(QUESTIONS)
-
-
-def round_question_ids(round_number: int) -> list[str]:
-    return [q["id"] for q in QUESTIONS if q["round"] == round_number]
-
-
-def practice_question_ids() -> list[str]:
-    return round_question_ids(1)[:PRACTICE_SIZE]
-
-
-def used_id_set(raw: list | dict | None) -> set[str]:
-    if not raw:
-        return set()
-    if isinstance(raw, dict):
-        return {str(item) for item in (raw.get("ids") or [])}
-    return {str(item) for item in raw}
-
-
-def unused_in_round(round_number: int, used: set[str]) -> list[str]:
-    return [qid for qid in round_question_ids(round_number) if qid not in used]
-
-
-def unused_rounds(used: set[str]) -> list[int]:
-    """Rounds that still have at least one unplayed question."""
-    return [number for number in range(1, ROUND_COUNT + 1) if unused_in_round(number, used)]
-
-
-def pick_round(used: set[str], size: int = ROUND_SIZE) -> tuple[int, list[str], bool]:
-    """Build the next set of questions from leftover bank order.
-
-    Prefers finishing the lowest round that still has unused questions, then
-    tops up from later rounds so each live quiz still aims for `size` questions.
-    Resets the bank when nothing is left.
-    """
-    reset = False
-    active = set(used)
-    leftover = unused_rounds(active)
-    if not leftover:
-        active = set()
-        leftover = list(range(1, ROUND_COUNT + 1))
-        reset = True
-    chosen: list[str] = []
-    round_number = leftover[0]
-    for number in leftover:
-        for qid in unused_in_round(number, active):
-            if len(chosen) >= size:
-                break
-            chosen.append(qid)
-        if len(chosen) >= size:
-            break
-    if not chosen:
-        round_number, chosen, reset = 1, round_question_ids(1)[:size], True
-    return round_number, chosen, reset
 

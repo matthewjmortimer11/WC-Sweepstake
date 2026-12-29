@@ -88,13 +88,19 @@ export function quizTvSizeClass(question: { text: string; options: { text: strin
   return '';
 }
 
+function quizKicker(quiz: PartyQuiz): string {
+  if (quiz.practice) return 'Practice';
+  if (quiz.family) return 'Family quiz';
+  return quiz.packKicker || 'Christmas quiz';
+}
+
 export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: number, fill = 0) {
   if (quiz.phase === 'ended') {
     const board = quiz.leaderboard ?? [];
     const title = quiz.stoppedEarly ? 'Round stopped' : 'Top of the tree';
     return `<div class="quiz-tv-stage quiz-tv-finale" data-quiz-phase="ended">
       ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
-      <p class="kicker">${quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz'}</p>
+      <p class="kicker">${quizKicker(quiz)}</p>
       <h2 id="tv-quiz-title">${title}</h2>
       ${board.length
         ? leaderboardMarkup(board)
@@ -112,7 +118,7 @@ export function displayQuizMarkup(quiz: PartyQuiz, canScan: boolean, remaining: 
   const size = quizTvSizeClass(question);
   return `<div class="quiz-tv-stage${reveal ? ' is-reveal' : ''}${locked ? ' is-locked' : ''}${size}" data-quiz-phase="${quiz.phase}">
     ${quiz.practice ? '<p class="quiz-ribbon">Practice</p>' : ''}
-    <p class="kicker">${quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz'}</p>
+    <p class="kicker">${quizKicker(quiz)}</p>
     ${progressMarkup(quiz)}
     <h2 id="tv-quiz-title">${escape(locked ? 'Pens down' : quizHeading(quiz))}</h2>
     <p class="quiz-question">${escape(question.text)}</p>
@@ -296,7 +302,7 @@ export function guestQuiz(
     if (quiz.phase !== 'reveal') lastResultKey = '';
     const key = JSON.stringify([quiz.id, quiz.phase, quiz.index, quiz.choice, quiz.result, quiz.correct, quiz.payoff, quiz.leaderboard, quiz.you, quiz.practice, quiz.family, quiz.stoppedEarly]);
     ribbon.hidden = !quiz.practice;
-    element(root, '[data-quiz-kicker]').textContent = quiz.practice ? 'Practice' : quiz.family ? 'Family quiz' : 'Christmas quiz';
+    element(root, '[data-quiz-kicker]').textContent = quizKicker(quiz);
     element(root, '[data-quiz-heading]').textContent = quiz.phase === 'ended' && quiz.stoppedEarly
       ? 'Round stopped'
       : quizHeading(quiz);
@@ -476,8 +482,12 @@ export function hostQuiz(
 ) {
   root.classList.add('quiz-host');
   root.innerHTML = `
-    <div class="split"><h3>Christmas quiz</h3><span class="pill" data-host-quiz-state>Ready</span></div>
+    <div class="split"><h3>Quiz</h3><span class="pill" data-host-quiz-state>Ready</span></div>
     <p class="small" data-quiz-bank-copy></p>
+    <div class="flow quiz-pack-picks" role="group" aria-label="Question bank" data-quiz-pack-picks>
+      <button type="button" class="btn quiet" data-quiz-pack="unusual">Unusual Christmas</button>
+      <button type="button" class="btn quiet" data-quiz-pack="mayhem">Mayhem · nice &amp; easy</button>
+    </div>
     <div class="stack" data-quiz-start>
       <p class="small quiz-host-hint">Auto runs the room. Host it yourself if you want to call every beat.</p>
       <div class="flow">
@@ -538,9 +548,23 @@ export function hostQuiz(
       bankCopy.textContent = '';
       return;
     }
-    bankCopy.textContent = current?.family ? 'Family quiz — your questions, the bank is untouched.' : bank.roundsLeft
-      ? `${bank.roundsLeft} of ${bank.roundsTotal} rounds left · next is round ${bank.nextRound}`
-      : `All ${bank.roundsTotal} rounds played · next start reshuffles from round 1`;
+    bankCopy.textContent = current?.family ? 'Family quiz — your questions, the bank is untouched.'
+      : bank.roundsLeft
+      ? `${bank.title} · ${bank.roundsLeft} of ${bank.roundsTotal} rounds left · next is round ${bank.nextRound}`
+      : `${bank.title} · all ${bank.roundsTotal} rounds played · next start reshuffles from round 1`;
+    paintPackPicks();
+  }
+
+  function paintPackPicks() {
+    const picks = element<HTMLElement>(root, '[data-quiz-pack-picks]');
+    const active = bank?.pack ?? 'unusual';
+    for (const button of picks.querySelectorAll<HTMLButtonElement>('[data-quiz-pack]')) {
+      const on = button.dataset.quizPack === active;
+      button.setAttribute('aria-pressed', String(on));
+      button.classList.toggle('primary', on);
+      button.classList.toggle('quiet', !on);
+      button.disabled = busy || closed || Boolean(current);
+    }
   }
 
   function statusLine(quiz: PartyQuiz) {
@@ -627,6 +651,7 @@ export function hostQuiz(
     element(root, '[data-host-quiz-state]').textContent = ended ? 'Party ended'
       : quiz ? beatLabel[quiz.phase] : 'Ready';
     paintLayoutPicks();
+    paintPackPicks();
     paintDock(quiz);
     tickClock();
     if (!quiz || ended) return;
@@ -838,6 +863,27 @@ export function hostQuiz(
         .then(() => setFeedback(feedback, next === 'centre' ? 'Quiz centred.' : 'Quiz on the side.'))
         .catch(error => setFeedback(feedback, message(error), true))
         .finally(() => { busy = false; paintLayoutPicks(); });
+      return;
+    }
+    const packButton = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-quiz-pack]');
+    if (packButton && root.contains(packButton) && !packButton.disabled) {
+      const pack = packButton.dataset.quizPack as QuizBank['pack'] | undefined;
+      if (!pack || pack === bank?.pack || busy || closed || current) return;
+      void (async () => {
+        busy = true;
+        paintPackPicks();
+        setFeedback(feedback, '');
+        try {
+          const result = await api<{ bank: QuizBank }>(endpoint + '/quiz/pack', 'PUT', { pack });
+          paintBank(result.bank);
+          setFeedback(feedback, `Using ${result.bank.title}.`);
+        } catch (error) { setFeedback(feedback, message(error), true); }
+        finally {
+          busy = false;
+          show(current, closed);
+          await refresh();
+        }
+      })();
       return;
     }
     const action = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-quiz-action]');

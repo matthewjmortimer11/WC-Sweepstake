@@ -314,7 +314,7 @@ export async function guest(app: HTMLElement, publicId: string) {
     quizLink.hidden = !quizLive;
     quizLink.classList.toggle('needs-you', quizLive && data.quiz?.phase === 'show' && !data.quiz.choice);
     element(app, '#welcome-quiz-status').textContent = quizStatusLine();
-    const quizName = data.quiz?.family ? 'Family quiz' : 'Christmas quiz';
+    const quizName = data.quiz?.family ? 'Family quiz' : (data.quiz?.packKicker || 'Christmas quiz');
     element(app, '#welcome-quiz-name').textContent = quizName;
     element(app, '#quiz-nudge-name').textContent = quizName;
     element<HTMLElement>(app, '#welcome-table').hidden = !hasContent || voting;
