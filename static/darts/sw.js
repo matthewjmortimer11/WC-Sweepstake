@@ -1,6 +1,6 @@
 // Bump on every release. Install the entire new version before retiring the old one.
-const version='wheesht-darts-6'
-const files=['/darts',...['darts.js','app.webmanifest','192.png','512.png','180.png',
+const version='wheesht-darts-7'
+const files=['/darts',...['darts.js','open-darts.js','open-darts.css','open-source.txt','app.webmanifest','192.png','512.png','180.png',
   'bricolage-grotesque.woff2','hanken-grotesk.woff2'].map(file=>'/darts/assets/'+file)]
 async function install(){
   const cache=await caches.open(version)

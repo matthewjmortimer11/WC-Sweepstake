@@ -1,0 +1,126 @@
+/* src/dartboard.css */
+.c-Dartboard {
+  --dartboard-dark: #000;
+  --dartboard-light: #f5f5dc;
+  --dartboard-scoring-dark: #e32636;
+  --dartboard-scoring-light: #228b22;
+  --dartboard-miss: #000;
+  --dartboard-miss-label: #fff;
+  --dartboard-stroke: silver;
+  --dartboard-stroke-width: 2px;
+  --dartboard-highlight-color: #ffd700;
+  --dartboard-dark-hover: #444;
+  --dartboard-good: #228b22;
+  --dartboard-bad: #e32636;
+  --dartboard-neutral: #4a6fa5;
+  --dartboard-dart-fill: #ff8c00;
+  --dartboard-dart-stroke: #b35900;
+  --dartboard-label-on-dark: #fff;
+  --dartboard-label-on-light: #111;
+  --dartboard-label-halo: rgba(0, 0, 0, 0.6);
+  stroke: var(--dartboard-stroke);
+  stroke-width: var(--dartboard-stroke-width);
+  touch-action: none;
+}
+.c-Dartboard svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.c-Dartboard-miss {
+  fill: var(--dartboard-miss);
+}
+.c-Dartboard-missLabel {
+  font-family: sans-serif;
+  fill: var(--dartboard-miss-label);
+  stroke-width: 0;
+}
+.c-Dartboard-bed.isDark {
+  fill: var(--dartboard-dark);
+}
+.c-Dartboard-bed.isLight {
+  fill: var(--dartboard-light);
+}
+.c-Dartboard-double .c-Dartboard-bed.isDark,
+.c-Dartboard-triple .c-Dartboard-bed.isDark,
+.c-Dartboard-doubleBull .c-Dartboard-bed.isDark,
+.c-Dartboard-singleBull .c-Dartboard-bed.isDark {
+  fill: var(--dartboard-scoring-dark);
+}
+.c-Dartboard-double .c-Dartboard-bed.isLight,
+.c-Dartboard-triple .c-Dartboard-bed.isLight,
+.c-Dartboard-doubleBull .c-Dartboard-bed.isLight,
+.c-Dartboard-singleBull .c-Dartboard-bed.isLight {
+  fill: var(--dartboard-scoring-light);
+}
+.c-Dartboard-bed.is-hovered,
+.c-Dartboard-miss .c-Dartboard-bed:hover {
+  fill-opacity: 0.6;
+  cursor: pointer;
+}
+.c-Dartboard-innerSingle .c-Dartboard-bed.is-hovered.isDark,
+.c-Dartboard-outerSingle .c-Dartboard-bed.is-hovered.isDark {
+  fill: var(--dartboard-dark-hover);
+  fill-opacity: 1;
+}
+.c-Dartboard-bed.is-highlighted,
+.c-Dartboard .c-Dartboard-bed.is-highlighted.isDark,
+.c-Dartboard .c-Dartboard-bed.is-highlighted.isLight {
+  fill: var(--dartboard-highlight-color);
+  stroke: #fff;
+  stroke-width: 3px;
+  animation: dartboard-pulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes dartboard-pulse {
+  from {
+    fill-opacity: 0.5;
+  }
+  to {
+    fill-opacity: 1;
+  }
+}
+.c-Dartboard .c-Dartboard-bed.is-good.isDark,
+.c-Dartboard .c-Dartboard-bed.is-good.isLight {
+  fill: var(--dartboard-good);
+}
+.c-Dartboard .c-Dartboard-bed.is-bad.isDark,
+.c-Dartboard .c-Dartboard-bed.is-bad.isLight {
+  fill: var(--dartboard-bad);
+}
+.c-Dartboard .c-Dartboard-bed.is-neutral.isDark,
+.c-Dartboard .c-Dartboard-bed.is-neutral.isLight {
+  fill: var(--dartboard-neutral);
+}
+.c-Dartboard-bed {
+  outline: none;
+}
+.c-Dartboard-bed:focus-visible {
+  outline: 2px solid var(--dartboard-highlight-color);
+  outline-offset: -2px;
+}
+.c-Dartboard-dart {
+  fill: var(--dartboard-dart-fill);
+  stroke: var(--dartboard-dart-stroke);
+  stroke-width: 1.5px;
+  pointer-events: none;
+}
+.c-Dartboard-numbers,
+.c-Dartboard-labels {
+  pointer-events: none;
+}
+.c-Dartboard-label {
+  font-family: sans-serif;
+  fill: var(--dartboard-label-on-dark);
+  stroke: var(--dartboard-label-halo);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.c-Dartboard-label.isLight:not(.c-Dartboard-label--scoring) {
+  fill: var(--dartboard-label-on-light);
+  stroke-width: 0;
+}
+.c-Dartboard.is-disabled {
+  pointer-events: none;
+  opacity: 0.5;
+}

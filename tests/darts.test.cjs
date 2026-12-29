@@ -36,3 +36,36 @@ assert.deepEqual(correct(match,replay(match).rows,0,40),[40,30])
 assert.deepEqual(correct(match,replay(match).rows,2,60),[20,30,60])
 const classic={names:['A','B'],start:301,doubleOut:true,goal:1,visits:[180,0,121]}
 assert.deepEqual(correct(classic,replay(classic).rows,2,-1,chart),[180,0,-1])
+
+// Dart by dart
+const {dartValue,play,undoLast,playerStats}=Function(source+'\nreturn {dartValue,play,undoLast,playerStats}')()
+assert.deepEqual(['S20','D16','T19','25','Bull','Miss'].map(dartValue),[20,32,57,25,50,0])
+const x01={doubleOut:true}
+assert.deepEqual(play(['T20','T20','Bull'],170,x01),{over:'finish',total:170,left:0,used:3})
+assert.equal(play(['D16'],32,x01).over,'finish')
+assert.equal(play(['S16','S16'],32,x01).over,'bust') // Not a double
+assert.equal(play(['S16','S16'],32,{doubleOut:false}).over,'finish')
+assert.equal(play(['S19'],20,x01).over,'bust') // Leaves one
+assert.equal(play(['T20'],40,x01).left,40)
+assert.equal(play(['T20'],501,x01).over,null)
+assert.equal(play(['Miss','Miss','Miss'],501,x01).over,'done')
+assert.equal(play(['T20','T20','T20'],null,{killer:true}).total,180)
+const legs={names:['A','B'],start:301,doubleOut:true,goal:1,visits:[180,60,121],
+  darts:[['T20','T20','T20'],null,['T20','T11','D14']],pending:[]}
+assert.equal(replay(legs).won,true)
+const undone=undoLast(legs)
+assert.deepEqual([undone.visits,undone.pending],[[180,60],['T20','T11']])
+assert.deepEqual(undoLast(undone).pending,['T20'])
+const total=undoLast({...legs,visits:[180,60],darts:legs.darts.slice(0,2)})
+assert.deepEqual([total.visits,total.darts.length,total.pending],[[180],1,[]])
+const [a,b]=playerStats(legs,replay(legs).rows)
+assert.deepEqual([a.average,a.thrown,a.maximums,a.highFinish,a.chances,a.finishes,a.trebles],[150.5,6,1,121,1,1,5])
+assert.deepEqual([b.average,b.tracked],[60,0])
+// Correcting a turn replays later turns from their own darts
+const fix=(game,index,darts)=>correct(game,replay(game).rows,index,null,chart,darts)
+assert.deepEqual(fix(legs,0,['T20','T20','S20']),[140,60,121])
+const busted={...legs,visits:[180,60,-1],darts:[['T20','T20','T20'],null,['T20','T11','S14','S14'].slice(0,3)]}
+busted.visits[2]=107
+assert.deepEqual(fix(busted,0,['T20','T20','S20']),[140,60,107])
+const single={...legs,start:101,visits:[60,0,-1,0],darts:[['S20','S20','S20'],null,['S20','S1','S20'],null]}
+assert.deepEqual(fix(single,0,['S20','S20','S18']),[58,0,41,0])

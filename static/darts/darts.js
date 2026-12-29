@@ -88,11 +88,19 @@ function killerLives({names,lives,visits}){
 }
 
 // Re-evaluate one turn at a time. Never move a saved throw to another player.
-function correctedVisits(game,rows,index,score,chart){
+// Turns scored dart by dart are worked out again from their darts.
+function correctedVisits(game,rows,index,score,chart,darts){
   const visits=game.visits.slice(0,index)
   for(let i=index;i<rows.length;i++){
     const before=replay({...game,visits})
     if(before.won || before.turn!==rows[i].player)break
+    const thrown=i===index?darts:game.darts?.[i]
+    if(thrown){
+      const turn=play(thrown,before.left[before.turn],game)
+      if(!turn.over || turn.over==='finish' && turn.used<thrown.length)break
+      visits.push(turn.over==='bust'?-1:turn.total)
+      continue
+    }
     const value=i===index?score:game.visits[i]
     if(!game.killer && game.doubleOut && value===before.left[before.turn]){
       if(!chart.has(value))visits.push(-1)
@@ -101,4 +109,66 @@ function correctedVisits(game,rows,index,score,chart){
     }else visits.push(value)
   }
   return visits
+}
+
+// Darts are saved as S20, D16, T19, 25, Bull and Miss.
+function dartValue(dart){
+  if(dart==='Miss')return 0
+  if(dart==='Bull')return 50
+  if(dart==='25')return 25
+  return +dart.slice(1)*{S:1,D:2,T:3}[dart[0]]
+}
+
+// Play one turn. over is null until the turn is a bust, a finish or done.
+function play(darts,start,{killer,doubleOut}){
+  let left=killer?null:start, total=0, used=0
+  for(const dart of darts){
+    const value=dartValue(dart)
+    used++
+    total+=value
+    if(killer)continue
+    left-=value
+    const double=dart==='Bull' || dart[0]==='D'
+    if(left<0 || doubleOut && (left===1 || left===0 && !double))return {over:'bust',total,left:start,used}
+    if(left===0)return {over:'finish',total,left,used}
+  }
+  return {over:used>=3?'done':null,total,left,used}
+}
+
+// Undo one dart, or a whole turn if it was entered as a total.
+function undoLast(game){
+  if(game.pending.length)return {...game,pending:game.pending.slice(0,-1)}
+  const darts=game.darts.at(-1)
+  return {...game,visits:game.visits.slice(0,-1),darts:game.darts.slice(0,-1),pending:darts?darts.slice(0,-1):[]}
+}
+
+// A turn entered as a total counts as three darts.
+function playerStats(game,rows){
+  const stats=game.names.map(()=>({points:0,thrown:0,best:0,tons:0,maximums:0,trebles:0,doubles:0,tracked:0,chances:0,finishes:0,highFinish:0,beds:{}}))
+  rows.forEach((row,i)=>{
+    const s=stats[row.player], darts=game.darts?.[i], points=row.score==='Bust'?0:row.score
+    s.points+=points
+    s.thrown+=darts?darts.length:3
+    s.best=Math.max(s.best,points)
+    if(points>=100)s.tons++
+    if(points===180)s.maximums++
+    if(!game.killer && row.left===0)s.highFinish=Math.max(s.highFinish,points)
+    if(!darts)return
+    let left=game.killer?null:row.left+points
+    for(const dart of darts){
+      const double=dart==='Bull' || dart[0]==='D'
+      s.tracked++
+      s.beds[dart]=(s.beds[dart]||0)+1
+      if(dart[0]==='T')s.trebles++
+      if(double)s.doubles++
+      if(left===null)continue
+      // The usual rule: any dart thrown with a one dart double finish left.
+      if(game.doubleOut && (left===50 || left<=40 && left>1 && left%2===0)){
+        s.chances++
+        if(double && dartValue(dart)===left)s.finishes++
+      }
+      left-=dartValue(dart)
+    }
+  })
+  return stats.map(s=>({...s,average:s.thrown?s.points/s.thrown*3:0}))
 }
