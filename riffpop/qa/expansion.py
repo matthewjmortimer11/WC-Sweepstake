@@ -24,8 +24,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(root))) a
  p.wait_for_function("navigator.serviceWorker.controller?.scriptURL.endsWith('/riffpop/sw.js')")
  def tap(name,exact=True): p.get_by_role('button',name=name,exact=exact).first.tap()
  tap('All packs')
- assert p.locator('.library-pack').count()==38
- assert p.get_by_text('38 packs · 1,950 cards').is_visible()
+ assert p.locator('.library-pack').count()==43
+ assert p.get_by_text('43 packs · 2,200 cards').is_visible()
  for item in new:
   p.get_by_role('searchbox').fill(item['name'])
   assert p.locator('.library-pack').count()==1
@@ -74,7 +74,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=str(root))) a
  ctx.set_offline(True)
  p.reload()
  tap('All packs')
- assert p.locator('.library-pack').count()==38
+ assert p.locator('.library-pack').count()==43
  print('Offline catalogue passed.',flush=True)
  assert not errors, errors
  b.close()

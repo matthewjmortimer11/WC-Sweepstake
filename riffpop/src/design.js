@@ -30,6 +30,7 @@ const coverColours = [
   "#ff8cc8",
   "#ffcb67", "#8abaee", "#ff9bd1", "#f9bcac", "#77e1cc",
   "#b8dc8c", "#b6a5e8", "#ffd079", "#87c9fa", "#e2aef5",
+  "#ffb1b5", "#95d9ff", "#c8b4ff", "#c1e993", "#ffce65",
 ];
 
 const coverColour = (o) => coverColours[o % coverColours.length];

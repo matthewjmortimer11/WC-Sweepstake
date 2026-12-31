@@ -1,6 +1,6 @@
 # Riffpop! (guest party game)
 
-Riffpop appears on the Wheesht Games hub and is served at `/riffpop/`. The catalogue includes 38 built-in packs (1,950 prompts) plus two unlockable 30-prompt expert packs. The expansion appends ten 50-card themed packs without changing the earlier catalogue order. Includes four original sound effects, adjustable audio, optional tilt and touch play, party rounds, custom packs, favourites, local records and offline play. Existing mute choices are retained; new players start with sound on.
+Riffpop appears on the Wheesht Games hub and is served at `/riffpop/`. The catalogue includes 43 built-in packs (2,200 prompts) plus two unlockable 30-prompt expert packs. The expansion appends fifteen 50-card themed packs without changing the earlier catalogue order. Includes four original sound effects, adjustable audio, optional tilt and touch play, party rounds, custom packs, favourites, local records and offline play. Existing mute choices are retained; new players start with sound on.
 
 This is a browser-only guest game. There are no database, account, sign-in, WebSocket, or game API routes. Saves use the `wheesht:/riffpop/` namespace and remain on each browser origin; custom packs can be exported/imported via JSON.
 

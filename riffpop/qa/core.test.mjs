@@ -11,9 +11,9 @@ import {screenPitch,createTiltDetector} from '../src/motion.js';
 const pack={name:"Demo",cards:["A","B"],design:expertPacks[0].design};
 
 test("catalogue including expert cover designs matches recovered data",()=>{
-  assert.equal(basePacks.length,38);
-  assert.equal(basePacks.flatMap(p=>p.cards).length,1950);
-  assert.deepEqual(basePacks.slice(28).map(p=>p.cards.length),Array(10).fill(50));
+  assert.equal(basePacks.length,43);
+  assert.equal(basePacks.flatMap(p=>p.cards).length,2200);
+  assert.deepEqual(basePacks.slice(28).map(p=>p.cards.length),Array(15).fill(50));
   assert.deepEqual(expertPacks.map(p=>p.cards.length),[30,30]);
   for(const p of [...basePacks,...expertPacks])assert.deepEqual(validatePack(p),p);
   assert.equal(createHash("sha256").update(JSON.stringify({base:basePacks.slice(0,28),expert:expertPacks},null,2)+"\n").digest("hex"),"3c2fa32ab6479c8c18401dafb30c72252d477513bf67ac92e2963db2e7c03017");
@@ -32,7 +32,7 @@ test("mixed cards do not repeat before exhaustion, seen resets at boundary",()=>
   assert.deepEqual(order,["C","B","A"]);
   assert.deepEqual(advanceSeen(cards,["B","A","other"],["C","A"]),["A"]);
 });
-for(const base of [15,21,22,28,38])test("favourites survive catalogue "+base,()=>{
+for(const base of [15,21,22,28,38,43])test("favourites survive catalogue "+base,()=>{
   const prefs=loadPreferences(key=>JSON.stringify({[PACKS_KEY]:[pack,null,pack],[STARS_KEY]:{base,indices:[0,base+2]}}[key]));
   assert.equal(prefs.packs.length,2);
   assert.deepEqual(prefs.stars,[0,basePacks.length+1]);

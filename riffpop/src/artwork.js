@@ -260,6 +260,31 @@ function expansionArt(index) {
       rect(49,72,142,131,sky,20),rect(66,85,108,110,sky,12,{strokeWidth:3}),path("M89 72V48Q89 36 101 36H140Q151 36 151 48V72H137V51H103V72Z",ink),rect(61,79,16,122,yellow,3),rect(163,79,16,122,yellow,3),
       path("M87 112L157 98L165 138L95 152Z",paper),label(125,128,"✈",29),circle(66,210,10,ink),circle(174,210,10,ink),sparkle(196,49,24,pink),sparkle(31,40,15,yellow)
     ],"rotate(9 120 120)");
+    case 38: return group([ // Film & TV Stars
+      path("M120 12L150 78L224 87L170 139L186 213L120 176L54 213L70 139L16 87L90 78Z",yellow),
+      face(120,120,1,0),sparkle(31,31,20,paper),sparkle(200,187,20,mint)
+    ],"rotate(-8 120 120)");
+    case 39: return group([ // Film & TV Characters
+      rect(32,54,175,132,ink,19),rect(43,65,153,108,sky,12),circle(120,119,42,pink,{strokeWidth:4}),
+      face(120,116,.72,0),line("M93 53L70 22M147 53L171 22",ink,8),rect(66,190,108,15,yellow,6),
+      sparkle(210,39,17,paper)
+    ],"rotate(7 120 120)");
+    case 40: return group([ // Gaming Icons
+      path("M33 98Q49 76 77 85L162 85Q191 74 207 101L230 166Q235 187 215 198Q203 206 189 191L155 157H85L49 190Q32 206 16 194Q4 185 11 164Z",lilac),
+      line("M58 105V146M38 125H79",ink,10),circle(177,117,10,yellow),circle(198,137,10,red),circle(153,137,10,mint),circle(176,158,10,sky),
+      rect(99,118,40,20,paper,6),sparkle(122,42,28,yellow),sparkle(42,53,14,pink)
+    ]);
+    case 41: return group([ // Sporting Legends
+      path("M67 48H173V102Q173 139 134 155V185H165V206H75V185H106V155Q67 139 67 102Z",yellow),
+      path("M67 62H37V91Q37 124 72 125M173 62H203V91Q203 124 168 125", "none",{stroke:ink,strokeWidth:12}),
+      face(120,95,.75,0),sparkle(31,163,20,paper),sparkle(209,159,22,pink)
+    ],"rotate(-7 120 120)");
+    case 42: return group([ // Famous Brands
+      path("M83 65V47Q83 19 120 19Q157 19 157 47V65", "none",{stroke:ink,strokeWidth:9}),
+      path("M49 61H191L208 207H32Z",mint),path("M47 76H193L203 194H37Z",paper,{strokeWidth:3}),
+      path("M120 83L175 121L120 160L65 121Z",pink),face(120,121,.65,0),
+      sparkle(28,40,18,yellow),sparkle(211,41,20,sky)
+    ],"rotate(6 120 120)");
     case 37: return group([ // Pub Quiz Mix
       path("M120 15L145 55L191 39L188 86L227 120L186 145L197 192L148 184L120 225L90 185L42 198L51 149L13 120L53 88L48 40L95 56Z",yellow),
       circle(120,120,74,lilac),circle(120,120,61,paper,{strokeWidth:4}),label(120,153,"?",93,ink),sparkle(177,57,22,red),sparkle(59,186,20,mint)
@@ -268,7 +293,7 @@ function expansionArt(index) {
 }
 
 function illustration(index) {
-  if (index >= 28 && index <= 37) return expansionArt(index);
+  if (index >= 28 && index <= 42) return expansionArt(index);
   switch (index) {
     case 0:
       return scotlandArt();
