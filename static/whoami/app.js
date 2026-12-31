@@ -159,7 +159,8 @@
   }
 
   function packToggleGrid(selectedIds, onToggle, editable) {
-    const ids = selectedIds || ["uk_celebs"];
+    // Keep the selection current between clicks, even before a lobby rerender.
+    let ids = [...(selectedIds || ["uk_celebs"])];
     const grid = el("div", { class: "pack-grid" });
     (state.packs.length ? state.packs : [{ id: "uk_celebs", name: "UK Celebs", emoji: "🇬🇧", blurb: "", count: 0, tier: "family" }])
       .forEach((p) => {
@@ -172,11 +173,12 @@
           disabled: editable ? false : "disabled",
           onclick: () => {
             if (!editable) return;
-            let next = on ? ids.filter((x) => x !== p.id) : [...ids, p.id];
+            let next = ids.includes(p.id) ? ids.filter((x) => x !== p.id) : [...ids, p.id];
             if (!next.length) next = ["uk_celebs"];
             if (!confirmMaturePacks(next, ids)) return;
-            onToggle(next);
-            refreshPackGrid(grid, next);
+            ids = next;
+            refreshPackGrid(grid, ids);
+            onToggle([...ids]);
           },
         }, [
           el("span", { class: "pack-opt__emoji", text: p.emoji || "📦" }),
@@ -373,7 +375,7 @@
     return el("div", { class: "panel" }, [
       el("span", { class: "eyebrow", text: "Online" }),
       el("h1", {}, [document.createTextNode("Who "), el("span", { class: "em", text: "am I?" })]),
-      el("p", { class: "lede", text: "Everyone gets a secret identity stuck to their forehead — UK celebs, Marvel heroes, cartoon characters, random objects, or notorious figures. You see everyone else's card, not your own. Ask yes/no questions until you guess it." }),
+      el("p", { class: "lede", text: "Everyone gets a secret identity — from famous faces and fictional characters to brands and random objects. You see everyone else's card, not your own. Ask yes/no questions until you guess it." }),
       el("label", { class: "fl" }, [
         el("span", { text: "Identity packs" }),
         packToggleGrid(state.homePackIds, (ids) => { state.homePackIds = ids; }, true),

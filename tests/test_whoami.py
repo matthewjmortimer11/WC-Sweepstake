@@ -61,3 +61,24 @@ def test_games_hub_lists_all_party_games(client):
     t = client.get("/games").text
     for marker in ("Who Am I?", "Cipher", "Imposter", "Dial", "Charades", 'href="/whoami"'):
         assert marker in t, f"missing games hub marker: {marker!r}"
+
+
+def test_expansion_packs_are_available_in_local_and_online_modes(client):
+    from whoami.packs import words_for_pack
+
+    new_ids = ["actors", "screen_characters", "gaming_icons", "sport_legends", "famous_brands"]
+    metadata = {p["id"]: p for p in client.get("/whoami/api/packs").json()["packs"]}
+    assert all(metadata[pid]["count"] == 60 for pid in new_ids)
+
+    response = client.get("/whoami/api/character-pool", params={"packIds": ",".join(new_ids)})
+    assert response.status_code == 200
+    pool = response.json()
+    assert pool["packIds"] == new_ids
+    expected = {word for pid in new_ids for word in words_for_pack(pid)}
+    assert pool["count"] == len(expected) == 300
+    assert set(pool["characters"]) == expected
+
+    response = client.post("/whoami/api/rooms", json={"packIds": new_ids})
+    assert response.status_code == 200
+    assert response.json()["packIds"] == new_ids
+    assert response.json()["packName"] == "Film & TV Stars + Film & TV Characters + Gaming Icons +2"
