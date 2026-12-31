@@ -16,6 +16,8 @@
   let routeCode = null;
   let lastRouteCode = null;
   let localMode = false;
+  let memoryPid = null;
+  let creatingRoom = false;
 
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
@@ -60,16 +62,12 @@
   }
 
   function pid() {
-    try {
-      let id = localStorage.getItem(LS.pid);
-      if (!id) {
-        id = crypto.randomUUID().replace(/-/g, "");
-        localStorage.setItem(LS.pid, id);
-      }
-      return id;
-    } catch (_) {
-      return crypto.randomUUID().replace(/-/g, "");
+    if (!memoryPid) {
+      try { memoryPid = localStorage.getItem(LS.pid); } catch (_) {}
+      if (!memoryPid) memoryPid = crypto.randomUUID().replace(/-/g, "");
     }
+    try { localStorage.setItem(LS.pid, memoryPid); } catch (_) {}
+    return memoryPid;
   }
 
   function playerName() {
@@ -104,13 +102,6 @@
     }
     toast("Not connected — wait a moment and try again.");
     return false;
-  }
-
-  function readNameFromUrl() {
-    try {
-      const n = (new URLSearchParams(location.search).get("name") || "").trim();
-      if (n) saveName(n);
-    } catch (_) {}
   }
 
   function parseRoute() {
@@ -159,7 +150,8 @@
   }
 
   function packToggleGrid(selectedIds, onToggle, editable) {
-    const ids = selectedIds || ["uk_celebs"];
+    // Keep the selection current between clicks, even before a lobby rerender.
+    let ids = [...(selectedIds || ["uk_celebs"])];
     const grid = el("div", { class: "pack-grid" });
     (state.packs.length ? state.packs : [{ id: "uk_celebs", name: "UK Celebs", emoji: "🇬🇧", blurb: "", count: 0, tier: "family" }])
       .forEach((p) => {
@@ -172,11 +164,12 @@
           disabled: editable ? false : "disabled",
           onclick: () => {
             if (!editable) return;
-            let next = on ? ids.filter((x) => x !== p.id) : [...ids, p.id];
+            let next = ids.includes(p.id) ? ids.filter((x) => x !== p.id) : [...ids, p.id];
             if (!next.length) next = ["uk_celebs"];
             if (!confirmMaturePacks(next, ids)) return;
-            onToggle(next);
-            refreshPackGrid(grid, next);
+            ids = next;
+            refreshPackGrid(grid, ids);
+            onToggle([...ids]);
           },
         }, [
           el("span", { class: "pack-opt__emoji", text: p.emoji || "📦" }),
@@ -194,9 +187,8 @@
   }
 
   function roomInviteUrl(code) {
-    const n = playerName();
-    const q = n ? `?name=${encodeURIComponent(n)}` : "";
-    return `${location.origin}/whoami${q}#/room/${code}`;
+    // Hosts share only the room code, not their own name or private key.
+    return `${location.origin}/whoami#/room/${code}`;
   }
 
   function fallbackCopy(text, done) {
@@ -290,27 +282,43 @@
     }, 25000);
   }
 
-  function connect(code) {
-    if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+  function disconnect() {
+    const old = ws;
+    ws = null;
+    clearTimeout(reconnectTimer);
+    clearTimeout(renameTimer);
     clearInterval(pingTimer);
+    if (old) { try { old.close(); } catch (_) {} }
+  }
+
+  function connect(code) {
+    disconnect();
+    if (!code || routeCode !== code) return;
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${proto}//${location.host}/whoami/ws/${code}?pid=${encodeURIComponent(pid())}&name=${encodeURIComponent(playerName())}`;
-    ws = new WebSocket(url);
-    ws.onopen = () => { reconnectDelay = 800; startPing(); };
-    ws.onmessage = (ev) => {
+    const socket = new WebSocket(url);
+    ws = socket;
+    const current = () => ws === socket && routeCode === code;
+    socket.onopen = () => {
+      if (!current()) return;
+      reconnectDelay = 800;
+      startPing();
+    };
+    socket.onmessage = (ev) => {
+      if (!current()) return;
       let msg;
       try { msg = JSON.parse(ev.data); } catch (_) { return; }
       if (msg.type === "fatal") {
         toast(msg.message || "Connection failed.");
-        if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+        disconnect();
         state.room = null;
         state.you = null;
-        clearTimeout(reconnectTimer);
         location.hash = "";
         return;
       }
       if (msg.type === "error") { toast(msg.message || "Error"); return; }
       if (msg.type === "hello" && msg.pid) {
+        memoryPid = msg.pid;
         try { localStorage.setItem(LS.pid, msg.pid); } catch (_) {}
       }
       if (msg.type === "state") {
@@ -319,29 +327,48 @@
         render();
       }
     };
-    ws.onclose = () => {
+    socket.onclose = (ev) => {
+      if (!current()) return;
+      ws = null;
       clearInterval(pingTimer);
-      if (routeCode) {
-        clearTimeout(reconnectTimer);
-        reconnectTimer = setTimeout(() => {
-          reconnectDelay = Math.min(reconnectDelay * 1.5, 8000);
-          connect(routeCode);
-        }, reconnectDelay);
+      clearTimeout(reconnectTimer);
+      if (ev.code === 4001) {
+        // The same device may have opened the room in a newer tab; do not
+        // enter a reconnect loop that repeatedly evicts the other tab.
+        toast("This room is now open in another tab.");
+        disconnect();
+        state.room = null;
+        state.you = null;
+        location.hash = "";
+        return;
       }
+      reconnectTimer = setTimeout(() => {
+        if (routeCode !== code || ws) return;
+        reconnectDelay = Math.min(reconnectDelay * 1.5, 8000);
+        connect(code);
+      }, reconnectDelay);
     };
   }
 
   async function createRoom(packIds) {
+    if (creatingRoom) return;
     const ids = packIds && packIds.length ? packIds : state.homePackIds;
     if (!confirmMaturePacks(ids, [])) return;
-    const r = await fetch("/whoami/api/rooms", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ packIds: ids }),
-    });
-    if (!r.ok) { toast("Couldn't create room."); return; }
-    const code = (await r.json()).code;
-    location.hash = `#/room/${code}`;
+    creatingRoom = true;
+    try {
+      const r = await fetch("/whoami/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packIds: ids }),
+      });
+      if (!r.ok) { toast("Couldn't create room."); return; }
+      const code = (await r.json()).code;
+      if (!routeCode && !localMode) location.hash = `#/room/${code}`;
+    } catch (_) {
+      toast("Couldn't create room — check your connection and try again.");
+    } finally {
+      creatingRoom = false;
+    }
   }
 
   function avatarPicker(you) {
@@ -363,7 +390,6 @@
   }
 
   function homeScreen() {
-    readNameFromUrl();
     const nameIn = el("input", {
       class: "in", maxlength: "24", value: playerName(), placeholder: "Your name",
       "data-fkey": "home-name",
@@ -373,7 +399,7 @@
     return el("div", { class: "panel" }, [
       el("span", { class: "eyebrow", text: "Online" }),
       el("h1", {}, [document.createTextNode("Who "), el("span", { class: "em", text: "am I?" })]),
-      el("p", { class: "lede", text: "Everyone gets a secret identity stuck to their forehead — UK celebs, Marvel heroes, cartoon characters, random objects, or notorious figures. You see everyone else's card, not your own. Ask yes/no questions until you guess it." }),
+      el("p", { class: "lede", text: "Everyone gets a secret identity — from famous faces and fictional characters to brands and random objects. You see everyone else's card, not your own. Ask yes/no questions until you guess it." }),
       el("label", { class: "fl" }, [
         el("span", { text: "Identity packs" }),
         packToggleGrid(state.homePackIds, (ids) => { state.homePackIds = ids; }, true),
@@ -415,6 +441,7 @@
     confirmed: {},
     perspective: 0,
     current: -1,
+    dealing: false,
   };
 
   function localPlayerCount() {
@@ -449,47 +476,39 @@
     return copy.slice(0, localPlayerCount());
   }
 
-  async function localStartGame() {
-    let pool;
+  async function localDeal(nextRound) {
+    if (local.dealing) return;
+    const startingScreen = local.screen;
+    const packIds = [...local.packIds];
+    if (!nextRound && !confirmMaturePacks(packIds, [])) return;
+    local.dealing = true;
     try {
-      pool = await fetchCharacterPool(local.packIds);
+      const pool = await fetchCharacterPool(packIds);
+      if (!localMode || local.screen !== startingScreen) return;
+      if (packIds.join(",") !== local.packIds.join(",")) {
+        toast("Packs changed — press Start again.");
+        return;
+      }
+      if (pool.length < localPlayerCount()) {
+        toast(`Need more packs — only ${pool.length} identities for ${localPlayerCount()} players.`);
+        return;
+      }
+      local.chars = shuffleDeal(pool);
+      local.viewed = [];
+      local.claimed = [];
+      local.confirmed = {};
+      local.perspective = 0;
+      local.screen = "select";
+      renderLocal();
     } catch (_) {
-      toast("Couldn't load identities — check your connection.");
-      return;
+      toast("Couldn't load identities — check your connection and try again.");
+    } finally {
+      local.dealing = false;
     }
-    if (pool.length < localPlayerCount()) {
-      toast(`Need more packs — only ${pool.length} identities for ${localPlayerCount()} players.`);
-      return;
-    }
-    if (!confirmMaturePacks(local.packIds, [])) return;
-    local.chars = shuffleDeal(pool);
-    local.viewed = [];
-    local.claimed = [];
-    local.confirmed = {};
-    local.perspective = 0;
-    local.screen = "select";
-    renderLocal();
   }
 
-  async function localNewRound() {
-    let pool;
-    try {
-      pool = await fetchCharacterPool(local.packIds);
-    } catch (_) {
-      toast("Couldn't load identities.");
-      return;
-    }
-    if (pool.length < localPlayerCount()) {
-      toast("Add more packs for this many players.");
-      return;
-    }
-    local.chars = shuffleDeal(pool);
-    local.viewed = [];
-    local.claimed = [];
-    local.confirmed = {};
-    local.screen = "select";
-    renderLocal();
-  }
+  function localStartGame() { return localDeal(false); }
+  function localNewRound() { return localDeal(true); }
 
   function localConfirmedSet(targetIdx) {
     if (!local.confirmed[targetIdx]) local.confirmed[targetIdx] = new Set();
@@ -511,7 +530,7 @@
     return el("div", { class: "panel" }, [
       el("span", { class: "eyebrow", text: "One phone" }),
       el("h1", {}, [document.createTextNode("Who "), el("span", { class: "em", text: "am I?" })]),
-      el("p", { class: "lede", text: "Pass the phone so everyone secretly sees their identity, then ask yes/no questions until each person guesses who they are." }),
+      el("p", { class: "lede", text: "Pass the phone so everyone sees the other players' identities, never their own. Ask yes/no questions to work out who you are." }),
       el("label", { class: "fl" }, [
         el("span", { text: "Identity packs" }),
         packToggleGrid(local.packIds, (ids) => { local.packIds = ids; }, true),
@@ -552,9 +571,9 @@
     );
     return el("div", { class: "panel" }, [
       el("span", { class: "eyebrow", text: "Pass the phone" }),
-      el("p", { class: "note", text: "Only tap your own name. No peeking." }),
+      el("p", { class: "note", text: "Only tap your own name — your identity will stay hidden." }),
       grid,
-      allViewed ? el("p", { class: "note", text: "Everyone's seen their identity. Time to guess!" }) : null,
+      allViewed ? el("p", { class: "note", text: "Everyone's seen the other players. Time to guess!" }) : null,
       allViewed ? el("button", {
         class: "btn btn--primary btn--lg btn--block", text: "Start guessing →",
         onclick: () => { local.screen = "play"; renderLocal(); },
@@ -566,20 +585,25 @@
   function localRevealScreen() {
     const i = local.current;
     return el("div", { class: "panel" }, [
-      el("div", { class: "reveal" }, [
-        el("span", { class: "who", text: local.names[i] }),
-        el("span", { class: "role-cap tiny muted", text: "Your identity" }),
-        el("div", { class: "role charade", text: local.chars[i] || "…" }),
-        el("p", { class: "role-sub", text: "Remember it — others will see everyone else's card, not their own." }),
-        el("button", {
-          class: "btn btn--primary btn--lg btn--block", text: "Hide →",
-          onclick: () => {
-            if (!local.viewed.includes(i)) local.viewed.push(i);
-            local.screen = "select";
-            renderLocal();
-          },
+      el("span", { class: "eyebrow", text: local.names[i] + "'s turn" }),
+      el("p", { class: "note", text: "Read the other players’ identities. Yours stays hidden." }),
+      el("div", { class: "card-grid" }, local.names.map((name, index) => el("div", {
+        class: "wai-card" + (index === i ? " you" : ""),
+      }, [
+        el("div", { class: "wai-card__name", text: name }),
+        el("div", {
+          class: "wai-card__char " + (index === i ? "hidden" : "reveal"),
+          text: index === i ? "???  (your identity)" : (local.chars[index] || "…"),
         }),
-      ]),
+      ]))),
+      el("button", {
+        class: "btn btn--primary btn--lg btn--block", text: "Hide →",
+        onclick: () => {
+          if (!local.viewed.includes(i)) local.viewed.push(i);
+          local.screen = "select";
+          renderLocal();
+        },
+      }),
     ]);
   }
 
@@ -792,12 +816,16 @@
     if (game.allClaimed) {
       bits.push(el("p", { class: "note", text: "Everyone guessed! Host can deal a new round." }));
       if (me.isHost) {
+        const connected = room.players.filter((p) => p.connected && game.playerIds.includes(p.id)).length;
         bits.push(el("button", {
-          class: "btn btn--primary btn--block", text: "Next round →",
+          class: "btn btn--primary btn--block",
+          text: connected >= MIN_PLAYERS ? "Next round →" : "Need another player for the next round",
+          disabled: connected < MIN_PLAYERS ? "disabled" : false,
           onclick: () => send({ type: "newRound" }),
         }));
       }
-    } else if (me.isHost) {
+    }
+    if (me.isHost) {
       bits.push(el("button", {
         class: "btn btn--ghost btn--block", text: "Back to lobby",
         onclick: () => send({ type: "reset" }),
@@ -833,11 +861,9 @@
 
   async function boot() {
     await loadPacks();
-    readNameFromUrl();
     parseRoute();
     if (localMode && ws) {
-      try { ws.close(); } catch (_) {}
-      ws = null;
+      disconnect();
       state.room = null;
       state.you = null;
     }
@@ -849,7 +875,7 @@
         state.you = null;
         connect(routeCode);
       } else {
-        if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+        disconnect();
         state.room = null;
         state.you = null;
       }

@@ -62,6 +62,8 @@ class WhoAmIGame:
     def new_round(self, rng: random.Random, connected_ids: set[str] | None = None) -> None:
         if self.status != STATUS_PLAYING:
             raise MoveError("No round in progress.")
+        if len(self._active_ids(connected_ids)) < MIN_PLAYERS:
+            raise MoveError(f"Need at least {MIN_PLAYERS} connected players for the next round.")
         if not self.all_claimed(connected_ids):
             raise MoveError("Everyone must guess before the next round.")
         self._deal(rng)

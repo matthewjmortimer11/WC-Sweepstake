@@ -38,7 +38,7 @@ def _gen_code(n: int = 4) -> str:
 
 
 def _clean_name(name: str) -> str:
-    name = (name or "").strip()
+    name = name.strip() if isinstance(name, str) else ""
     name = " ".join(name.split())
     name = "".join(ch for ch in name if ch.isprintable())
     return name[:_MAX_NAME]
@@ -48,6 +48,8 @@ def _clean_name(name: str) -> str:
 class Player:
     id: str
     name: str
+    # Never expose the private reconnect key (id) to other room members.
+    public_id: str = field(default_factory=lambda: secrets.token_hex(16))
     color: str = "#60a5fa"
     is_host: bool = False
     connected: bool = False
@@ -81,13 +83,16 @@ class Room:
         p = self.players.get(pid)
         if not p or not p.has_avatar:
             return None
-        return f"/whoami/api/rooms/{self.code}/avatar/{pid}?v={p.avatar_version}"
+        return f"/whoami/api/rooms/{self.code}/avatar/{p.public_id}?v={p.avatar_version}"
+
+    def player_for_public_id(self, public_id: str) -> Optional[Player]:
+        return next((p for p in self.players.values() if p.public_id == public_id), None)
 
     def public_players(self) -> list[dict]:
         out = []
         for p in self.players.values():
             out.append({
-                "id": p.id,
+                "id": p.public_id,
                 "name": p.name,
                 "color": p.color,
                 "isHost": p.is_host,
@@ -102,6 +107,13 @@ class Room:
         g = self.game
         me = self.players.get(pid)
         connected_ids = {p.id for p in self.players.values() if p.connected}
+        # The game engine uses private keys; only send opaque room-specific
+        # public IDs to clients, including those used for card actions.
+        game_view = g.view(pid, connected_ids=connected_ids)
+        public_ids = {p.id: p.public_id for p in self.players.values()}
+        game_view["playerIds"] = [public_ids[i] for i in game_view["playerIds"]]
+        for card in game_view["cards"]:
+            card["id"] = public_ids[card["id"]]
         return {
             "type": "state",
             "room": {
@@ -114,10 +126,10 @@ class Room:
                     "packName": self.settings.pack_name,
                     "identityCount": len(characters_for_packs(self.settings.pack_ids)),
                 },
-                "game": g.view(pid, connected_ids=connected_ids),
+                "game": game_view,
             },
             "you": {
-                "id": pid,
+                "id": me.public_id if me else "",
                 "name": me.name if me else "",
                 "isHost": bool(me and me.is_host),
                 "hasAvatar": bool(me and me.has_avatar),
@@ -179,6 +191,8 @@ class Manager:
     def join(self, room: Room, pid: str, name: str) -> Player:
         name = _clean_name(name)
         existing = room.players.get(pid)
+        if existing is None and room.player_for_public_id(pid):
+            raise MoveError("Invalid reconnect key — rejoin from your original device.")
         if existing is None and room.game.status == STATUS_PLAYING:
             raise MoveError("Game in progress — wait for the next round.")
         if existing:
@@ -187,6 +201,7 @@ class Manager:
                 raise MoveError("This round already started — wait for the next round.")
             existing.connected = True
             existing.last_seen = time.time()
+            self._ensure_host(room)
             return existing
         if len(room.players) >= MAX_PLAYERS:
             raise MoveError(f"This room is full ({MAX_PLAYERS} players).")
@@ -202,6 +217,7 @@ class Manager:
         if room.host_id is None:
             room.host_id = pid
         room.players[pid] = player
+        self._ensure_host(room)
         return player
 
     def set_avatar(self, room: Room, pid: str, data_url: str) -> None:
@@ -246,6 +262,8 @@ class Manager:
             room.sockets.pop(pid, None)
             if pid in room.players:
                 room.players[pid].connected = False
+        if dead:
+            self._ensure_host(room)
 
     def start_game(self, room: Room) -> None:
         connected = [p.id for p in room.players.values() if p.connected]

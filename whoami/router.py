@@ -51,7 +51,7 @@ async def whoami_page() -> HTMLResponse:
         raise HTTPException(status_code=404)
     return HTMLResponse(
         _TEMPLATE.read_text(encoding="utf-8"),
-        headers={"Content-Security-Policy": _WHOAMI_CSP},
+        headers={"Content-Security-Policy": _WHOAMI_CSP, "Cache-Control": "no-cache"},
     )
 
 
@@ -69,7 +69,7 @@ async def whoami_manifest() -> FileResponse:
 
 @router.get("/whoami/api/packs")
 async def packs() -> JSONResponse:
-    return JSONResponse({"packs": pack_meta()})
+    return JSONResponse({"packs": pack_meta()}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/whoami/api/character-pool")
@@ -78,7 +78,7 @@ async def character_pool(packIds: str = "") -> JSONResponse:
     raw = [x.strip() for x in packIds.split(",") if x.strip()] if packIds else None
     ids = normalize_pack_ids(raw)
     words = characters_for_packs(ids)
-    return JSONResponse({"packIds": ids, "count": len(words), "characters": words})
+    return JSONResponse({"packIds": ids, "count": len(words), "characters": words}, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/whoami/api/rooms")
@@ -111,7 +111,7 @@ async def get_avatar(code: str, player_id: str) -> Response:
     room = manager.get(code)
     if room is None:
         raise HTTPException(status_code=404, detail="Room not found.")
-    player = room.players.get(player_id)
+    player = room.player_for_public_id(player_id)
     if player is None or not player.has_avatar:
         raise HTTPException(status_code=404, detail="No avatar.")
     return Response(
@@ -161,35 +161,39 @@ async def game_socket(ws: WebSocket, code: str) -> None:
     for stale in (old,):
         if stale is not None and stale is not ws:
             try:
-                await stale.close()
+                await stale.close(code=4001, reason="Replaced by a newer connection")
             except Exception:
                 pass
 
     try:
         while True:
             msg = await ws.receive_json()
-            await _handle(room, pid, msg)
+            await _handle(room, pid, msg, ws)
     except WebSocketDisconnect:
         pass
     except Exception:
         pass
     finally:
         async with room.lock:
+            # A replaced socket can close after the newer connection joined.
+            # Only the current socket is allowed to mark its player offline.
             if room.sockets.get(pid) is ws:
                 room.sockets.pop(pid, None)
-            if pid in room.players:
-                room.players[pid].connected = False
-                room.players[pid].last_seen = time.time()
-            manager._ensure_host(room)
-            room.touch()
-            await manager._broadcast(room)
+                if pid in room.players:
+                    room.players[pid].connected = False
+                    room.players[pid].last_seen = time.time()
+                manager._ensure_host(room)
+                room.touch()
+                await manager._broadcast(room)
 
 
-async def _handle(room, pid: str, msg: dict) -> None:
+async def _handle(room, pid: str, msg: dict, ws: WebSocket) -> None:
     if not isinstance(msg, dict):
         return
     mtype = msg.get("type")
     async with room.lock:
+        if room.sockets.get(pid) is not ws:
+            return
         player = room.players.get(pid)
         if player is None:
             return
@@ -229,8 +233,10 @@ def _dispatch(room, player, mtype: str, msg: dict) -> bool:
             raise MoveError("Only the host can change settings.")
         if game.status == STATUS_PLAYING:
             raise MoveError("Finish the round to change packs.")
-        payload = msg.get("settings") or {}
-        pack_ids = normalize_pack_ids(payload.get("packIds"))
+        payload = msg.get("settings")
+        if not isinstance(payload, dict) or not isinstance(payload.get("packIds"), list):
+            raise MoveError("Choose valid identity packs.")
+        pack_ids = normalize_pack_ids(payload["packIds"])
         room.settings.pack_ids = pack_ids
         room.settings.pack_name = pack_label(pack_ids)
         room.game.settings = room.settings
@@ -252,11 +258,13 @@ def _dispatch(room, player, mtype: str, msg: dict) -> bool:
         return True
 
     if mtype == "confirmGuess":
-        target = str(msg.get("playerId", ""))
+        target = room.player_for_public_id(str(msg.get("playerId", "")))
+        if target is None:
+            raise MoveError("Unknown player.")
         if msg.get("undo"):
-            game.unconfirm_guess(player.id, target)
+            game.unconfirm_guess(player.id, target.id)
         else:
-            game.confirm_guess(player.id, target)
+            game.confirm_guess(player.id, target.id)
         return True
 
     if mtype == "claimGotIt":
