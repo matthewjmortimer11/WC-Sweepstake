@@ -151,6 +151,7 @@ def check(port, disconnect=None, reconnect=None):
                 tap("^Correct" if turn==1 else "^Pass")
                 end()
                 tap("Bank score")
+                p.wait_for_function("(turn) => JSON.parse(localStorage.getItem('wheesht:/riffpop/match'))?.turn === turn", arg=turn)
                 assert state("match")["turn"]==turn
             assert state("match")["scores"]==[1,0]
             p.get_by_text("on top!",exact=False).first.wait_for()
