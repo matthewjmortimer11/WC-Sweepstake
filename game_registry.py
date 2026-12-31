@@ -59,6 +59,11 @@ _IC_COVERSTORY = (
 )
 
 
+_IC_RIFFPOP = (
+    '<path d="M5 7 24 4l3 21-19 3zM11 18q5 6 11-2"/>'
+    '<circle cx="12" cy="13" r="1"/><circle cx="20" cy="12" r="1"/>'
+)
+
 GAMES: list[GameCard] = [
     GameCard(
         slug="darts", title="Darts", route="/darts",
@@ -100,6 +105,11 @@ GAMES: list[GameCard] = [
         slug="dethrone", title="The Cursed Throne", route="/dethrone",
         tagline="Scheme, duel, and betray your way to the crown on a hand-drawn map.",
         icon=_IC_DETHRONE, players="2–6 players", playtime="45 min", beta=True,
+    ),
+    GameCard(
+        slug="riffpop", title="Riffpop!", route="/riffpop/",
+        tagline="Hold the phone to your forehead. Guess the word from your friends’ clues.",
+        icon=_IC_RIFFPOP, players="2+ players", playtime="15–120 sec", beta=True,
     ),
 ]
 
