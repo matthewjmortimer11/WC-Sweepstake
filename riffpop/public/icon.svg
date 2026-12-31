@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#ffde34"/><defs><pattern id="dots" patternUnits="userSpaceOnUse" width="22" height="22" patternTransform="rotate(16)"><circle cx="10" cy="10" r="4" fill="#191625" opacity=".09"/></pattern></defs><rect width="512" height="512" fill="url(#dots)"/>
+<g transform="translate(256 256) scale(1) translate(-256 -256)"><g transform="rotate(-13 256 256)">
+  <rect x="76" y="76" width="338" height="383" rx="55" fill="#191625"/>
+  <rect x="87" y="62" width="330" height="373" rx="44" stroke="#191625" stroke-width="16" fill="#fff8e6"/>
+  <rect x="99" y="53" width="332" height="362" rx="44" fill="#ff664e" stroke="#191625" stroke-width="18"/>
+  <path d="M125 115Q123 80 157 80H236" stroke="#ffac87" stroke-width="12" fill="none" stroke-linecap="round"/>
+  <g transform="translate(26 0) scale(.9 1)"><path d="M133 195 167 180 155 113 224 139 262 86 295 143 359 119 346 180 401 202 371 247 408 292 346 299 357 358 302 342 265 398 231 347 164 371 171 307 112 297 143 251 97 206Z" fill="#191625"/></g><g fill="#fff8e6"><ellipse cx="208" cy="219" rx="47" ry="68"/><ellipse cx="306" cy="219" rx="47" ry="68"/></g>
+<g fill="#191625"><ellipse cx="222" cy="227" rx="23" ry="39"/><ellipse cx="320" cy="227" rx="23" ry="39"/></g>
+<g fill="white"><circle cx="230" cy="205" r="9"/><circle cx="328" cy="205" r="9"/></g><path d="M184 302 Q260 330 334 294 C313 371 207 371 184 302Z" fill="#fff8e6"/></g><path d="M399 44 405 95 450 112 404 122 387 169 379 124 333 104 379 94Z" fill="#fff8e6" stroke="#191625" stroke-linejoin="round" stroke-width="13"/></g></svg>

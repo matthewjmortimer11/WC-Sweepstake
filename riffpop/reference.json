@@ -1,0 +1,96 @@
+{
+  "files": [
+    {
+      "path": "src/apple-touch-icon.png",
+      "uid": "6650737f8251701b117792eab74b772e5e1e24e2"
+    },
+    {
+      "path": "src/assets/anton-latin-400-normal-AUNGEG_V.woff",
+      "uid": "2cddad03596016d54539aa4576b9716da6ddec94"
+    },
+    {
+      "path": "src/assets/anton-latin-400-normal-Byf51wtH.woff2",
+      "uid": "b9beea08045a9cbadc819734ff402abe8c081bfb"
+    },
+    {
+      "path": "src/assets/archivo-black-latin-400-normal-BTVu2TQR.woff2",
+      "uid": "1f965709606b88830826c45ef0ebcfe3484aa674"
+    },
+    {
+      "path": "src/assets/archivo-black-latin-400-normal-HW9MwEcM.woff",
+      "uid": "9996671bab8e7e8c03a4ea5271cb95a1d5622836"
+    },
+    {
+      "path": "src/assets/bungee-latin-400-normal-DA8IEVW_.woff",
+      "uid": "b564c94683039fa02eccc18bc857fd5354355cb0"
+    },
+    {
+      "path": "src/assets/bungee-latin-400-normal-Dfnurram.woff2",
+      "uid": "5ec5c9e8c0458d79edf112204841bd10da518832"
+    },
+    {
+      "path": "src/assets/dm-sans-latin-ext-wght-normal-BOFOeGcA.woff2",
+      "uid": "f78180b12b6a10916c19c50b9f8e7736d63bed4a"
+    },
+    {
+      "path": "src/assets/dm-sans-latin-wght-normal-Xz1IZZA0.woff2",
+      "uid": "c57593e0adc4cf99dd9e67cb782242220a061a9d"
+    },
+    {
+      "path": "src/assets/index-Bnd1EkjF.js",
+      "uid": "bb9ec6c107dca22cfe01462f2f6a3a6804508a47"
+    },
+    {
+      "path": "src/assets/index-DUcLWuwo.css",
+      "uid": "cde28e929bc86833115635da84c2c91f7447d5c2"
+    },
+    {
+      "path": "src/fx/correct.wav",
+      "uid": "eaf1460a45b9b9c198dbe39879ee3378591217be"
+    },
+    {
+      "path": "src/fx/end.wav",
+      "uid": "c99a17abd7515f7e7dd7bb8a5926fbb000c574ab"
+    },
+    {
+      "path": "src/fx/pass.wav",
+      "uid": "32fea9d7c67832b11cbd4676d2252b41b025dc48"
+    },
+    {
+      "path": "src/fx/tick.wav",
+      "uid": "09be312ab4eb8bcdd6b85e016ae2953a5e7410cb"
+    },
+    {
+      "path": "src/icon.png",
+      "uid": "7f6c941ea7c61029c866f7c5c7ddc56ea7a21f72"
+    },
+    {
+      "path": "src/icon.svg",
+      "uid": "e28b2fa44ddde9ac6e6f0ba5674fc1b9cab59e96"
+    },
+    {
+      "path": "src/index.html",
+      "uid": "9c74ff99c651e4059916b85d4b149579418b272f"
+    },
+    {
+      "path": "src/manifest.webmanifest",
+      "uid": "2acc7d3d5acd57043d1541e7a90cc6c8e0609afc"
+    },
+    {
+      "path": "src/maskable-192.png",
+      "uid": "3af44829297e6818a70f2e5d6625dd119dbc9e0c"
+    },
+    {
+      "path": "src/maskable-512.png",
+      "uid": "efa2c9bc1fbf59fb3b38c1558ce6d4f7f6a6db0e"
+    },
+    {
+      "path": "src/small.png",
+      "uid": "f3eaa19eda06984b673cf04a46b8a173a9abaf41"
+    },
+    {
+      "path": "src/sw.js",
+      "uid": "c23ea3c80961b7db6c52d4b6b55b3365ddc11a8d"
+    }
+  ]
+}
